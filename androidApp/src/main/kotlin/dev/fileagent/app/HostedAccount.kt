@@ -102,7 +102,7 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
 
     companion object {
         /** The File Agent AI server (Cloudflare Worker). */
-        const val SERVER = "https://file-agent.SUBDOMAIN.workers.dev"
+        const val SERVER = "https://file-agent.shashank201011.workers.dev"
         private const val KEY = "hosted_token"
         private const val PLAY_KEY = "play_plus_token"
     }
