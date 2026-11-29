@@ -7,7 +7,51 @@ const OPENROUTER = "https://openrouter.ai/api/v1/messages";
 // DeepSeek V4.1 Flash prices per token (USD), plus OpenRouter's 5.5% credit fee.
 // Used for the safety-net cost counter.
 const FEE = 1.055;
-const PRICE_IN = (0.30 / 1e6) * FEE, PRICE_CACHED = (0.006 / 1e6) * FEE, PRICE_OUT = (1.20 / 1e6) * FEE;
+// Prices in USD per million tokens come from wrangler.toml, so changing the model is one edit.
+const prices = (env) => {
+  const m = (v, d) => ((Number(v) || d) / 1e6) * FEE;
+  const input = m(env.PRICE_IN, 0.10);
+  return { input, cached: m(env.PRICE_CACHED, 0.01), write: input * 1.25, output: m(env.PRICE_OUT, 0.50) };
+};
+
+/**
+ * Marks the parts of a request that repeat on every step (tools, system prompt, the chat so far)
+ * so the AI provider can cache them. Cached input costs a tenth of fresh input, and one message
+ * can take many steps, so this is the biggest saving. Up to 4 marks are allowed; we use 3.
+ */
+/** Removes any cache marks the app sent, so ours are the only ones (the limit is 4). */
+function stripCacheMarks(b) {
+  const clean = (x) => {
+    if (!x || typeof x !== "object") return x;
+    const { cache_control, ...rest } = x;
+    return rest;
+  };
+  if (Array.isArray(b.tools)) b.tools = b.tools.map(clean);
+  if (Array.isArray(b.system)) b.system = b.system.map(clean);
+  if (Array.isArray(b.messages)) {
+    b.messages = b.messages.map((m) => (Array.isArray(m.content) ? { ...m, content: m.content.map(clean) } : m));
+  }
+  return b;
+}
+
+function addCacheMarks(b) {
+  const mark = { type: "ephemeral" };
+  if (Array.isArray(b.tools) && b.tools.length) {
+    b.tools = b.tools.map((t, i) => (i === b.tools.length - 1 ? { ...t, cache_control: mark } : t));
+  }
+  if (typeof b.system === "string" && b.system) b.system = [{ type: "text", text: b.system, cache_control: mark }];
+  else if (Array.isArray(b.system) && b.system.length) {
+    b.system = b.system.map((x, i) => (i === b.system.length - 1 ? { ...x, cache_control: mark } : x));
+  }
+  const last = Array.isArray(b.messages) ? b.messages[b.messages.length - 1] : null;
+  if (last) {
+    if (typeof last.content === "string" && last.content) last.content = [{ type: "text", text: last.content, cache_control: mark }];
+    else if (Array.isArray(last.content) && last.content.length) {
+      last.content = last.content.map((x, i) => (i === last.content.length - 1 ? { ...x, cache_control: mark } : x));
+    }
+  }
+  return b;
+}
 const MAX_BODY = 6 * 1024 * 1024;
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -133,7 +177,7 @@ async function messages(req, acc, env, ctx) {
 
   // The server picks the model and limits, whatever the app sends. Each person also gets their
   // own tag in OpenRouter (a hash, not the account id), which helps it spot abuse.
-  const upstreamBody = {
+  const upstreamBody = addCacheMarks(stripCacheMarks({
     model: env.MODEL,
     max_tokens: Math.min(Number(body.max_tokens) || 4096, 4096),
     system: body.system,
@@ -141,7 +185,7 @@ async function messages(req, acc, env, ctx) {
     tools: body.tools,
     thinking: { type: "disabled" },
     user: (await sha256("user:" + acc.id)).slice(0, 32),
-  };
+  }));
   const res = await fetch(env.UPSTREAM || OPENROUTER, {
     method: "POST",
     headers: {
@@ -158,9 +202,10 @@ async function messages(req, acc, env, ctx) {
   if (res.ok) {
     try {
       const u = JSON.parse(text).usage || {};
-      const cached = u.cache_read_input_tokens || 0;
-      const fresh = u.input_tokens || 0; // Anthropic format counts cached tokens separately
-      const usd = fresh * PRICE_IN + cached * PRICE_CACHED + (u.output_tokens || 0) * PRICE_OUT;
+      const p = prices(env);
+      // Anthropic format counts fresh, cache-read and cache-write tokens separately.
+      const usd = (u.input_tokens || 0) * p.input + (u.cache_read_input_tokens || 0) * p.cached +
+        (u.cache_creation_input_tokens || 0) * p.write + (u.output_tokens || 0) * p.output;
       ctx.waitUntil(env.DB.prepare("UPDATE accounts SET cost_month = cost_month + ? WHERE id = ?").bind(usd, acc.id).run());
     } catch {}
   }
