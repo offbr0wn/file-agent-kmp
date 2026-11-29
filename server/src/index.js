@@ -40,11 +40,16 @@ async function register(req, env) {
   const recent = await env.DB.prepare("SELECT count(*) AS n FROM accounts WHERE ip_hash = ? AND created_at > ?")
     .bind(ipHash, now() - 3600).first();
   if ((recent?.n || 0) >= 10) return fail(429, "rate_limit_error", "Too many sign-ups. Try again later.");
+  // Free messages to try File Agent AI. Only the first few sign-ups from one connection a day
+  // get them, so reinstalling over and over doesn't give endless free AI.
+  const today = await env.DB.prepare("SELECT count(*) AS n FROM accounts WHERE ip_hash = ? AND created_at > ?")
+    .bind(ipHash, now() - 86400).first();
+  const free = (today?.n || 0) < 3 ? Number(env.FREE_MESSAGES || 0) : 0;
   const id = crypto.randomUUID();
   const token = "fa_" + randomHex(32);
-  await env.DB.prepare("INSERT INTO accounts (id, token_hash, ip_hash, created_at, cost_month_key) VALUES (?, ?, ?, ?, ?)")
-    .bind(id, await sha256(token), ipHash, now(), monthKey()).run();
-  return json({ account: id, token });
+  await env.DB.prepare("INSERT INTO accounts (id, token_hash, ip_hash, created_at, cost_month_key, pack_left) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(id, await sha256(token), ipHash, now(), monthKey(), free).run();
+  return json({ account: id, token, free });
 }
 
 // ---- what the user has left, and where to pay ------------------------------------------------
