@@ -1,6 +1,9 @@
 # One-off live test of the File Agent AI server. Safe to delete.
 name: Smoke test server
-on: workflow_dispatch
+on:
+  push:
+    branches: [hosted-ai]
+    paths: [".github/workflows/smoke-server.yml"]
 jobs:
   smoke:
     runs-on: ubuntu-latest
