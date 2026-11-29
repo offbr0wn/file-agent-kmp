@@ -1,0 +1,31 @@
+# One-off live test of the File Agent AI server. Safe to delete.
+name: Smoke test server
+on: workflow_dispatch
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: server } }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      S: https://file-agent.shashank201011.workers.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund >/dev/null
+      - name: Register, add 2 test messages, ask the AI
+        run: |
+          T=$(curl -s -X POST $S/v1/register | jq -r .token)
+          echo "registered: ${T:0:3}..."
+          echo "no credit: $(curl -s -o /dev/null -w '%{http_code}' -X POST $S/v1/messages -H "authorization: Bearer $T" -H 'content-type: application/json' -d '{"model":"x","max_tokens":50,"messages":[{"role":"user","content":"hi"}]}')"
+          H=$(printf '%s' "$T" | sha256sum | cut -d' ' -f1)
+          npx wrangler d1 execute file-agent --remote --command "UPDATE accounts SET pack_left = 2 WHERE token_hash = '$H'" >/dev/null
+          curl -s $S/v1/account -H "authorization: Bearer $T" | jq -c '{plan,monthly_left,pack_left}'
+          R=$(curl -s -w '\n%{http_code}' -X POST $S/v1/messages -H "authorization: Bearer $T" -H 'content-type: application/json' -H 'x-request-id: smoke-1' \
+            -d '{"model":"x","max_tokens":60,"messages":[{"role":"user","content":"Reply with exactly: File Agent works"}]}')
+          echo "status: $(echo "$R" | tail -1)"
+          echo "$R" | head -1 | jq -c '{model, text: (.content // [] | map(.text // empty) | join(" ")), error}'
+          curl -s $S/v1/account -H "authorization: Bearer $T" | jq -c '{pack_left}'
+          npx wrangler d1 execute file-agent --remote --command "DELETE FROM requests WHERE account_id IN (SELECT id FROM accounts WHERE token_hash = '$H'); DELETE FROM accounts WHERE token_hash = '$H'" >/dev/null
+          echo "test account removed"
