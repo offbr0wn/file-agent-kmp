@@ -103,6 +103,8 @@ data class UiState(
     val signInFor: String? = null,
     val signingIn: Boolean = false,
     val signInError: String? = null,
+    /** Email sign-in: the address a code was sent to (null until sent). */
+    val codeSentTo: String? = null,
     /** The on-phone AI model: not there, downloading, or ready. */
     val localModel: LocalModelState = LocalModelState(),
     /** Phone memory in GB, to warn when the on-phone AI may not fit. */
@@ -314,7 +316,40 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     fun askSignIn(reason: String = "Sign in to get Plus and back up your chats.") =
         _state.update { it.copy(signInFor = reason, signInError = null) }
 
-    fun closeSignIn() = _state.update { it.copy(signInFor = null, signInError = null) }
+    fun closeSignIn() = _state.update { it.copy(signInFor = null, signInError = null, codeSentTo = null) }
+
+    /** Email sign-in, step 1: send the code. */
+    fun emailStart(email: String) {
+        if (_state.value.signingIn) return
+        _state.update { it.copy(signingIn = true, signInError = null) }
+        viewModelScope.launch {
+            val r = runCatching { graph.hosted.emailStart(email) }
+            _state.update { it.copy(signingIn = false, signInError = r.exceptionOrNull()?.message, codeSentTo = if (r.isSuccess) email.trim() else it.codeSentTo) }
+        }
+    }
+
+    /** Email sign-in, step 2: check the code. */
+    fun emailVerify(code: String) {
+        val email = _state.value.codeSentTo ?: return
+        if (_state.value.signingIn) return
+        _state.update { it.copy(signingIn = true, signInError = null) }
+        viewModelScope.launch {
+            val r = runCatching { graph.hosted.emailVerify(email, code) }
+            _state.update { it.copy(signingIn = false, signInError = r.exceptionOrNull()?.message) }
+            if (r.isSuccess) afterSignIn()
+        }
+    }
+
+    /** After either kind of sign-in: reload the account, bring back a backup, finish purchases. */
+    private suspend fun afterSignIn() {
+        closeSignIn()
+        refreshHosted()
+        if (graph.backup.restore(quiet = true) != null) runner.reloadChats()
+        syncStore()
+    }
+
+    /** The GitHub version signs in by email code; the Play version by Google. */
+    val usesEmailSignIn: Boolean get() = BuildConfig.STORE == "github"
 
     fun signIn(activity: android.app.Activity) {
         if (_state.value.signingIn) return
@@ -326,13 +361,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 true
             }
             _state.update { it.copy(signingIn = false, signInError = r.exceptionOrNull()?.message) }
-            if (r.getOrNull() == true) {
-                closeSignIn()
-                refreshHosted()
-                // A new phone: bring chats back if this account has a backup.
-                if (graph.backup.restore(quiet = true) != null) runner.reloadChats()
-                syncStore()
-            }
+            if (r.getOrNull() == true) afterSignIn()
         }
     }
 

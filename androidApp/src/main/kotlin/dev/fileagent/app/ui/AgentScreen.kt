@@ -1,5 +1,10 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import android.net.Uri
 import androidx.compose.ui.res.painterResource
 import dev.fileagent.app.R
@@ -184,9 +189,9 @@ private fun SignInPage(vm: AgentViewModel, s: UiState, reason: String) {
         GateLine(Icons.Outlined.AutoAwesome, "Plus and top-ups")
         GateLine(Icons.Outlined.CloudUpload, "Back up your chats")
         GateLine(Icons.Outlined.PhoneAndroid, "Keep them on any phone")
-        GateLine(Icons.Outlined.Lock, "No email or name kept on our server")
+        GateLine(Icons.Outlined.Lock, if (vm.usesEmailSignIn) "No password. We don't keep your email" else "No email or name kept on our server")
         Spacer(Modifier.height(SuiSpace.section + 8.dp))
-        PillButton(
+        if (vm.usesEmailSignIn) EmailSignIn(vm, s) else PillButton(
             if (s.signingIn) "Signing in…" else "Continue with Google",
             { activity?.let { vm.signIn(it) } }, Modifier.fillMaxWidth(),
             primary = true, icon = Icons.Outlined.AccountCircle, enabled = !s.signingIn && activity != null,
@@ -199,6 +204,43 @@ private fun SignInPage(vm: AgentViewModel, s: UiState, reason: String) {
         }
         Spacer(Modifier.height(12.dp))
         Text("Everything else in File Agent works without an account.", style = SuiType.bodySm, color = c.textSoft)
+    }
+}
+
+/** GitHub version: type your email, get a 6-digit code, type it in. No password. */
+@Composable
+private fun EmailSignIn(vm: AgentViewModel, s: UiState) {
+    val c = LocalSui.current
+    var email by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = c.primary, unfocusedBorderColor = c.stroke,
+        focusedTextColor = c.text, unfocusedTextColor = c.text, cursorColor = c.primary,
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (s.codeSentTo == null) {
+            OutlinedTextField(
+                email, { email = it.trim() }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Email") }, shape = SuiShape.row, colors = fieldColors,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { vm.emailStart(email) }),
+            )
+            PillButton(if (s.signingIn) "Sending…" else "Email me a code", { vm.emailStart(email) }, Modifier.fillMaxWidth(),
+                primary = true, enabled = !s.signingIn && "@" in email)
+        } else {
+            Text("We sent a 6-digit code to ${s.codeSentTo}", style = SuiType.body, color = c.textSub)
+            OutlinedTextField(
+                code, { v -> code = v.filter { it.isDigit() }.take(6); if (code.length == 6) vm.emailVerify(code) },
+                Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Code") }, shape = SuiShape.row, colors = fieldColors,
+                textStyle = SuiType.title.copy(letterSpacing = 6.sp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { vm.emailVerify(code) }),
+            )
+            PillButton(if (s.signingIn) "Checking…" else "Sign in", { vm.emailVerify(code) }, Modifier.fillMaxWidth(),
+                primary = true, enabled = !s.signingIn && code.length == 6)
+            PillButton("Send a new code", { code = ""; vm.emailStart(s.codeSentTo) }, Modifier.fillMaxWidth(), small = true, enabled = !s.signingIn)
+        }
     }
 }
 
@@ -1344,11 +1386,11 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
                 SectionLabel("Account")
                 ListCard {
                     if (s.hosted.signedIn) {
-                        SettingRow("Signed in", s.hosted.email.ifBlank { "Google" }, chevron = false)
+                        SettingRow("Signed in", s.hosted.email.ifBlank { if (vm.usesEmailSignIn) "Email" else "Google" }, chevron = false)
                         ListDivider(inset = SuiSpace.pad)
                         SettingRow("Sign out", "", chevron = false) { activity?.let { vm.signOut(it) } }
                     } else {
-                        SettingRow("Sign in with Google", "For Plus and backup") { vm.askSignIn() }
+                        SettingRow(if (vm.usesEmailSignIn) "Sign in with email" else "Sign in with Google", "For Plus and backup") { vm.askSignIn() }
                     }
                 }
             }

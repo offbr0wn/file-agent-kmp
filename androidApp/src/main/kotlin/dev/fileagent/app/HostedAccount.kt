@@ -94,6 +94,27 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         prefs.edit().putString(EMAIL_KEY, email).apply()
     }
 
+    /** Emails a 6-digit sign-in code (GitHub version). The server keeps only a hash of the email. */
+    suspend fun emailStart(email: String) = withContext(Dispatchers.IO) {
+        val res = http.post("$SERVER/v1/auth/email/start") {
+            setBody(TextContent(JSONObject().put("email", email.trim()).toString(), ContentType.Application.Json))
+        }
+        if (!res.status.isSuccess()) error(message(res.bodyAsText()) ?: "Couldn't send a code. Try again.")
+    }
+
+    /** Signs in with the emailed code. */
+    suspend fun emailVerify(email: String, code: String) = withContext(Dispatchers.IO) {
+        val t = ensure()
+        val res = http.post("$SERVER/v1/auth/email/verify") {
+            header("authorization", "Bearer $t")
+            setBody(TextContent(JSONObject().put("email", email.trim()).put("code", code.trim()).toString(), ContentType.Application.Json))
+        }
+        val text = res.bodyAsText()
+        if (!res.status.isSuccess()) error(message(text) ?: "That code didn't work. Try again.")
+        JSONObject(text).optString("token").takeIf { it.startsWith("fa_") }?.let { setToken(it) }
+        prefs.edit().putString(EMAIL_KEY, email.trim().lowercase()).apply()
+    }
+
     /** Signs this phone out. The account, Plus and backup stay for when you sign in again. */
     suspend fun signOut() = withContext(Dispatchers.IO) {
         val t = token

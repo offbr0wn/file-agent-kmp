@@ -101,11 +101,11 @@ async function register(req, env) {
 // ---- what the user has left, and where to pay ------------------------------------------------
 async function account(acc, env) {
   // Payment links only for signed-in accounts, so a purchase is never tied to a phone that may be lost.
-  const link = (base) => (base && acc.google_hash ? `${base}?client_reference_id=${acc.id}` : "");
+  const link = (base) => (base && signedIn(acc) ? `${base}?client_reference_id=${acc.id}` : "");
   const active = acc.plan === "plus" && acc.plan_until > now();
   return json({
     account: acc.id,
-    signed_in: !!acc.google_hash,
+    signed_in: signedIn(acc),
     plan: active ? "plus" : "free",
     plan_until: acc.plan_until,
     monthly_left: active ? acc.monthly_left : 0,
@@ -356,7 +356,7 @@ async function grantPlaySub(env, acc, token, sub) {
 
 async function playVerify(req, acc, env) {
   if (!env.GOOGLE_PLAY_SA) return fail(503, "api_error", "Play payments aren't set up yet.");
-  if (!acc.google_hash) return fail(403, "sign_in", "Sign in with Google to buy, so your purchase is never lost.");
+  if (!signedIn(acc)) return fail(403, "sign_in", "Sign in to buy, so your purchase is never lost.");
   let b;
   try { b = await req.json(); } catch { return fail(400, "invalid_request_error", "Bad request"); }
   const token = String(b.token || "");
@@ -451,33 +451,129 @@ async function signInGoogle(req, acc, env) {
   try { b = await req.json(); } catch { return fail(400, "invalid_request_error", "Bad request"); }
   const claims = await checkGoogleToken(env, b.id_token);
   if (!claims) return fail(401, "authentication_error", "Google sign-in didn't work. Try again.");
-  const gh = await sha256("google:" + claims.sub);
-  const existing = await env.DB.prepare("SELECT * FROM accounts WHERE google_hash = ?").bind(gh).first();
+  return linkIdentity(acc, env, "google_hash", await sha256("google:" + claims.sub));
+}
 
+/** Signed in with Google (Play version) or an email code (GitHub version). */
+const signedIn = (acc) => !!(acc.google_hash || acc.email_hash);
+
+/**
+ * Ties this phone to a signed-in identity. First time: this phone's account becomes it.
+ * Already used on another phone: this phone gets a key for that account, and its spare
+ * not-signed-in account is removed (free messages don't carry over).
+ */
+async function linkIdentity(acc, env, column, hash) {
+  const existing = await env.DB.prepare(`SELECT * FROM accounts WHERE ${column} = ?`).bind(hash).first();
   if (existing && existing.id === acc.id) return json({ ok: true, signed_in: true });
-  if (!existing && !acc.google_hash) {
-    // First sign-in: this phone's account becomes the Google account. Nothing to move.
-    await env.DB.prepare("UPDATE accounts SET google_hash = ? WHERE id = ?").bind(gh, acc.id).run();
+  if (!existing && !signedIn(acc)) {
+    await env.DB.prepare(`UPDATE accounts SET ${column} = ? WHERE id = ?`).bind(hash, acc.id).run();
     return json({ ok: true, signed_in: true });
   }
-  // Signing in on another phone (or as another Google account): give this phone a key for the
-  // Google account. A spare not-signed-in account is removed; its free messages don't carry over.
   let target = existing;
   if (!target) {
     const id = crypto.randomUUID();
-    await env.DB.prepare("INSERT INTO accounts (id, token_hash, google_hash, ip_hash, created_at, cost_month_key) VALUES (?, ?, ?, '', ?, ?)")
-      .bind(id, await sha256("unused:" + randomHex(16)), gh, now(), monthKey()).run();
+    await env.DB.prepare(`INSERT INTO accounts (id, token_hash, ${column}, ip_hash, created_at, cost_month_key) VALUES (?, ?, ?, '', ?, ?)`)
+      .bind(id, await sha256("unused:" + randomHex(16)), hash, now(), monthKey()).run();
     target = { id };
   }
   const token = "fa_" + randomHex(32);
   await env.DB.prepare("INSERT INTO tokens (token_hash, account_id, created_at) VALUES (?, ?, ?)").bind(await sha256(token), target.id, now()).run();
-  if (!acc.google_hash) {
+  if (!signedIn(acc)) {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM requests WHERE account_id = ?").bind(acc.id),
       env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(acc.id),
     ]);
   }
   return json({ ok: true, signed_in: true, token });
+}
+
+// ---- Sign in with an email code (GitHub version) ---------------------------------------------
+// We email a 6-digit code and keep only a hash of the email address, never the address itself.
+const cleanEmail = (e) => String(e || "").trim().toLowerCase();
+const emailOk = (e) => e.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
+
+async function sendCodeEmail(env, to, code) {
+  const res = await fetch(env.RESEND_URL || "https://api.resend.com/emails", {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      from: `File Agent <${env.EMAIL_FROM}>`,
+      to: [to],
+      subject: `${code} is your File Agent code`,
+      text: `Your File Agent code is ${code}\n\nIt works for 10 minutes. If you didn't ask for it, you can ignore this email.`,
+      html: `<div style="font:16px/1.5 system-ui,sans-serif"><p>Your File Agent code is</p><p style="font-size:32px;font-weight:700;letter-spacing:6px">${code}</p><p style="color:#666">It works for 10 minutes. If you didn't ask for it, you can ignore this email.</p></div>`,
+    }),
+  });
+  if (!res.ok) throw new Error("email " + res.status);
+}
+
+/** Emails a code. Limits: 3 codes an hour per email, 10 an hour per connection. */
+async function emailStart(req, env) {
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return fail(503, "api_error", "Email sign-in isn't set up yet.");
+  let b;
+  try { b = await req.json(); } catch { return fail(400, "invalid_request_error", "Bad request"); }
+  const email = cleanEmail(b.email);
+  if (!emailOk(email)) return fail(400, "invalid_request_error", "That email doesn't look right.");
+  const ipHash = await sha256("ip:" + (req.headers.get("cf-connecting-ip") || ""));
+  const eh = await sha256("email:" + email);
+  const row = await env.DB.prepare("SELECT * FROM email_codes WHERE email_hash = ?").bind(eh).first();
+  const fresh = !row || row.hour_start < now() - 3600;
+  if (!fresh && row.sent_in_hour >= 3) return fail(429, "rate_limit_error", "Too many codes. Wait an hour and try again.");
+  const ipKey = await sha256("ipcodes:" + ipHash + ":" + Math.floor(now() / 3600));
+  const ipRow = await env.DB.prepare("SELECT attempts FROM email_codes WHERE email_hash = ?").bind(ipKey).first();
+  if ((ipRow?.attempts || 0) >= 10) return fail(429, "rate_limit_error", "Too many codes. Wait an hour and try again.");
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO email_codes (email_hash, code_hash, expires, attempts, sent_in_hour, hour_start) VALUES (?, ?, ?, 0, 1, ?) " +
+      "ON CONFLICT(email_hash) DO UPDATE SET code_hash = excluded.code_hash, expires = excluded.expires, attempts = 0, " +
+      "sent_in_hour = CASE WHEN email_codes.hour_start < ? THEN 1 ELSE email_codes.sent_in_hour + 1 END, " +
+      "hour_start = CASE WHEN email_codes.hour_start < ? THEN excluded.hour_start ELSE email_codes.hour_start END",
+    ).bind(eh, await sha256("code:" + eh + ":" + code), now() + 600, now(), now() - 3600, now() - 3600),
+    // Per-connection counter, kept in the same table under a separate hashed key.
+    env.DB.prepare(
+      "INSERT INTO email_codes (email_hash, code_hash, expires, attempts) VALUES (?, '', ?, 1) " +
+      "ON CONFLICT(email_hash) DO UPDATE SET attempts = attempts + 1",
+    ).bind(ipKey, now() + 3600),
+  ]);
+  await sendCodeEmail(env, email, code);
+  return json({ ok: true });
+}
+
+/** Checks a code. Five wrong tries and the code stops working. Returns the email's hash or a reply. */
+async function checkEmailCode(env, b) {
+  const email = cleanEmail(b.email);
+  const code = String(b.code || "").replace(/\D/g, "");
+  if (!emailOk(email) || code.length !== 6) return { reply: fail(400, "invalid_request_error", "Type the 6-digit code from the email.") };
+  const eh = await sha256("email:" + email);
+  const row = await env.DB.prepare("SELECT * FROM email_codes WHERE email_hash = ?").bind(eh).first();
+  if (!row || !row.code_hash || row.expires < now() || row.attempts >= 5) {
+    return { reply: fail(401, "authentication_error", "That code has run out. Ask for a new one.") };
+  }
+  if ((await sha256("code:" + eh + ":" + code)) !== row.code_hash) {
+    await env.DB.prepare("UPDATE email_codes SET attempts = attempts + 1 WHERE email_hash = ?").bind(eh).run();
+    return { reply: fail(401, "authentication_error", "That code isn't right. Check the email and try again.") };
+  }
+  await env.DB.prepare("UPDATE email_codes SET code_hash = '', expires = 0 WHERE email_hash = ?").bind(eh).run(); // one use only
+  return { hash: eh };
+}
+
+async function emailVerify(req, acc, env) {
+  let b;
+  try { b = await req.json(); } catch { return fail(400, "invalid_request_error", "Bad request"); }
+  const r = await checkEmailCode(env, b);
+  return r.reply || linkIdentity(acc, env, "email_hash", r.hash);
+}
+
+/** Web deletion with an email code, for people who no longer have the app. */
+async function deleteWithEmail(req, env) {
+  let b;
+  try { b = await req.json(); } catch { return fail(400, "invalid_request_error", "Bad request"); }
+  const r = await checkEmailCode(env, b);
+  if (r.reply) return r.reply;
+  const acc = await env.DB.prepare("SELECT * FROM accounts WHERE email_hash = ?").bind(r.hash).first();
+  if (!acc) return fail(404, "not_found", "No File Agent account for this email.");
+  return deleteAccount(acc, env);
 }
 
 /** Signs this phone out: its key stops working. The account and backup stay for other phones. */
@@ -586,7 +682,7 @@ async function deleteAccount(acc, env) {
 }
 
 // ---- Public "delete my data" page (Google Play asks for a web link) --------------------------
-const deletePage = (clientId) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
+const deletePage = (clientId, email) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Delete your File Agent data</title>
 <style>body{font:17px/1.6 system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 20px;background:#121212;color:#f2f2f2}
 h1{font-size:26px}h2{font-size:19px;margin-top:28px}a{color:#ff8a4c}input{width:100%;padding:12px;font:16px monospace;border-radius:12px;border:1px solid #444;background:#1c1c1c;color:#f2f2f2;box-sizing:border-box}
@@ -602,6 +698,11 @@ ${clientId ? `<h2>With your Google account</h2>
 <div id="g_id_onload" data-client_id="${clientId}" data-callback="onGoogle" data-auto_prompt="false"></div>
 <div class="g_id_signin" data-type="standard" data-text="continue_with" data-theme="filled_black" data-shape="pill"></div>
 <div class="out" id="gout"></div>` : ""}
+${email ? `<h2>With your email</h2>
+<p>Used an email code to sign in? Get a new code and delete.</p>
+<input id="e" type="email" placeholder="you@example.com" autocomplete="email"><button id="es">Send code</button>
+<div id="cbox" style="display:none;margin-top:12px"><input id="c" inputmode="numeric" maxlength="6" placeholder="6-digit code"><button id="ed">Delete everything</button></div>
+<div class="out" id="eout"></div>` : ""}
 <h2>With your account key</h2>
 <p>Not signed in to File Agent? Paste the account key from Settings, AI, Copy account key. It starts with <code>fa_</code>.</p>
 <input id="k" placeholder="fa_..." autocomplete="off"><button id="b">Delete everything</button><div class="out" id="out"></div>
@@ -610,6 +711,12 @@ const say=(id,t)=>document.getElementById(id).textContent=t;
 async function onGoogle(r){if(!confirm("Delete all your File Agent data? This can't be undone."))return;
 const x=await fetch("/v1/delete-google",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id_token:r.credential})});
 say("gout",x.ok?"Done. Everything is deleted.":x.status===404?"No File Agent account for this Google account.":"Something went wrong. Try again.");}
+const es=document.getElementById("es");if(es){es.onclick=async()=>{const e=document.getElementById("e").value.trim();
+const r=await fetch("/v1/auth/email/start",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email:e})});
+if(r.ok){document.getElementById("cbox").style.display="block";say("eout","Code sent. Check your email.")}else{say("eout",(await r.json()).error?.message||"Couldn't send a code.")}};
+document.getElementById("ed").onclick=async()=>{if(!confirm("Delete all your File Agent data? This can't be undone."))return;
+const r=await fetch("/v1/delete-email",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email:document.getElementById("e").value.trim(),code:document.getElementById("c").value.trim()})});
+say("eout",r.ok?"Done. Everything is deleted.":(await r.json()).error?.message||"Something went wrong.")};}
 document.getElementById("b").onclick=async()=>{const k=document.getElementById("k").value.trim();
 if(!k.startsWith("fa_")){say("out","That doesn't look like an account key.");return}
 if(!confirm("Delete all your File Agent data? This can't be undone."))return;
@@ -636,11 +743,13 @@ export default {
     try {
       if (req.method === "GET" && pathname === "/") return json({ name: "File Agent AI", ok: true });
       if (req.method === "GET" && pathname === "/delete") {
-        return new Response(deletePage(env.GOOGLE_CLIENT_ID || ""), { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" } });
+        return new Response(deletePage(env.GOOGLE_CLIENT_ID || "", !!(env.RESEND_API_KEY && env.EMAIL_FROM)), { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" } });
       }
       if (req.method === "POST" && pathname === "/v1/register") return await register(req, env);
       if (req.method === "POST" && pathname === "/stripe/webhook") return await stripeWebhook(req, env);
       if (req.method === "POST" && pathname === "/v1/delete-google") return await deleteWithGoogle(req, env);
+      if (req.method === "POST" && pathname === "/v1/auth/email/start") return await emailStart(req, env);
+      if (req.method === "POST" && pathname === "/v1/delete-email") return await deleteWithEmail(req, env);
 
       let acc = await accountFor(req, env);
       if (!acc) return fail(401, "authentication_error", "Sign in again in Settings.");
@@ -651,9 +760,10 @@ export default {
       if (req.method === "DELETE" && pathname === "/v1/account") return await deleteAccount(acc, env);
       if (req.method === "POST" && pathname === "/v1/auth/google") return await signInGoogle(req, acc, env);
       if (req.method === "POST" && pathname === "/v1/auth/signout") return await signOut(req, acc, env);
+      if (req.method === "POST" && pathname === "/v1/auth/email/verify") return await emailVerify(req, acc, env);
       if (pathname === "/v1/backup" || pathname.startsWith("/v1/backup/")) {
         if (!env.BACKUPS) return fail(503, "api_error", "Cloud backup isn't set up yet.");
-        if (!acc.google_hash) return fail(403, "sign_in", "Sign in with Google to use cloud backup.");
+        if (!signedIn(acc)) return fail(403, "sign_in", "Sign in to use cloud backup.");
         if (req.method === "GET" && pathname === "/v1/backup/key") return json({ key: await backupKeyFor(acc, env) });
         if (req.method === "GET" && pathname === "/v1/backup") return await backupList(acc, env);
         const name = pathname.slice("/v1/backup/".length);
