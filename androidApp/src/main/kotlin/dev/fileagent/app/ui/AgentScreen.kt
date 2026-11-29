@@ -52,6 +52,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Bolt
@@ -152,7 +154,51 @@ fun AgentScreen(vm: AgentViewModel, hasAccess: Boolean, onGrantAccess: () -> Uni
             // The built-in viewer sits over whatever screen opened it.
             s.viewer?.let { ViewerScreen(vm, it) }
             s.crash?.let { CrashNote(it, onClose = vm::clearCrash) }
+            s.signInFor?.let { SignInPage(vm, s, it) }
         }
+    }
+}
+
+// ---- sign in --------------------------------------------------------------------------
+
+/**
+ * Sign in with Google. Only shown when someone wants Plus, a top-up or cloud backup;
+ * everything else works without an account.
+ */
+@Composable
+private fun SignInPage(vm: AgentViewModel, s: UiState, reason: String) {
+    val c = LocalSui.current
+    val activity = LocalContext.current as? android.app.Activity
+    BackHandler { vm.closeSignIn() }
+    Column(
+        Modifier.fillMaxSize().background(c.page).safeDrawingPadding().padding(horizontal = SuiSpace.page + 8.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Image(painterResource(R.drawable.ic_logo), contentDescription = "File Agent logo",
+            modifier = Modifier.size(80.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF161616)))
+        Spacer(Modifier.height(SuiSpace.section))
+        Text("Sign in", style = SuiType.display, color = c.text)
+        Spacer(Modifier.height(8.dp))
+        Text(reason, style = SuiType.body, color = c.textSub)
+        Spacer(Modifier.height(SuiSpace.section))
+        GateLine(Icons.Outlined.AutoAwesome, "Plus and top-ups")
+        GateLine(Icons.Outlined.CloudUpload, "Back up your chats")
+        GateLine(Icons.Outlined.PhoneAndroid, "Keep them on any phone")
+        GateLine(Icons.Outlined.Lock, "No email or name kept on our server")
+        Spacer(Modifier.height(SuiSpace.section + 8.dp))
+        PillButton(
+            if (s.signingIn) "Signing in…" else "Continue with Google",
+            { activity?.let { vm.signIn(it) } }, Modifier.fillMaxWidth(),
+            primary = true, icon = Icons.Outlined.AccountCircle, enabled = !s.signingIn && activity != null,
+        )
+        Spacer(Modifier.height(8.dp))
+        PillButton("Not now", { vm.closeSignIn() }, Modifier.fillMaxWidth())
+        s.signInError?.let {
+            Spacer(Modifier.height(12.dp))
+            Text(it, style = SuiType.bodySm, color = c.errorDark)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Everything else in File Agent works without an account.", style = SuiType.bodySm, color = c.textSoft)
     }
 }
 
@@ -1295,6 +1341,18 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
                 }
             }
             Column {
+                SectionLabel("Account")
+                ListCard {
+                    if (s.hosted.signedIn) {
+                        SettingRow("Signed in", s.hosted.email.ifBlank { "Google" }, chevron = false)
+                        ListDivider(inset = SuiSpace.pad)
+                        SettingRow("Sign out", "", chevron = false) { activity?.let { vm.signOut(it) } }
+                    } else {
+                        SettingRow("Sign in with Google", "For Plus and backup") { vm.askSignIn() }
+                    }
+                }
+            }
+            Column {
                 SectionLabel("Backup")
                 BackupCard(vm, s, activity) { confirmBackupOff = true }
             }
@@ -1391,6 +1449,7 @@ private fun BackupCard(vm: AgentViewModel, s: UiState, activity: android.app.Act
     val c = LocalSui.current
     val b = s.backup
     val plus = s.hosted.plan == "plus"
+    val signedIn = s.hosted.signedIn
     ListCard {
         Column(Modifier.fillMaxWidth().padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Phone backup", style = SuiType.body, color = c.text)
@@ -1399,14 +1458,18 @@ private fun BackupCard(vm: AgentViewModel, s: UiState, activity: android.app.Act
             Text("Cloud backup" + if (!plus && !b.on) " · Plus" else "", style = SuiType.body, color = c.text)
             if (!b.on) {
                 Text(
-                    "Chats and pictures, locked on your phone before they're sent. Only you have the key. " +
-                        "It's saved in Google Password Manager, so restoring on a new phone is one tap.",
+                    "Chats and pictures, encrypted and kept with your account. Sign in on a new phone and they come back.",
                     style = SuiType.bodySm, color = c.textSoft,
                 )
+                val label = when {
+                    !signedIn -> "Sign in to back up"
+                    plus -> "Turn on cloud backup"
+                    else -> "Get Plus to turn on"
+                }
                 PillButton(
-                    if (plus) "Turn on cloud backup" else "Get Plus to turn on",
-                    { activity?.let { if (plus) vm.backupOn(it) } }, Modifier.fillMaxWidth(),
-                    primary = true, enabled = plus && !b.busy && activity != null,
+                    label,
+                    { if (!signedIn) vm.askSignIn("Sign in to back up your chats.") else if (plus) vm.backupOn() },
+                    Modifier.fillMaxWidth(), primary = true, enabled = (!signedIn || plus) && !b.busy,
                 )
             } else {
                 val last = if (b.lastSync == 0L) "Not yet" else android.text.format.DateUtils.getRelativeTimeSpanString(b.lastSync).toString()
@@ -1415,17 +1478,12 @@ private fun BackupCard(vm: AgentViewModel, s: UiState, activity: android.app.Act
                         (if (b.quota > 0) " · ${sizeLabel(b.used)} of ${sizeLabel(b.quota)}" else ""),
                     style = SuiType.bodySm, color = c.textSub,
                 )
-                if (!b.keySaved) {
-                    Text("Your backup key isn't saved. Without it, this backup can't be opened on a new phone.", style = SuiType.bodySm, color = c.errorDark)
-                    PillButton("Save backup key", { activity?.let { vm.backupSaveKey(it) } }, Modifier.fillMaxWidth(), primary = true)
-                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PillButton("Back up now", { vm.backupNow() }, Modifier.weight(1f), enabled = !b.busy, small = true)
                     PillButton("Turn off", onTurnOff, Modifier.weight(1f), enabled = !b.busy, small = true)
                 }
-                Text("If you delete \"File Agent backup\" from Google Password Manager, this backup can't be opened.", style = SuiType.bodySm, color = c.textSoft)
             }
-            PillButton("Restore from cloud", { activity?.let { vm.backupRestore(it) } }, Modifier.fillMaxWidth(), enabled = !b.busy && activity != null, small = true)
+            if (signedIn) PillButton("Restore from cloud", { vm.backupRestore() }, Modifier.fillMaxWidth(), enabled = !b.busy, small = true)
             b.note?.let { Text(it, style = SuiType.bodySm, color = c.textSub) }
         }
     }

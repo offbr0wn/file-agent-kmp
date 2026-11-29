@@ -20,6 +20,8 @@ PACK_MESSAGES = "500"
 FREE_MESSAGES = "25"
 # Encrypted cloud backup: Plus only, up to this much per account.
 BACKUP_PLUS_ONLY = "true"
+# Sign in with Google: the Web client ID from Google Cloud (not a secret). Empty = sign-in off.
+GOOGLE_CLIENT_ID = ""
 BACKUP_QUOTA_MB = "1024"
 # Cheap, sees pictures, can use tools. Change it here to switch the paid AI for everyone.
 MODEL = "anthropic/claude-haiku-5.5"

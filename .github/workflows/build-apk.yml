@@ -63,6 +63,8 @@ jobs:
       - name: Build GitHub APK and Play bundle
         env:
           PLAY_UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
+          # Sign in with Google (repository variable, not a secret). Empty = sign-in hidden.
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
         run: ./gradlew :androidApp:assembleGithubRelease :androidApp:bundlePlayRelease --stacktrace
 
       # The Play version must not be able to install apps or update itself.

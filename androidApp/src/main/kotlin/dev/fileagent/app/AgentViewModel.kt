@@ -99,6 +99,10 @@ data class UiState(
     val backup: BackupState = BackupState(),
     /** Result of "Delete my data". */
     val deleteNote: String? = null,
+    /** The sign-in page is open, and why (shown under the title). Null when closed. */
+    val signInFor: String? = null,
+    val signingIn: Boolean = false,
+    val signInError: String? = null,
     /** The on-phone AI model: not there, downloading, or ready. */
     val localModel: LocalModelState = LocalModelState(),
     /** Phone memory in GB, to warn when the on-phone AI may not fit. */
@@ -293,21 +297,58 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { graph.backup.state.collect { b -> _state.update { it.copy(backup = b) } } }
     }
 
-    fun backupOn(activity: android.app.Activity) = viewModelScope.launch { graph.backup.turnOn(activity) }
+    fun backupOn() {
+        if (!_state.value.hosted.signedIn) return askSignIn("Sign in to back up your chats.")
+        viewModelScope.launch { graph.backup.turnOn() }
+    }
     fun backupNow() = viewModelScope.launch { graph.backup.sync() }
     fun backupOff(deleteCloud: Boolean) = viewModelScope.launch { graph.backup.turnOff(deleteCloud) }
-    fun backupSaveKey(activity: android.app.Activity) = viewModelScope.launch { graph.backup.saveKey(activity) }
-    fun backupRestore(activity: android.app.Activity) = viewModelScope.launch {
-        if (graph.backup.restore(activity) != null) {
-            runner.reloadChats()
-            refreshHosted()
+    fun backupRestore() {
+        if (!_state.value.hosted.signedIn) return askSignIn("Sign in to bring back your chats.")
+        viewModelScope.launch { if (graph.backup.restore() != null) runner.reloadChats() }
+    }
+
+    // ---- Account (Sign in with Google) ---------------------------------------------------
+
+    /** Opens the sign-in page. Only Plus, top-ups and cloud backup need an account. */
+    fun askSignIn(reason: String = "Sign in to get Plus and back up your chats.") =
+        _state.update { it.copy(signInFor = reason, signInError = null) }
+
+    fun closeSignIn() = _state.update { it.copy(signInFor = null, signInError = null) }
+
+    fun signIn(activity: android.app.Activity) {
+        if (_state.value.signingIn) return
+        _state.update { it.copy(signingIn = true, signInError = null) }
+        viewModelScope.launch {
+            val r = runCatching {
+                val picked = GoogleSignIn.pick(activity) ?: return@runCatching false
+                graph.hosted.signInWithGoogle(picked.first, picked.second)
+                true
+            }
+            _state.update { it.copy(signingIn = false, signInError = r.exceptionOrNull()?.message) }
+            if (r.getOrNull() == true) {
+                closeSignIn()
+                refreshHosted()
+                // A new phone: bring chats back if this account has a backup.
+                if (graph.backup.restore(quiet = true) != null) runner.reloadChats()
+                syncStore()
+            }
         }
+    }
+
+    fun signOut(activity: android.app.Activity) = viewModelScope.launch {
+        graph.backup.turnOff(deleteCloud = false)
+        graph.backup.forget()
+        graph.hosted.signOut()
+        GoogleSignIn.forget(activity)
+        _state.update { it.copy(hosted = HostedState()) }
+        refreshHosted(create = true)
     }
 
     /** "Delete my data": the account, messages left and cloud backup. Chats on the phone stay. */
     fun deleteMyData() = viewModelScope.launch {
         val r = runCatching { graph.hosted.deleteEverything() }
-        if (r.isSuccess) graph.backup.forget()
+        if (r.isSuccess) { graph.backup.forget(); runCatching { graph.hosted.ensure() } }
         _state.update {
             it.copy(
                 hosted = if (r.isSuccess) HostedState() else it.hosted,
@@ -321,6 +362,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Starts buying Plus or a top-up. */
     fun buy(activity: android.app.Activity, product: Product) {
+        // Purchases belong to a Google-linked account, so they're never lost with a phone.
+        if (!_state.value.hosted.signedIn) return askSignIn(
+            if (product == Product.Plus) "Sign in to get Plus. It stays with you on any phone." else "Sign in to top up. Your messages stay with you on any phone.",
+        )
         viewModelScope.launch {
             val note = store.buy(activity, product, _state.value.hosted)
             _state.update { it.copy(payNote = note) }

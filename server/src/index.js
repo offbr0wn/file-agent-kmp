@@ -74,7 +74,9 @@ async function accountFor(req, env) {
   const auth = req.headers.get("authorization") || "";
   const token = (auth.startsWith("Bearer ") ? auth.slice(7) : req.headers.get("x-api-key") || "").trim();
   if (token.length < 40) return null;
-  return env.DB.prepare("SELECT * FROM accounts WHERE token_hash = ?").bind(await sha256(token)).first();
+  const h = await sha256(token);
+  return (await env.DB.prepare("SELECT * FROM accounts WHERE token_hash = ?").bind(h).first()) ||
+    (await env.DB.prepare("SELECT a.* FROM tokens t JOIN accounts a ON a.id = t.account_id WHERE t.token_hash = ?").bind(h).first());
 }
 
 // ---- sign-up: a private account per install, no email needed -------------------------------
@@ -98,10 +100,12 @@ async function register(req, env) {
 
 // ---- what the user has left, and where to pay ------------------------------------------------
 async function account(acc, env) {
-  const link = (base) => (base ? `${base}?client_reference_id=${acc.id}` : "");
+  // Payment links only for signed-in accounts, so a purchase is never tied to a phone that may be lost.
+  const link = (base) => (base && acc.google_hash ? `${base}?client_reference_id=${acc.id}` : "");
   const active = acc.plan === "plus" && acc.plan_until > now();
   return json({
     account: acc.id,
+    signed_in: !!acc.google_hash,
     plan: active ? "plus" : "free",
     plan_until: acc.plan_until,
     monthly_left: active ? acc.monthly_left : 0,
@@ -352,6 +356,7 @@ async function grantPlaySub(env, acc, token, sub) {
 
 async function playVerify(req, acc, env) {
   if (!env.GOOGLE_PLAY_SA) return fail(503, "api_error", "Play payments aren't set up yet.");
+  if (!acc.google_hash) return fail(403, "sign_in", "Sign in with Google to buy, so your purchase is never lost.");
   let b;
   try { b = await req.json(); } catch { return fail(400, "invalid_request_error", "Bad request"); }
   const token = String(b.token || "");
@@ -401,6 +406,113 @@ async function playRenewal(acc, env) {
   } catch {
     return acc; // Google unreachable: try again later
   }
+}
+
+// ---- Sign in with Google --------------------------------------------------------------------
+// Only needed for Plus, top-ups and cloud backup. The app sends Google's ID token; we check
+// Google's signature and keep a hash of the Google account ID. No email or name is stored.
+let googleKeys = { keys: [], until: 0 };
+
+async function googleKey(env, kid) {
+  if (googleKeys.until < now() || !googleKeys.keys.some((k) => k.kid === kid)) {
+    const res = await fetch(env.GOOGLE_JWKS_URL || "https://www.googleapis.com/oauth2/v3/certs");
+    if (!res.ok) throw new Error("google keys " + res.status);
+    googleKeys = { keys: (await res.json()).keys || [], until: now() + 3600 };
+  }
+  const jwk = googleKeys.keys.find((k) => k.kid === kid);
+  return jwk ? crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]) : null;
+}
+
+const fromB64url = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
+
+/** Checks a Google ID token. Returns its claims, or null if it isn't a real, current one for this app. */
+async function checkGoogleToken(env, idToken) {
+  const parts = String(idToken || "").split(".");
+  if (parts.length !== 3) return null;
+  let head, claims;
+  try {
+    head = JSON.parse(new TextDecoder().decode(fromB64url(parts[0])));
+    claims = JSON.parse(new TextDecoder().decode(fromB64url(parts[1])));
+  } catch { return null; }
+  if (head.alg !== "RS256") return null;
+  const key = await googleKey(env, head.kid);
+  if (!key) return null;
+  const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, fromB64url(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+  if (!ok) return null;
+  if (!["accounts.google.com", "https://accounts.google.com"].includes(claims.iss)) return null;
+  if (claims.aud !== env.GOOGLE_CLIENT_ID) return null;
+  if (!(claims.exp > now()) || !claims.sub) return null;
+  return claims;
+}
+
+async function signInGoogle(req, acc, env) {
+  if (!env.GOOGLE_CLIENT_ID) return fail(503, "api_error", "Sign in isn't set up yet.");
+  let b;
+  try { b = await req.json(); } catch { return fail(400, "invalid_request_error", "Bad request"); }
+  const claims = await checkGoogleToken(env, b.id_token);
+  if (!claims) return fail(401, "authentication_error", "Google sign-in didn't work. Try again.");
+  const gh = await sha256("google:" + claims.sub);
+  const existing = await env.DB.prepare("SELECT * FROM accounts WHERE google_hash = ?").bind(gh).first();
+
+  if (existing && existing.id === acc.id) return json({ ok: true, signed_in: true });
+  if (!existing && !acc.google_hash) {
+    // First sign-in: this phone's account becomes the Google account. Nothing to move.
+    await env.DB.prepare("UPDATE accounts SET google_hash = ? WHERE id = ?").bind(gh, acc.id).run();
+    return json({ ok: true, signed_in: true });
+  }
+  // Signing in on another phone (or as another Google account): give this phone a key for the
+  // Google account. A spare not-signed-in account is removed; its free messages don't carry over.
+  let target = existing;
+  if (!target) {
+    const id = crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO accounts (id, token_hash, google_hash, ip_hash, created_at, cost_month_key) VALUES (?, ?, ?, '', ?, ?)")
+      .bind(id, await sha256("unused:" + randomHex(16)), gh, now(), monthKey()).run();
+    target = { id };
+  }
+  const token = "fa_" + randomHex(32);
+  await env.DB.prepare("INSERT INTO tokens (token_hash, account_id, created_at) VALUES (?, ?, ?)").bind(await sha256(token), target.id, now()).run();
+  if (!acc.google_hash) {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM requests WHERE account_id = ?").bind(acc.id),
+      env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(acc.id),
+    ]);
+  }
+  return json({ ok: true, signed_in: true, token });
+}
+
+/** Signs this phone out: its key stops working. The account and backup stay for other phones. */
+async function signOut(req, acc, env) {
+  const auth = req.headers.get("authorization") || "";
+  const h = await sha256(auth.startsWith("Bearer ") ? auth.slice(7).trim() : "");
+  await env.DB.prepare("DELETE FROM tokens WHERE token_hash = ?").bind(h).run();
+  return json({ ok: true });
+}
+
+// The cloud backup key. Kept on the server, locked with BACKUP_MASTER_KEY, given only to the
+// account's signed-in phones. Backups are encrypted with it before upload.
+async function masterKey(env) {
+  const raw = Uint8Array.from(atob(env.BACKUP_MASTER_KEY || ""), (c) => c.charCodeAt(0));
+  if (raw.length !== 32) throw new Error("BACKUP_MASTER_KEY missing");
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+
+async function backupKeyFor(acc, env) {
+  const mk = await masterKey(env);
+  const b64 = (u) => btoa(String.fromCharCode(...u));
+  if (acc.backup_key_enc) {
+    const all = Uint8Array.from(atob(acc.backup_key_enc), (c) => c.charCodeAt(0));
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12), additionalData: new TextEncoder().encode(acc.id) }, mk, all.slice(12));
+    return b64(new Uint8Array(plain));
+  }
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const enc = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(acc.id) }, mk, key));
+  const stored = new Uint8Array(12 + enc.length);
+  stored.set(iv); stored.set(enc, 12);
+  // Only set it if no other phone set one at the same moment, then read back the winner.
+  await env.DB.prepare("UPDATE accounts SET backup_key_enc = ? WHERE id = ? AND backup_key_enc IS NULL").bind(b64(stored), acc.id).run();
+  const fresh = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(acc.id).first();
+  return fresh.backup_key_enc === b64(stored) ? b64(key) : backupKeyFor(fresh, env);
 }
 
 // ---- Cloud backup ---------------------------------------------------------------------------
@@ -467,29 +579,55 @@ async function deleteAccount(acc, env) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM requests WHERE account_id = ?").bind(acc.id),
     env.DB.prepare("DELETE FROM play_purchases WHERE account_id = ?").bind(acc.id),
+    env.DB.prepare("DELETE FROM tokens WHERE account_id = ?").bind(acc.id),
     env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(acc.id),
   ]);
   return json({ ok: true, deleted: true });
 }
 
 // ---- Public "delete my data" page (Google Play asks for a web link) --------------------------
-const DELETE_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+const deletePage = (clientId) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Delete your File Agent data</title>
 <style>body{font:17px/1.6 system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 20px;background:#121212;color:#f2f2f2}
-h1{font-size:26px}a{color:#ff8a4c}input{width:100%;padding:12px;font:16px monospace;border-radius:12px;border:1px solid #444;background:#1c1c1c;color:#f2f2f2;box-sizing:border-box}
+h1{font-size:26px}h2{font-size:19px;margin-top:28px}a{color:#ff8a4c}input{width:100%;padding:12px;font:16px monospace;border-radius:12px;border:1px solid #444;background:#1c1c1c;color:#f2f2f2;box-sizing:border-box}
 button{margin-top:12px;padding:12px 20px;border:0;border-radius:999px;background:#ff8a4c;color:#161616;font-weight:600;font-size:16px}
-.note{color:#b3b3b3;font-size:15px}#out{margin-top:16px;font-weight:600}</style></head><body>
+.note{color:#b3b3b3;font-size:15px}.out{margin-top:16px;font-weight:600}</style>
+${clientId ? '<script src="https://accounts.google.com/gsi/client" async></script>' : ""}</head><body>
 <h1>Delete your File Agent data</h1>
-<p><b>Easiest:</b> in the app, go to Settings, then Privacy, then <b>Delete my data</b>.</p>
-<p><b>No phone?</b> Paste your account key below. It starts with <code>fa_</code>. You can find it in the app under Settings, AI, Copy account key, or in Google Password Manager if you turned on cloud backup.</p>
-<p class="note">This deletes your File Agent AI account, messages left, and your encrypted cloud backup, straight away. It can't be undone. Chats on your phone stay on your phone. Google Play subscriptions are cancelled in the Play Store.</p>
-<input id="k" placeholder="fa_..." autocomplete="off"><button id="b">Delete everything</button><div id="out"></div>
-<script>document.getElementById("b").onclick=async()=>{const k=document.getElementById("k").value.trim(),o=document.getElementById("out");
-if(!k.startsWith("fa_")){o.textContent="That doesn't look like an account key.";return}
+<p class="note">This deletes your File Agent account, messages left, Plus link and cloud backup, straight away. It can't be undone. Chats on your phone stay on your phone. To stop paying, cancel the subscription in the Google Play Store too.</p>
+<h2>In the app</h2>
+<p>Settings, then Privacy, then <b>Delete my data</b>.</p>
+${clientId ? `<h2>With your Google account</h2>
+<p>Sign in with the Google account you use in File Agent.</p>
+<div id="g_id_onload" data-client_id="${clientId}" data-callback="onGoogle" data-auto_prompt="false"></div>
+<div class="g_id_signin" data-type="standard" data-text="continue_with" data-theme="filled_black" data-shape="pill"></div>
+<div class="out" id="gout"></div>` : ""}
+<h2>With your account key</h2>
+<p>Not signed in to File Agent? Paste the account key from Settings, AI, Copy account key. It starts with <code>fa_</code>.</p>
+<input id="k" placeholder="fa_..." autocomplete="off"><button id="b">Delete everything</button><div class="out" id="out"></div>
+<script>
+const say=(id,t)=>document.getElementById(id).textContent=t;
+async function onGoogle(r){if(!confirm("Delete all your File Agent data? This can't be undone."))return;
+const x=await fetch("/v1/delete-google",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id_token:r.credential})});
+say("gout",x.ok?"Done. Everything is deleted.":x.status===404?"No File Agent account for this Google account.":"Something went wrong. Try again.");}
+document.getElementById("b").onclick=async()=>{const k=document.getElementById("k").value.trim();
+if(!k.startsWith("fa_")){say("out","That doesn't look like an account key.");return}
 if(!confirm("Delete all your File Agent data? This can't be undone."))return;
 const r=await fetch("/v1/account",{method:"DELETE",headers:{authorization:"Bearer "+k}});
-o.textContent=r.ok?"Done. Everything is deleted.":r.status===401?"No account with that key (it may already be deleted).":"Something went wrong. Try again.";}</script>
-</body></html>`;
+say("out",r.ok?"Done. Everything is deleted.":r.status===401?"No account with that key (it may already be deleted).":"Something went wrong. Try again.");};
+</script></body></html>`;
+
+/** Web deletion with Google: for people who no longer have the app. */
+async function deleteWithGoogle(req, env) {
+  if (!env.GOOGLE_CLIENT_ID) return fail(503, "api_error", "Not set up yet.");
+  let b;
+  try { b = await req.json(); } catch { return fail(400, "invalid_request_error", "Bad request"); }
+  const claims = await checkGoogleToken(env, b.id_token);
+  if (!claims) return fail(401, "authentication_error", "Google sign-in didn't work.");
+  const acc = await env.DB.prepare("SELECT * FROM accounts WHERE google_hash = ?").bind(await sha256("google:" + claims.sub)).first();
+  if (!acc) return fail(404, "not_found", "No File Agent account for this Google account.");
+  return deleteAccount(acc, env);
+}
 
 // ---- routes ---------------------------------------------------------------------------------
 export default {
@@ -498,10 +636,11 @@ export default {
     try {
       if (req.method === "GET" && pathname === "/") return json({ name: "File Agent AI", ok: true });
       if (req.method === "GET" && pathname === "/delete") {
-        return new Response(DELETE_PAGE, { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" } });
+        return new Response(deletePage(env.GOOGLE_CLIENT_ID || ""), { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" } });
       }
       if (req.method === "POST" && pathname === "/v1/register") return await register(req, env);
       if (req.method === "POST" && pathname === "/stripe/webhook") return await stripeWebhook(req, env);
+      if (req.method === "POST" && pathname === "/v1/delete-google") return await deleteWithGoogle(req, env);
 
       let acc = await accountFor(req, env);
       if (!acc) return fail(401, "authentication_error", "Sign in again in Settings.");
@@ -510,8 +649,12 @@ export default {
       if (req.method === "POST" && pathname === "/v1/messages") return await messages(req, acc, env, ctx);
       if (req.method === "POST" && pathname === "/v1/play/verify") return await playVerify(req, acc, env);
       if (req.method === "DELETE" && pathname === "/v1/account") return await deleteAccount(acc, env);
+      if (req.method === "POST" && pathname === "/v1/auth/google") return await signInGoogle(req, acc, env);
+      if (req.method === "POST" && pathname === "/v1/auth/signout") return await signOut(req, acc, env);
       if (pathname === "/v1/backup" || pathname.startsWith("/v1/backup/")) {
         if (!env.BACKUPS) return fail(503, "api_error", "Cloud backup isn't set up yet.");
+        if (!acc.google_hash) return fail(403, "sign_in", "Sign in with Google to use cloud backup.");
+        if (req.method === "GET" && pathname === "/v1/backup/key") return json({ key: await backupKeyFor(acc, env) });
         if (req.method === "GET" && pathname === "/v1/backup") return await backupList(acc, env);
         const name = pathname.slice("/v1/backup/".length);
         if (!BACKUP_NAME.test(name)) return fail(400, "invalid_request_error", "Bad file name");

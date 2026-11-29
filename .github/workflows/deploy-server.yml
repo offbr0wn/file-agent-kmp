@@ -70,7 +70,14 @@ jobs:
 
       - name: Deploy
         if: steps.check.outputs.ready == 'true'
-        run: npx wrangler deploy
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          if [ -n "$GOOGLE_WEB_CLIENT_ID" ]; then
+            npx wrangler deploy --var "GOOGLE_CLIENT_ID:$GOOGLE_WEB_CLIENT_ID"
+          else
+            npx wrangler deploy
+          fi
 
       - name: Secrets
         if: steps.check.outputs.ready == 'true'
@@ -82,6 +89,16 @@ jobs:
           if [ -n "$OPENROUTER_API_KEY" ]; then printf '%s' "$OPENROUTER_API_KEY" | npx wrangler secret put OPENROUTER_API_KEY; fi
           if [ -n "$STRIPE_WEBHOOK_SECRET" ]; then printf '%s' "$STRIPE_WEBHOOK_SECRET" | npx wrangler secret put STRIPE_WEBHOOK_SECRET; fi
           if [ -n "$GOOGLE_PLAY_SA" ]; then printf '%s' "$GOOGLE_PLAY_SA" | npx wrangler secret put GOOGLE_PLAY_SA; fi
+          # The key that locks every account's backup key. Made once, never replaced:
+          # replacing it would make existing backups unreadable.
+          # Only when the list itself worked and the key is really missing.
+          if SECRETS=$(npx wrangler secret list 2>/dev/null) && echo "$SECRETS" | grep -q '"name"'; then
+            if ! echo "$SECRETS" | grep -q '"BACKUP_MASTER_KEY"'; then
+              head -c 32 /dev/urandom | base64 | tr -d '\n' | npx wrangler secret put BACKUP_MASTER_KEY
+            fi
+          else
+            echo "::warning::Couldn't list secrets, so BACKUP_MASTER_KEY was left alone."
+          fi
 
       - name: Check it answers
         if: steps.check.outputs.ready == 'true'

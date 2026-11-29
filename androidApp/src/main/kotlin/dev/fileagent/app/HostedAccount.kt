@@ -18,6 +18,10 @@ import org.json.JSONObject
 /** What the File Agent AI server says about this person's account. */
 data class HostedState(
     val signedUp: Boolean = false,
+    /** Signed in with Google: needed for Plus, top-ups and cloud backup. */
+    val signedIn: Boolean = false,
+    /** The Google email, kept on this phone only to show who is signed in. */
+    val email: String = "",
     val loading: Boolean = false,
     val plan: String = "free",
     val planUntil: Long = 0,
@@ -61,6 +65,8 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         val o = JSONObject(text)
         HostedState(
             signedUp = true,
+            signedIn = o.optBoolean("signed_in"),
+            email = prefs.getString(EMAIL_KEY, "") ?: "",
             plan = o.optString("plan", "free"),
             planUntil = o.optLong("plan_until"),
             monthlyLeft = o.optInt("monthly_left"),
@@ -72,6 +78,29 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         )
     }
 
+    /**
+     * Links this phone to a Google account (or switches to the one already linked on another
+     * phone). The server keeps only a hash of the Google ID; the email stays on this phone.
+     */
+    suspend fun signInWithGoogle(idToken: String, email: String) = withContext(Dispatchers.IO) {
+        val t = ensure()
+        val res = http.post("$SERVER/v1/auth/google") {
+            header("authorization", "Bearer $t")
+            setBody(TextContent(JSONObject().put("id_token", idToken).toString(), ContentType.Application.Json))
+        }
+        val text = res.bodyAsText()
+        if (!res.status.isSuccess()) error(message(text) ?: "Google sign-in didn't work. Try again.")
+        JSONObject(text).optString("token").takeIf { it.startsWith("fa_") }?.let { setToken(it) }
+        prefs.edit().putString(EMAIL_KEY, email).apply()
+    }
+
+    /** Signs this phone out. The account, Plus and backup stay for when you sign in again. */
+    suspend fun signOut() = withContext(Dispatchers.IO) {
+        val t = token
+        if (t.isNotBlank()) runCatching { http.post("$SERVER/v1/auth/signout") { header("authorization", "Bearer $t") } }
+        prefs.edit().remove(KEY).remove(EMAIL_KEY).remove(PLAY_KEY).apply()
+    }
+
     /** "Delete my data": removes the account, messages left and cloud backup from the server. */
     suspend fun deleteEverything() = withContext(Dispatchers.IO) {
         val t = token
@@ -79,7 +108,7 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
             val res = http.delete("$SERVER/v1/account") { header("authorization", "Bearer $t") }
             if (!res.status.isSuccess() && res.status.value != 401) error("Couldn't delete. Check your connection.")
         }
-        prefs.edit().remove(KEY).remove(PLAY_KEY).apply()
+        prefs.edit().remove(KEY).remove(PLAY_KEY).remove(EMAIL_KEY).apply()
     }
 
     /**
@@ -116,5 +145,6 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         const val SERVER = "https://file-agent.shashank201011.workers.dev"
         private const val KEY = "hosted_token"
         private const val PLAY_KEY = "play_plus_token"
+        private const val EMAIL_KEY = "google_email"
     }
 }

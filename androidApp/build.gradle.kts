@@ -8,6 +8,8 @@ android {
     namespace = "dev.fileagent.app"
     compileSdk = 36
     defaultConfig {
+        // Sign in with Google: the Web client ID from Google Cloud (not a secret). Empty = sign-in off.
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${System.getenv("GOOGLE_WEB_CLIENT_ID") ?: (project.findProperty("googleWebClientId") ?: "")}\"")
         applicationId = "dev.fileagent.app"
         minSdk = 30 // All-files access needs Android 11+
         targetSdk = 36
@@ -107,7 +109,8 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.work.runtime)
-    implementation(libs.credentials) // backup key in Google Password Manager
+    implementation(libs.credentials) // Sign in with Google
+    implementation(libs.googleid)
     implementation(libs.credentials.play)
     implementation(libs.coroutines.core)
     "playImplementation"(libs.billing) // Google Play Billing, Play version only
