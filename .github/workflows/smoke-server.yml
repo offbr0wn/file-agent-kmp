@@ -17,11 +17,13 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm install --no-audit --no-fund >/dev/null
+      - name: Point wrangler at the database
+        run: sed -i "s/REPLACED_BY_CI/$(npx wrangler d1 list --json | jq -r '.[] | select(.name=="file-agent") | .uuid')/" wrangler.toml
       - name: Register, add 2 test messages, ask the AI
         run: |
           T=$(curl -s -X POST $S/v1/register | jq -r .token)
           echo "registered: ${T:0:3}..."
-          echo "no credit: $(curl -s -o /dev/null -w '%{http_code}' -X POST $S/v1/messages -H "authorization: Bearer $T" -H 'content-type: application/json' -d '{"model":"x","max_tokens":50,"messages":[{"role":"user","content":"hi"}]}')"
+          echo "no credit: $(curl -s -o /dev/null -w '%{http_code}' -X POST $S/v1/messages -H "authorization: Bearer $T" -H 'content-type: application/json' -H 'x-request-id: smoke-0' -d '{"model":"x","max_tokens":50,"messages":[{"role":"user","content":"hi"}]}')"
           H=$(printf '%s' "$T" | sha256sum | cut -d' ' -f1)
           npx wrangler d1 execute file-agent --remote --command "UPDATE accounts SET pack_left = 2 WHERE token_hash = '$H'" >/dev/null
           curl -s $S/v1/account -H "authorization: Bearer $T" | jq -c '{plan,monthly_left,pack_left}'
