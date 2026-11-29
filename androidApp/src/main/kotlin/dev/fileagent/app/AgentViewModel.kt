@@ -95,6 +95,10 @@ data class UiState(
     val hosted: HostedState = HostedState(),
     /** A short message about a payment (pending, failed, thank you). */
     val payNote: String? = null,
+    /** Encrypted cloud backup. */
+    val backup: BackupState = BackupState(),
+    /** Result of "Delete my data". */
+    val deleteNote: String? = null,
     /** The on-phone AI model: not there, downloading, or ready. */
     val localModel: LocalModelState = LocalModelState(),
     /** Phone memory in GB, to warn when the on-phone AI may not fit. */
@@ -283,6 +287,35 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Backup and privacy --------------------------------------------------------------
+
+    init {
+        viewModelScope.launch { graph.backup.state.collect { b -> _state.update { it.copy(backup = b) } } }
+    }
+
+    fun backupOn(activity: android.app.Activity) = viewModelScope.launch { graph.backup.turnOn(activity) }
+    fun backupNow() = viewModelScope.launch { graph.backup.sync() }
+    fun backupOff(deleteCloud: Boolean) = viewModelScope.launch { graph.backup.turnOff(deleteCloud) }
+    fun backupSaveKey(activity: android.app.Activity) = viewModelScope.launch { graph.backup.saveKey(activity) }
+    fun backupRestore(activity: android.app.Activity) = viewModelScope.launch {
+        if (graph.backup.restore(activity) != null) {
+            runner.reloadChats()
+            refreshHosted()
+        }
+    }
+
+    /** "Delete my data": the account, messages left and cloud backup. Chats on the phone stay. */
+    fun deleteMyData() = viewModelScope.launch {
+        val r = runCatching { graph.hosted.deleteEverything() }
+        if (r.isSuccess) graph.backup.forget()
+        _state.update {
+            it.copy(
+                hosted = if (r.isSuccess) HostedState() else it.hosted,
+                deleteNote = r.exceptionOrNull()?.message ?: "Deleted. Your File Agent AI account and cloud backup are gone.",
+            )
+        }
+    }
+
     /** Payments: Stripe links in the GitHub version, Google Play Billing in the Play version. */
     val store: Store = makeStore(app, graph.hosted)
 
@@ -453,7 +486,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         val crossPlace = chosen.any { it is PlannedAction.Move && it.from.substringBefore('/') != it.to.substringBefore('/') }
         val verb = if (crossPlace) "Copying" else "Moving"
         _state.update { it.copy(applying = "$verb 1 of $files") }
-        viewModelScope.launch {
+        fileJob("$verb $files files…") {
             val result = withContext(Dispatchers.IO) {
                 var step = 0
                 executor().apply(plan.copy(actions = chosen), System.currentTimeMillis()) { i, _ ->
@@ -475,19 +508,42 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             }
             runner.planDone("applied", msg)
             _state.update { it.copy(undo = undo, applying = null) }
+            msg
         }
     }
 
     fun discardPlan() = runner.planDone("discarded", "Discarded")
 
+    /**
+     * Runs file work (move, copy, bin, undo) with the app held open by [AgentService], in the app's
+     * own scope so closing the screen can't cut it off. [block] returns the line for the "done"
+     * notification. The service is always released, even if the work fails.
+     */
+    private fun fileJob(label: String, block: suspend () -> String) {
+        AgentService.startFileWork(getApplication(), label)
+        graph.appScope.launch {
+            var result = "Done"
+            try {
+                result = block()
+            } catch (e: Exception) {
+                result = "Stopped: ${e.message?.take(80) ?: "error"}"
+                _state.update { it.copy(applying = null, filesBusy = null) }
+            } finally {
+                AgentService.endFileWork(result)
+            }
+        }
+    }
+
     fun undoLast() {
         val last = _state.value.undo.lastOrNull() ?: return
-        viewModelScope.launch {
+        fileJob("Putting files back…") {
             val problems = withContext(Dispatchers.IO) { executor().undo(last) }
             val undo = _state.value.undo.dropLast(1)
             graph.saveUndo(undo)
-            runner.addNote(if (problems.isEmpty()) "Undid it" else "Undid it, ${problems.size} stuck")
+            val note = if (problems.isEmpty()) "Undid it" else "Undid it, ${problems.size} stuck"
+            runner.addNote(note)
             _state.update { it.copy(undo = undo) }
+            note
         }
     }
 
@@ -621,7 +677,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.filesBusy != null) return
         val total = actions.size
         _state.update { it.copy(filesBusy = if (total > 1) "$verb 1 of $total" else verb, filesNote = null, filesError = null) }
-        viewModelScope.launch {
+        fileJob(if (total > 1) "$verb $total files…" else "$verb…") {
             val result = withContext(Dispatchers.IO) {
                 executor().apply(Plan("Files", "Files", actions), System.currentTimeMillis()) { i, n ->
                     if (n > 1) _state.update { it.copy(filesBusy = "$verb ${i + 1} of $n") }
@@ -641,19 +697,21 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             val err = _state.value.filesError
             browse(_state.value.filesPath, keepNote = true)
             if (err != null) _state.update { it.copy(filesError = err) }
+            err ?: _state.value.filesNote ?: "Done"
         }
     }
 
     /** Undoes the last change, from the file manager. */
     fun filesUndo() {
         val last = _state.value.undo.lastOrNull() ?: return
-        viewModelScope.launch {
+        fileJob("Putting files back…") {
             val problems = withContext(Dispatchers.IO) { executor().undo(last) }
             val undo = _state.value.undo.dropLast(1)
             graph.saveUndo(undo)
             _state.update { it.copy(undo = undo, filesNote = null) }
             browse(_state.value.filesPath)
             if (problems.isNotEmpty()) _state.update { it.copy(filesError = "${problems.size} could not be put back") }
+            if (problems.isEmpty()) "Undid it" else "${problems.size} could not be put back"
         }
     }
 

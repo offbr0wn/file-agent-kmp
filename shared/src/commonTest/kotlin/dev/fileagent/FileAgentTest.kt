@@ -130,6 +130,25 @@ class FileAgentTest {
     }
 
     @Test
+    fun savedChatsLeaveOutPictureData() {
+        val big = "A".repeat(50_000)
+        val msg = JsonObject(mapOf(
+            "role" to JsonPrimitive("user"),
+            "content" to JsonArray(listOf(
+                JsonObject(mapOf("type" to JsonPrimitive("image"), "source" to JsonObject(mapOf("data" to JsonPrimitive(big))))),
+                JsonObject(mapOf("type" to JsonPrimitive("text"), "text" to JsonPrimitive("sort these"))),
+            )),
+        ))
+        val out = FileAgent.withoutPictureData(msg).toString()
+        assertTrue(!out.contains(big), "picture data should be gone")
+        assertTrue(out.contains("A picture the user sent earlier"))
+        assertTrue(out.contains("sort these"))
+        // A message without pictures is kept exactly.
+        val plain = JsonObject(mapOf("role" to JsonPrimitive("user"), "content" to JsonPrimitive("hi")))
+        assertEquals(plain, FileAgent.withoutPictureData(plain))
+    }
+
+    @Test
     fun deleteGoesToBinAndUndoBringsItBack() = runTest {
         val fs = FakeFs(listOf("Download/old.apk", "Download/keep.pdf"))
         val llm = ScriptedLlm(listOf(

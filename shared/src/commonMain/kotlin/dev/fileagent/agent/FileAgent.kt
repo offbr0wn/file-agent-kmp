@@ -302,8 +302,22 @@ class FileAgent(
         /** Saves a conversation so it can continue after the app restarts. */
         fun exportSession(s: Session): String = snapshotJson.encodeToString(
             SessionSnapshot.serializer(),
-            SessionSnapshot(s.request, s.messages.toList(), s.actions.toList(), s.summary),
+            SessionSnapshot(s.request, s.messages.map(::withoutPictureData), s.actions.toList(), s.summary),
         )
+
+        /**
+         * Saved chats keep a short note instead of each picture's data. The pictures themselves
+         * are kept as files, and leaving them out keeps chats small enough to back up.
+         */
+        internal fun withoutPictureData(m: JsonObject): JsonObject {
+            val content = m["content"] as? JsonArray ?: return m
+            if (content.none { (it as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "image" }) return m
+            return JsonObject(m + ("content" to JsonArray(content.map { block ->
+                if ((block as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "image") {
+                    buildJsonObject { put("type", "text"); put("text", "[A picture the user sent earlier]") }
+                } else block
+            })))
+        }
 
         fun importSession(text: String): Session {
             val snap = snapshotJson.decodeFromString(SessionSnapshot.serializer(), text)

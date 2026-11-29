@@ -403,12 +403,103 @@ async function playRenewal(acc, env) {
   }
 }
 
+// ---- Cloud backup ---------------------------------------------------------------------------
+// The app encrypts every file on the phone before sending it, and names files by a keyed hash,
+// so this server only ever sees random-looking bytes and names. It can't read chats or pictures.
+const BACKUP_NAME = /^(manifest|[a-f0-9]{64})$/;
+const BACKUP_MAX_FILE = 10 * 1024 * 1024;
+
+const backupKey = (acc, name) => `${acc.id}/${name}`;
+const quota = (env) => Number(env.BACKUP_QUOTA_MB || 1024) * 1024 * 1024;
+const plusActive = (acc) => acc.plan === "plus" && acc.plan_until > now();
+const canUpload = (acc, env) => env.BACKUP_PLUS_ONLY === "false" || plusActive(acc);
+
+async function backupList(acc, env) {
+  const files = [];
+  let cursor;
+  do {
+    const page = await env.BACKUPS.list({ prefix: `${acc.id}/`, cursor });
+    for (const o of page.objects) files.push({ name: o.key.slice(acc.id.length + 1), size: o.size, updated: Math.floor(o.uploaded.getTime() / 1000) });
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return json({ files, used: acc.backup_bytes, quota: quota(env), can_upload: canUpload(acc, env) });
+}
+
+async function backupPut(req, acc, env, name) {
+  if (!canUpload(acc, env)) return fail(402, "no_plus", "Cloud backup comes with Plus.");
+  const size = Number(req.headers.get("content-length") || 0);
+  if (!size || size > BACKUP_MAX_FILE) return fail(413, "request_too_large", "That file is too big to back up.");
+  const old = await env.BACKUPS.head(backupKey(acc, name));
+  const used = acc.backup_bytes - (old?.size || 0) + size;
+  if (used > quota(env)) return fail(413, "quota", "Your cloud backup is full.");
+  const body = await req.arrayBuffer();
+  if (body.byteLength !== size) return fail(400, "invalid_request_error", "Upload didn't arrive whole.");
+  await env.BACKUPS.put(backupKey(acc, name), body);
+  await env.DB.prepare("UPDATE accounts SET backup_bytes = MAX(0, backup_bytes + ?) WHERE id = ?").bind(size - (old?.size || 0), acc.id).run();
+  return json({ ok: true, used });
+}
+
+async function backupGet(acc, env, name) {
+  const o = await env.BACKUPS.get(backupKey(acc, name));
+  if (!o) return fail(404, "not_found", "Not in your backup.");
+  return new Response(o.body, { headers: { "content-type": "application/octet-stream", "content-length": String(o.size) } });
+}
+
+async function backupDelete(acc, env, name) {
+  const old = await env.BACKUPS.head(backupKey(acc, name));
+  if (old) {
+    await env.BACKUPS.delete(backupKey(acc, name));
+    await env.DB.prepare("UPDATE accounts SET backup_bytes = MAX(0, backup_bytes - ?) WHERE id = ?").bind(old.size, acc.id).run();
+  }
+  return json({ ok: true });
+}
+
+/** "Delete my data": the backup, the account and everything tied to it. Can't be undone. */
+async function deleteAccount(acc, env) {
+  if (env.BACKUPS) {
+    let cursor;
+    do {
+      const page = await env.BACKUPS.list({ prefix: `${acc.id}/`, cursor });
+      if (page.objects.length) await env.BACKUPS.delete(page.objects.map((o) => o.key));
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+  }
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM requests WHERE account_id = ?").bind(acc.id),
+    env.DB.prepare("DELETE FROM play_purchases WHERE account_id = ?").bind(acc.id),
+    env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(acc.id),
+  ]);
+  return json({ ok: true, deleted: true });
+}
+
+// ---- Public "delete my data" page (Google Play asks for a web link) --------------------------
+const DELETE_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Delete your File Agent data</title>
+<style>body{font:17px/1.6 system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 20px;background:#121212;color:#f2f2f2}
+h1{font-size:26px}a{color:#ff8a4c}input{width:100%;padding:12px;font:16px monospace;border-radius:12px;border:1px solid #444;background:#1c1c1c;color:#f2f2f2;box-sizing:border-box}
+button{margin-top:12px;padding:12px 20px;border:0;border-radius:999px;background:#ff8a4c;color:#161616;font-weight:600;font-size:16px}
+.note{color:#b3b3b3;font-size:15px}#out{margin-top:16px;font-weight:600}</style></head><body>
+<h1>Delete your File Agent data</h1>
+<p><b>Easiest:</b> in the app, go to Settings, then Privacy, then <b>Delete my data</b>.</p>
+<p><b>No phone?</b> Paste your account key below. It starts with <code>fa_</code>. You can find it in the app under Settings, AI, Copy account key, or in Google Password Manager if you turned on cloud backup.</p>
+<p class="note">This deletes your File Agent AI account, messages left, and your encrypted cloud backup, straight away. It can't be undone. Chats on your phone stay on your phone. Google Play subscriptions are cancelled in the Play Store.</p>
+<input id="k" placeholder="fa_..." autocomplete="off"><button id="b">Delete everything</button><div id="out"></div>
+<script>document.getElementById("b").onclick=async()=>{const k=document.getElementById("k").value.trim(),o=document.getElementById("out");
+if(!k.startsWith("fa_")){o.textContent="That doesn't look like an account key.";return}
+if(!confirm("Delete all your File Agent data? This can't be undone."))return;
+const r=await fetch("/v1/account",{method:"DELETE",headers:{authorization:"Bearer "+k}});
+o.textContent=r.ok?"Done. Everything is deleted.":r.status===401?"No account with that key (it may already be deleted).":"Something went wrong. Try again.";}</script>
+</body></html>`;
+
 // ---- routes ---------------------------------------------------------------------------------
 export default {
   async fetch(req, env, ctx) {
     const { pathname } = new URL(req.url);
     try {
       if (req.method === "GET" && pathname === "/") return json({ name: "File Agent AI", ok: true });
+      if (req.method === "GET" && pathname === "/delete") {
+        return new Response(DELETE_PAGE, { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" } });
+      }
       if (req.method === "POST" && pathname === "/v1/register") return await register(req, env);
       if (req.method === "POST" && pathname === "/stripe/webhook") return await stripeWebhook(req, env);
 
@@ -418,6 +509,16 @@ export default {
       if (req.method === "GET" && pathname === "/v1/account") return await account(acc, env);
       if (req.method === "POST" && pathname === "/v1/messages") return await messages(req, acc, env, ctx);
       if (req.method === "POST" && pathname === "/v1/play/verify") return await playVerify(req, acc, env);
+      if (req.method === "DELETE" && pathname === "/v1/account") return await deleteAccount(acc, env);
+      if (pathname === "/v1/backup" || pathname.startsWith("/v1/backup/")) {
+        if (!env.BACKUPS) return fail(503, "api_error", "Cloud backup isn't set up yet.");
+        if (req.method === "GET" && pathname === "/v1/backup") return await backupList(acc, env);
+        const name = pathname.slice("/v1/backup/".length);
+        if (!BACKUP_NAME.test(name)) return fail(400, "invalid_request_error", "Bad file name");
+        if (req.method === "PUT") return await backupPut(req, acc, env, name);
+        if (req.method === "GET") return await backupGet(acc, env, name);
+        if (req.method === "DELETE") return await backupDelete(acc, env, name);
+      }
       return fail(404, "not_found_error", "Not found");
     } catch (e) {
       console.error(e?.stack || e); // shows in Cloudflare's logs

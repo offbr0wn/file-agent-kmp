@@ -1,5 +1,6 @@
 package dev.fileagent.app
 
+import kotlinx.coroutines.launch
 import android.content.Context
 import android.os.Environment
 import dev.fileagent.agent.FileAgent
@@ -201,7 +202,27 @@ class AppGraph(context: Context) {
         fixPlaces = { names -> placeRenames().let { r -> names.map { r[it] ?: it }.distinct() } },
         onPlacesChosen = { lastChatPlaces = it },
         onNewMessage = { requestId = java.util.UUID.randomUUID().toString() },
+        onChatsChanged = { backupSoon() },
     )
+
+    /** Encrypted cloud backup of chats. Only runs while the app is open. */
+    val backup = CloudBackup(context, hosted)
+
+    /** Lives as long as the app process, so a file move isn't cut off when the screen closes. */
+    val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+
+    /** True while the screen is showing. Backups only run then. */
+    @Volatile var inForeground = false
+    private var backupJob: kotlinx.coroutines.Job? = null
+
+    /** Uploads chat changes a few seconds after they stop, while the app is open. */
+    fun backupSoon() {
+        if (!inForeground) return
+        backupJob?.cancel()
+        backupJob = appScope.launch { kotlinx.coroutines.delay(5_000); backup.sync() }
+    }
+
+    fun stopBackup() { backupJob?.cancel(); backupJob = null }
 
     /** Folders a new chat starts with: the last chat's choice, else the first saved place. */
     fun defaultChatPlaces(): List<String> {

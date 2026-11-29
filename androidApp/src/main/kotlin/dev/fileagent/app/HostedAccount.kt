@@ -5,6 +5,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.delete
 import io.ktor.client.request.setBody
 import io.ktor.content.TextContent
 import io.ktor.http.ContentType
@@ -69,6 +70,16 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
             planLink = o.optString("plan_link"),
             packLink = o.optString("pack_link"),
         )
+    }
+
+    /** "Delete my data": removes the account, messages left and cloud backup from the server. */
+    suspend fun deleteEverything() = withContext(Dispatchers.IO) {
+        val t = token
+        if (t.isNotBlank()) {
+            val res = http.delete("$SERVER/v1/account") { header("authorization", "Bearer $t") }
+            if (!res.status.isSuccess() && res.status.value != 401) error("Couldn't delete. Check your connection.")
+        }
+        prefs.edit().remove(KEY).remove(PLAY_KEY).apply()
     }
 
     /**

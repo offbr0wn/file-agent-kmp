@@ -1233,6 +1233,9 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
     var showFolders by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
     var confirmBin by remember { mutableStateOf(false) }
+    var confirmBackupOff by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val activity = LocalContext.current as? android.app.Activity
     val (files, bytes) = s.bin ?: (0 to 0L)
     BackHandler { vm.showSettings(false) }
 
@@ -1292,6 +1295,22 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
                 }
             }
             Column {
+                SectionLabel("Backup")
+                BackupCard(vm, s, activity) { confirmBackupOff = true }
+            }
+            Column {
+                SectionLabel("Privacy")
+                ListCard {
+                    SettingRow("Delete my data", "", chevron = false, color = c.errorDark) { confirmDelete = true }
+                }
+                Text(
+                    "Deletes your File Agent AI account, messages left and cloud backup. Chats on this phone stay. " +
+                        "You can also do this at file-agent.shashank201011.workers.dev/delete",
+                    style = SuiType.bodySm, color = c.textSoft, modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                )
+                s.deleteNote?.let { Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 4.dp)) }
+            }
+            Column {
                 SectionLabel("Automation")
                 ListCard {
                     Row(Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1328,6 +1347,32 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
     if (showKey) KeySheet(vm, s) { showKey = false }
     if (showFolders) FoldersSheet(vm, s) { showFolders = false }
     if (showMemory) MemorySheet(vm, s) { showMemory = false }
+    if (confirmBackupOff) {
+        AlertDialog(
+            onDismissRequest = { confirmBackupOff = false },
+            containerColor = c.card,
+            title = { Text("Turn off cloud backup?", style = SuiType.title, color = c.text) },
+            text = { Text("Keep what's already in the cloud, or delete it too. Chats on this phone stay either way.", style = SuiType.body, color = c.textSub) },
+            confirmButton = { PillButton("Delete cloud copy", { vm.backupOff(deleteCloud = true); confirmBackupOff = false }, danger = true, small = true) },
+            dismissButton = { PillButton("Keep it", { vm.backupOff(deleteCloud = false); confirmBackupOff = false }, primary = true, small = true) },
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = c.card,
+            title = { Text("Delete my data?", style = SuiType.title, color = c.text) },
+            text = {
+                Text(
+                    "This deletes your File Agent AI account, messages left and cloud backup straight away. It can't be undone. " +
+                        "Chats on this phone stay. A Google Play subscription is cancelled in the Play Store.",
+                    style = SuiType.body, color = c.textSub,
+                )
+            },
+            confirmButton = { PillButton("Delete", { vm.deleteMyData(); confirmDelete = false }, danger = true, small = true) },
+            dismissButton = { PillButton("Cancel", { confirmDelete = false }, primary = true, small = true) },
+        )
+    }
     if (confirmBin) {
         AlertDialog(
             onDismissRequest = { confirmBin = false },
@@ -1337,6 +1382,52 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
             confirmButton = { PillButton("Empty", { vm.emptyBin(); confirmBin = false }, primary = true, small = true) },
             dismissButton = { PillButton("Cancel", { confirmBin = false }, small = true) },
         )
+    }
+}
+
+/** Cloud backup: on or off, last backup, space used, and restore. */
+@Composable
+private fun BackupCard(vm: AgentViewModel, s: UiState, activity: android.app.Activity?, onTurnOff: () -> Unit) {
+    val c = LocalSui.current
+    val b = s.backup
+    val plus = s.hosted.plan == "plus"
+    ListCard {
+        Column(Modifier.fillMaxWidth().padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Phone backup", style = SuiType.body, color = c.text)
+            Text("Your chats are in your Google backup, locked with your screen lock. Keys and passwords are left out.", style = SuiType.bodySm, color = c.textSoft)
+            ListDivider()
+            Text("Cloud backup" + if (!plus && !b.on) " · Plus" else "", style = SuiType.body, color = c.text)
+            if (!b.on) {
+                Text(
+                    "Chats and pictures, locked on your phone before they're sent. Only you have the key. " +
+                        "It's saved in Google Password Manager, so restoring on a new phone is one tap.",
+                    style = SuiType.bodySm, color = c.textSoft,
+                )
+                PillButton(
+                    if (plus) "Turn on cloud backup" else "Get Plus to turn on",
+                    { activity?.let { if (plus) vm.backupOn(it) } }, Modifier.fillMaxWidth(),
+                    primary = true, enabled = plus && !b.busy && activity != null,
+                )
+            } else {
+                val last = if (b.lastSync == 0L) "Not yet" else android.text.format.DateUtils.getRelativeTimeSpanString(b.lastSync).toString()
+                Text(
+                    (if (b.busy) "Backing up…" else "Last backup: $last") +
+                        (if (b.quota > 0) " · ${sizeLabel(b.used)} of ${sizeLabel(b.quota)}" else ""),
+                    style = SuiType.bodySm, color = c.textSub,
+                )
+                if (!b.keySaved) {
+                    Text("Your backup key isn't saved. Without it, this backup can't be opened on a new phone.", style = SuiType.bodySm, color = c.errorDark)
+                    PillButton("Save backup key", { activity?.let { vm.backupSaveKey(it) } }, Modifier.fillMaxWidth(), primary = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton("Back up now", { vm.backupNow() }, Modifier.weight(1f), enabled = !b.busy, small = true)
+                    PillButton("Turn off", onTurnOff, Modifier.weight(1f), enabled = !b.busy, small = true)
+                }
+                Text("If you delete \"File Agent backup\" from Google Password Manager, this backup can't be opened.", style = SuiType.bodySm, color = c.textSoft)
+            }
+            PillButton("Restore from cloud", { activity?.let { vm.backupRestore(it) } }, Modifier.fillMaxWidth(), enabled = !b.busy && activity != null, small = true)
+            b.note?.let { Text(it, style = SuiType.bodySm, color = c.textSub) }
+        }
     }
 }
 

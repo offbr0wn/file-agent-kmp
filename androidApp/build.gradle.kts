@@ -107,6 +107,8 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.work.runtime)
+    implementation(libs.credentials) // backup key in Google Password Manager
+    implementation(libs.credentials.play)
     implementation(libs.coroutines.core)
     "playImplementation"(libs.billing) // Google Play Billing, Play version only
 }

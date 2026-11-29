@@ -50,6 +50,8 @@ class AgentRunner(
     private val fixPlaces: (List<String>) -> List<String> = { it },
     /** Called once per message the user sends, before the AI runs. */
     private val onNewMessage: () -> Unit = {},
+    /** Called after a chat is saved or deleted (cloud backup uploads the change). */
+    private val onChatsChanged: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow(RunState(chats = store.list(), places = defaultPlaces()))
     val state: StateFlow<RunState> = _state
@@ -92,6 +94,7 @@ class AgentRunner(
         if (_state.value.busy) return
         store.delete(id)
         if (_state.value.chatId == id) newChat() else _state.update { it.copy(chats = store.list()) }
+        onChatsChanged()
     }
 
     /** Sends a message (and any pictures) in the open chat. The AI keeps the whole conversation as context. */
@@ -263,37 +266,48 @@ class AgentRunner(
             )
         }
         _state.update { it.copy(chats = store.list()) }
+        onChatsChanged()
     }
+
+    /** Re-reads saved chats, e.g. after a restore from the cloud. */
+    fun reloadChats() = _state.update { it.copy(chats = store.list()) }
 }
 
 /**
- * Foreground service that keeps the app alive while the AI works,
- * so switching apps does not pause or kill the request.
+ * Keeps the app alive in the background ONLY while it is doing something: the AI working on a
+ * request, or files being moved, copied or put back (undo). It stops itself the moment both are
+ * done, so File Agent never sits running in the background.
  */
 class AgentService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var watcher: kotlinx.coroutines.Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureChannel()
+        val work = intent?.getStringExtra(EXTRA_WORK)
         startForeground(
             RUNNING_ID,
-            notification("Working on your request…", "Keeps going if you switch apps.", ongoing = true),
+            notification(work ?: "Working on your request…", "Keeps going if you switch apps.", ongoing = true),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
         val runner = AppGraph.get(this).runner
-        intent?.getStringExtra(EXTRA_MESSAGE)?.let { runner.send(it, intent.getStringArrayListExtra(EXTRA_IMAGES).orEmpty()) }
+        if (work == null) intent?.getStringExtra(EXTRA_MESSAGE)?.let {
+            lastResult = null
+            runner.send(it, intent.getStringArrayListExtra(EXTRA_IMAGES).orEmpty())
+        }
 
-        scope.launch {
-            val done = runner.state.first { !it.busy }
-            val plan = done.plan
-            val error = done.error
-            val text = when {
-                error != null -> "Stopped: ${error.take(80)}"
-                plan != null -> "Plan ready: ${plan.actions.size} changes. Tap to review."
+        // One watcher: stop as soon as the AI is idle AND no files are moving.
+        if (watcher?.isActive != true) watcher = scope.launch {
+            kotlinx.coroutines.flow.combine(runner.state, fileWork) { s, w -> !s.busy && w == null }.first { it }
+            val done = runner.state.value
+            val text = lastResult ?: when {
+                done.error != null -> "Stopped: ${done.error.take(80)}"
+                done.plan != null -> "Plan ready: ${done.plan.actions.size} changes. Tap to review."
                 else -> "Reply ready. Tap to open."
             }
+            lastResult = null
             stopForeground(STOP_FOREGROUND_REMOVE)
             getSystemService(NotificationManager::class.java)
                 .notify(DONE_ID, notification("File Agent", text, ongoing = false))
@@ -339,6 +353,25 @@ class AgentService : Service() {
         private const val DONE_ID = 2
         private const val EXTRA_MESSAGE = "message"
         private const val EXTRA_IMAGES = "images"
+        private const val EXTRA_WORK = "work"
+
+        /** File work running now ("Moving 40 files"). Null when no files are moving. */
+        val fileWork = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+        @Volatile private var lastResult: String? = null
+
+        /** Call before moving, copying or undoing files, so a switch of app doesn't cut it off. */
+        fun startFileWork(context: Context, label: String) {
+            fileWork.value = label
+            runCatching {
+                context.startForegroundService(Intent(context, AgentService::class.java).putExtra(EXTRA_WORK, label))
+            }
+        }
+
+        /** Call when the file work is finished. The service stops if nothing else is running. */
+        fun endFileWork(result: String) {
+            lastResult = result
+            fileWork.value = null
+        }
 
         fun send(context: Context, message: String, images: List<String> = emptyList()) {
             context.startForegroundService(

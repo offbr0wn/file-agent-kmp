@@ -18,6 +18,9 @@ PLAN_MESSAGES = "1000"
 PACK_MESSAGES = "500"
 # Messages every new account gets to try File Agent AI (first 3 sign-ups per connection a day).
 FREE_MESSAGES = "25"
+# Encrypted cloud backup: Plus only, up to this much per account.
+BACKUP_PLUS_ONLY = "true"
+BACKUP_QUOTA_MB = "1024"
 # Cheap, sees pictures, can use tools. Change it here to switch the paid AI for everyone.
 MODEL = "anthropic/claude-haiku-5.5"
 # Its prices in USD per million tokens, for the fair-use cost counter.
@@ -32,3 +35,8 @@ COST_CAP_USD = "5"
 PACKAGE = "dev.fileagent.app"
 PLAY_PLUS_ID = "plus_monthly"
 PLAY_TOPUP_ID = "topup_500"
+
+# Encrypted cloud backups (Cloudflare R2). The deploy creates the bucket if it's missing.
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "file-agent-backups"

@@ -47,6 +47,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Cloud backup only runs while the app is on screen, never in the background.
+    override fun onStart() {
+        super.onStart()
+        val graph = AppGraph.get(this)
+        graph.inForeground = true
+        graph.backupSoon()
+    }
+
+    override fun onStop() {
+        val graph = AppGraph.get(this)
+        graph.inForeground = false
+        graph.stopBackup()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         hasAccess = Environment.isExternalStorageManager()

@@ -56,6 +56,18 @@ jobs:
           sed -i "s/REPLACED_BY_CI/$ID/" wrangler.toml
           npx wrangler d1 migrations apply file-agent --remote
 
+      # Encrypted cloud backups live in R2. R2 must be turned on in Cloudflare and the token needs
+      # "Workers R2 Storage: Edit". Until then the server deploys without backups (it says "not set up").
+      - name: Cloud backup storage
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          if npx wrangler r2 bucket list 2>/dev/null | grep -q "file-agent-backups" || npx wrangler r2 bucket create file-agent-backups --location weur; then
+            echo "R2 bucket ready"
+          else
+            echo "::warning::R2 isn't available yet (turn on R2 and add R2 Edit to the token). Deploying without cloud backup."
+            sed -i '/^# Encrypted cloud backups/,$d' wrangler.toml
+          fi
+
       - name: Deploy
         if: steps.check.outputs.ready == 'true'
         run: npx wrangler deploy
