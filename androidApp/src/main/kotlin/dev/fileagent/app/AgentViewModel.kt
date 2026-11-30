@@ -1021,6 +1021,17 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     fun hasKeyFor(provider: Provider) = graph.keyFor(provider).isNotBlank()
 
+    /** Saves a typed key without switching AI (the sheet was closed without tapping Save). */
+    fun keepKey(provider: Provider, key: String) {
+        if (key.isNotBlank()) graph.setKey(provider, key)
+    }
+
+    /** The own-key AI to show first: the one a key was last saved for. */
+    fun ownKeyProvider() = graph.ownKeyProvider
+
+    /** The last 4 characters of the saved key, so the user can see it's there. */
+    fun keyEnding(provider: Provider) = graph.keyFor(provider).takeIf { it.length >= 8 }?.takeLast(4).orEmpty()
+
     fun modelFor(provider: Provider) = graph.modelFor(provider)
 
     /** The models [provider] offers: the last fetched list, or the built-in one. */

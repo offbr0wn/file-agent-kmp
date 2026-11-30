@@ -325,7 +325,7 @@ class AppGraph(context: Context) {
         get() = runCatching { Provider.valueOf(prefs.getString("provider", null) ?: "") }
             // New installs start on File Agent AI; anyone who already saved a Claude key keeps Claude.
             .getOrDefault(if (prefs.contains("api_key_Claude") || prefs.contains("api_key")) Provider.Claude else Provider.Hosted)
-        set(v) = prefs.edit().putString("provider", v.name).apply()
+        set(v) { prefs.edit().putString("provider", v.name).commit() }
 
     // NOTE: for a real release, store keys with Android Keystore-backed storage
     // or proxy calls through your own backend instead of shipping a raw key.
@@ -336,8 +336,15 @@ class AppGraph(context: Context) {
 
     fun setKey(p: Provider, key: String) {
         if (p == Provider.Local || p == Provider.Hosted) return // no key to save
-        prefs.edit().putString("api_key_${p.name}", Vault.seal(key.trim())).apply()
+        // commit(), not apply(): the key is on disk before this returns, even if the app is closed straight away.
+        prefs.edit().putString("api_key_${p.name}", Vault.seal(key.trim())).putString("own_key_provider", p.name).commit()
     }
+
+    /** The own-key AI the user last saved a key for (Claude or DeepSeek), so the sheet opens on it. */
+    val ownKeyProvider: Provider
+        get() = runCatching { Provider.valueOf(prefs.getString("own_key_provider", null) ?: "") }.getOrNull()
+            ?: listOf(Provider.Claude, Provider.DeepSeek).firstOrNull { keyFor(it).isNotBlank() }
+            ?: Provider.DeepSeek
 
     /** One-time: lock AI keys and NAS passwords that older builds saved as plain text. */
     private fun sealSecrets() {

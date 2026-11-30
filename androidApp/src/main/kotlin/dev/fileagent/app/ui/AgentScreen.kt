@@ -1656,7 +1656,12 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
         if (key.trim().length >= 20) { kotlinx.coroutines.delay(700); vm.refreshModels(provider, key.trim()) }
     }
 
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
+    // Swiping the sheet away still keeps a key that was typed in.
+    val dismiss = {
+        if (provider == Provider.Claude || provider == Provider.DeepSeek) vm.keepKey(provider, key)
+        onClose()
+    }
+    ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = SuiSpace.page + 4.dp).padding(bottom = SuiSpace.section),
@@ -1673,7 +1678,7 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                 }
                 ListDivider(inset = 40.dp + SuiSpace.inner)
                 AiChoice(Icons.Outlined.Key, "Your own key", "Claude or DeepSeek. You pay them.", provider == Provider.Claude || provider == Provider.DeepSeek) {
-                    if (provider != Provider.Claude && provider != Provider.DeepSeek) { provider = Provider.DeepSeek; key = "" }
+                    if (provider != Provider.Claude && provider != Provider.DeepSeek) { provider = vm.ownKeyProvider(); key = "" }
                 }
                 ListDivider(inset = 40.dp + SuiSpace.inner)
                 AiChoice(Icons.Outlined.PhoneAndroid, "On phone", "Free and private. Big download.", provider == Provider.Local) {
@@ -1695,9 +1700,13 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                     Modifier.fillMaxWidth(), primary = true, enabled = s.localModel.status == "ready",
                 )
             } else {
-            Segmented(listOf(Provider.Claude, Provider.DeepSeek), provider, { it.label }) { provider = it; key = "" }
+            Segmented(listOf(Provider.Claude, Provider.DeepSeek), provider, { it.label }) {
+                vm.keepKey(provider, key) // switching tabs keeps what was typed
+                provider = it; key = ""
+            }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(key, { key = it }, if (hasKey) "Key saved. Paste to replace." else "${provider.label} API key", secret = true)
+                val ending = vm.keyEnding(provider)
+                Field(key, { key = it }, if (hasKey) "Key saved${if (ending.isNotEmpty()) " (…$ending)" else ""}. Paste to replace." else "${provider.label} API key", secret = true)
                 Text("Get a key at ${provider.keySite}", style = SuiType.bodySm, color = c.textSoft)
             }
             Column {
