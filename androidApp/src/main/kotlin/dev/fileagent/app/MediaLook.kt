@@ -7,7 +7,6 @@ import android.media.MediaMetadataRetriever
 import android.util.Base64
 import dev.fileagent.agent.FileAgent
 import dev.fileagent.agent.MediaInspector
-import dev.fileagent.agent.readableTime
 import dev.fileagent.fs.PlacesFileSystem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -124,7 +123,9 @@ class MediaLook(
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
         val lines = mutableListOf<String>()
         val exif = runCatching { ExifInterface(bytes.inputStream()) }.getOrNull()
-        val rotated = exif?.rotationDegrees == 90 || exif?.rotationDegrees == 270
+        val orientation = exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        val rotated = orientation == ExifInterface.ORIENTATION_ROTATE_90 || orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
+            orientation == ExifInterface.ORIENTATION_TRANSPOSE || orientation == ExifInterface.ORIENTATION_TRANSVERSE
         if (o.outWidth > 0) {
             val (w, h) = if (rotated) o.outHeight to o.outWidth else o.outWidth to o.outHeight
             lines += "size in pixels: $w x $h (${"%.1f".format(w * h / 1_000_000f)} megapixels, ${if (h > w) "portrait" else if (w > h) "landscape" else "square"})"
@@ -133,7 +134,11 @@ class MediaLook(
         exif?.let { e ->
             val camera = listOfNotNull(e.getAttribute(ExifInterface.TAG_MAKE), e.getAttribute(ExifInterface.TAG_MODEL)).joinToString(" ").trim()
             if (camera.isNotBlank()) lines += "camera: $camera"
-            e.dateTimeOriginal.takeIf { it > 0 }?.let { lines += "taken: ${readableTime(it)}" }
+            // EXIF writes "2026:11:30 15:20:05" in the camera's local time.
+            e.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)?.let { t ->
+                val p = t.split(' ', ':')
+                if (p.size >= 5) lines += "taken: ${p[2]}/${p[1]}/${p[0]} ${p[3]}:${p[4]}" else lines += "taken: $t"
+            }
         }
         return lines.joinToString("\n")
     }
