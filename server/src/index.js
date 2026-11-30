@@ -492,7 +492,22 @@ async function linkIdentity(acc, env, column, hash) {
 const cleanEmail = (e) => String(e || "").trim().toLowerCase();
 const emailOk = (e) => e.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
 
+const emailOn = (env) => !!(env.EMAIL_FROM && (env.BREVO_API_KEY || env.RESEND_API_KEY));
+
 async function sendCodeEmail(env, to, code) {
+  const subject = `${code} is your File Agent code`;
+  const text = `Your File Agent code is ${code}\n\nIt works for 10 minutes. If you didn't ask for it, you can ignore this email.`;
+  const html = `<div style="font:16px/1.5 system-ui,sans-serif"><p>Your File Agent code is</p><p style="font-size:32px;font-weight:700;letter-spacing:6px">${code}</p><p style="color:#666">It works for 10 minutes. If you didn't ask for it, you can ignore this email.</p></div>`;
+  if (env.BREVO_API_KEY) {
+    // Brevo: works without your own domain (it sends on your behalf from its own address).
+    const res = await fetch(env.BREVO_URL || "https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ sender: { name: "File Agent", email: env.EMAIL_FROM }, to: [{ email: to }], subject, textContent: text, htmlContent: html }),
+    });
+    if (!res.ok) throw new Error("email " + res.status);
+    return;
+  }
   const res = await fetch(env.RESEND_URL || "https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
@@ -509,7 +524,7 @@ async function sendCodeEmail(env, to, code) {
 
 /** Emails a code. Limits: 3 codes an hour per email, 10 an hour per connection. */
 async function emailStart(req, env) {
-  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return fail(503, "api_error", "Email sign-in isn't set up yet.");
+  if (!emailOn(env)) return fail(503, "api_error", "Email sign-in isn't set up yet.");
   let b;
   try { b = await req.json(); } catch { return fail(400, "invalid_request_error", "Bad request"); }
   const email = cleanEmail(b.email);
@@ -743,7 +758,7 @@ export default {
     try {
       if (req.method === "GET" && pathname === "/") return json({ name: "File Agent AI", ok: true });
       if (req.method === "GET" && pathname === "/delete") {
-        return new Response(deletePage(env.GOOGLE_CLIENT_ID || "", !!(env.RESEND_API_KEY && env.EMAIL_FROM)), { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" } });
+        return new Response(deletePage(env.GOOGLE_CLIENT_ID || "", emailOn(env)), { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" } });
       }
       if (req.method === "POST" && pathname === "/v1/register") return await register(req, env);
       if (req.method === "POST" && pathname === "/stripe/webhook") return await stripeWebhook(req, env);

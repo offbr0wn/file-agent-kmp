@@ -23,7 +23,8 @@ BACKUP_PLUS_ONLY = "true"
 # Sign in with Google: the Web client ID from Google Cloud (not a secret). Empty = sign-in off.
 GOOGLE_CLIENT_ID = ""
 # Email code sign-in (GitHub version): the sender address only (e.g. code@yourdomain.com), on a domain verified in Resend.
-# Empty = email sign-in off. The Resend key is the RESEND_API_KEY secret.
+# Empty = email sign-in off. Sends with Brevo (BREVO_API_KEY secret, no domain needed)
+# or Resend (RESEND_API_KEY secret, needs your own domain).
 EMAIL_FROM = ""
 BACKUP_QUOTA_MB = "1024"
 # Cheap, sees pictures, can use tools. Change it here to switch the paid AI for everyone.
