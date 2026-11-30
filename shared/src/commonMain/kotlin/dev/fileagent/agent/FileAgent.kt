@@ -231,16 +231,20 @@ class FileAgent(
         val paths = pathsOf(call).take(10)
         require(paths.isNotEmpty()) { "Give real paths from list_dir." }
         onEvent(AgentEvent.ToolUsed("file_details", paths.joinToString()))
-        return paths.joinToString("\n\n") { path ->
-            val e = fs.info(path) ?: return@joinToString "$path: not found"
+        val parts = mutableListOf<String>()
+        for (path in paths) {
+            val e = fs.info(path)
+            if (e == null) { parts += "$path: not found"; continue }
             val basic = "$path\nsize: ${readableSize(e.sizeBytes)} (${e.sizeBytes} bytes)\nmodified: ${readableTime(e.modifiedMillis)}\ntype: ${e.extension.ifBlank { "none" }}"
-            val more = runCatching { media?.details(path) }.getOrNull()
-            if (more.isNullOrBlank()) basic else "$basic\n$more"
+            val more = try { media?.details(path) } catch (c: CancellationException) { throw c } catch (t: Throwable) { null }
+            parts += if (more.isNullOrBlank()) basic else "$basic\n$more"
         }
+        return parts.joinToString("\n\n")
     }
 
     /** Pictures of photos and frames from videos, so the AI can see what's in them. */
     private suspend fun lookAt(call: ToolCall, onEvent: (AgentEvent) -> Unit): Pair<String, List<JsonObject>> {
+        val media = media
         require(media != null && canSee()) {
             "This AI model can't see pictures. Tell the user to pick File Agent AI or a model that can see pictures in Settings, AI."
         }
@@ -250,7 +254,8 @@ class FileAgent(
         val blocks = mutableListOf<JsonObject>()
         val notes = mutableListOf<String>()
         for (path in paths) {
-            val pics = runCatching { media.look(path) }.getOrDefault(emptyList()).take(MAX_FRAMES)
+            val pics = try { media.look(path) } catch (c: CancellationException) { throw c } catch (t: Throwable) { emptyList() }
+                .take(MAX_FRAMES)
             if (pics.isEmpty()) { notes += "$path: can't look inside this file"; continue }
             if (blocks.size + pics.size > MAX_PICTURES) { notes += "$path: skipped, too many pictures at once"; continue }
             blocks += buildJsonObject {
