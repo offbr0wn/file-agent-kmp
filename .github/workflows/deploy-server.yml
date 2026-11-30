@@ -73,10 +73,12 @@ jobs:
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          STRIPE_PUBLISHABLE_KEY: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
         run: |
           ARGS=""
           [ -n "$GOOGLE_WEB_CLIENT_ID" ] && ARGS="$ARGS --var GOOGLE_CLIENT_ID:$GOOGLE_WEB_CLIENT_ID"
           [ -n "$EMAIL_FROM" ] && ARGS="$ARGS --var EMAIL_FROM:$EMAIL_FROM"
+          [ -n "$STRIPE_PUBLISHABLE_KEY" ] && ARGS="$ARGS --var STRIPE_PUBLISHABLE_KEY:$STRIPE_PUBLISHABLE_KEY"
           npx wrangler deploy $ARGS
 
       - name: Secrets
@@ -87,12 +89,14 @@ jobs:
           GOOGLE_PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
         run: |
           if [ -n "$OPENROUTER_API_KEY" ]; then printf '%s' "$OPENROUTER_API_KEY" | npx wrangler secret put OPENROUTER_API_KEY; fi
           if [ -n "$STRIPE_WEBHOOK_SECRET" ]; then printf '%s' "$STRIPE_WEBHOOK_SECRET" | npx wrangler secret put STRIPE_WEBHOOK_SECRET; fi
           if [ -n "$GOOGLE_PLAY_SA" ]; then printf '%s' "$GOOGLE_PLAY_SA" | npx wrangler secret put GOOGLE_PLAY_SA; fi
           if [ -n "$RESEND_API_KEY" ]; then printf '%s' "$RESEND_API_KEY" | npx wrangler secret put RESEND_API_KEY; fi
           if [ -n "$BREVO_API_KEY" ]; then printf '%s' "$BREVO_API_KEY" | npx wrangler secret put BREVO_API_KEY; fi
+          if [ -n "$STRIPE_SECRET_KEY" ]; then printf '%s' "$STRIPE_SECRET_KEY" | npx wrangler secret put STRIPE_SECRET_KEY; fi
           # The key that locks every account's backup key. Made once, never replaced:
           # replacing it would make existing backups unreadable.
           # Only when the list itself worked and the key is really missing.

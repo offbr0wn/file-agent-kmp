@@ -425,6 +425,17 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Opens Stripe's page to change card or cancel Plus (GitHub version). */
+    fun manageSubscription(activity: android.app.Activity) {
+        viewModelScope.launch {
+            val r = runCatching { graph.hosted.stripePortal() }
+            r.onSuccess { url ->
+                runCatching { activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+            }
+            r.onFailure { e -> _state.update { it.copy(payNote = e.message) } }
+        }
+    }
+
     /** Loads prices and finishes half-done purchases. Called when the AI panel opens. */
     fun syncStore() = store.sync { note ->
         if (note != null) _state.update { it.copy(payNote = note) }

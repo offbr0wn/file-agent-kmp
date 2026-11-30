@@ -106,6 +106,8 @@ async function account(acc, env) {
   return json({
     account: acc.id,
     signed_in: signedIn(acc),
+    in_app_pay: !!(env.STRIPE_SECRET_KEY && env.STRIPE_PUBLISHABLE_KEY),
+    can_manage: !!(env.STRIPE_SECRET_KEY && acc.stripe_customer && acc.stripe_subscription),
     plan: active ? "plus" : "free",
     plan_until: acc.plan_until,
     monthly_left: active ? acc.monthly_left : 0,
@@ -254,6 +256,17 @@ async function stripeWebhook(req, env) {
       await db.prepare("UPDATE accounts SET pack_left = pack_left + ?, stripe_customer = coalesce(stripe_customer, ?) WHERE id = ?")
         .bind(packMsgs, o.customer || null, id).run();
     }
+  } else if (event.type === "payment_intent.succeeded" && o.metadata?.kind === "pack" && o.metadata?.account) {
+    // In-app top-up (payment sheet).
+    await db.prepare("UPDATE accounts SET pack_left = pack_left + ?, stripe_customer = coalesce(stripe_customer, ?) WHERE id = ?")
+      .bind(packMsgs, o.customer || null, o.metadata.account).run();
+  } else if (event.type === "invoice.paid" && o.billing_reason === "subscription_create") {
+    // In-app Plus (payment sheet): the first invoice is paid, so Plus starts.
+    const acc = await byCustomer(o.customer);
+    const end = o.lines?.data?.[0]?.period?.end || now() + 32 * 86400;
+    const subId = o.parent?.subscription_details?.subscription || o.subscription || null;
+    if (acc) await db.prepare("UPDATE accounts SET plan = 'plus', plan_until = max(plan_until, ?), monthly_left = ?, stripe_subscription = coalesce(?, stripe_subscription) WHERE id = ?")
+      .bind(end, planMsgs, subId, acc.id).run();
   } else if (event.type === "invoice.paid" && o.billing_reason === "subscription_cycle") {
     const acc = await byCustomer(o.customer);
     const end = o.lines?.data?.[0]?.period?.end || now() + 32 * 86400;
@@ -263,6 +276,76 @@ async function stripeWebhook(req, env) {
     if (acc) await db.prepare("UPDATE accounts SET plan = 'free', monthly_left = 0, plan_until = ? WHERE id = ?").bind(now(), acc.id).run();
   }
   return json({ ok: true });
+}
+
+// ---- In-app payments with Stripe (GitHub version) -------------------------------------------
+// The app shows Stripe's own payment sheet (Google Pay or card). This server creates the
+// payment with Stripe and hands the app a one-time client secret; the webhook adds messages.
+async function stripeApi(env, method, path, params) {
+  const body = params ? new URLSearchParams(params) : undefined;
+  const res = await fetch(`${env.STRIPE_API || "https://api.stripe.com"}/v1/${path}`, {
+    method,
+    headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, ...(body ? { "content-type": "application/x-www-form-urlencoded" } : {}) },
+    body,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error("stripe " + res.status + ": " + (data.error?.message || ""));
+  return data;
+}
+
+async function stripeCustomer(acc, env) {
+  if (acc.stripe_customer) return acc.stripe_customer;
+  const c = await stripeApi(env, "POST", "customers", { "metadata[account]": acc.id, "metadata[app]": "file-agent" });
+  await env.DB.prepare("UPDATE accounts SET stripe_customer = coalesce(stripe_customer, ?) WHERE id = ?").bind(c.id, acc.id).run();
+  const fresh = await env.DB.prepare("SELECT stripe_customer FROM accounts WHERE id = ?").bind(acc.id).first();
+  return fresh.stripe_customer;
+}
+
+async function stripePay(req, acc, env) {
+  if (!env.STRIPE_SECRET_KEY || !env.STRIPE_PUBLISHABLE_KEY) return fail(503, "api_error", "Payments aren't switched on yet.");
+  if (!signedIn(acc)) return fail(403, "sign_in", "Sign in to buy, so your purchase is never lost.");
+  let b;
+  try { b = await req.json(); } catch { return fail(400, "invalid_request_error", "Bad request"); }
+  const customer = await stripeCustomer(acc, env);
+  if (b.product === "plus") {
+    if (acc.plan === "plus" && acc.plan_until > now()) return fail(409, "invalid_request_error", "You already have Plus.");
+    // Starts the subscription unpaid; paying the first invoice in the sheet makes it active.
+    const sub = await stripeApi(env, "POST", "subscriptions", {
+      customer,
+      "items[0][price]": env.PLAN_PRICE,
+      payment_behavior: "default_incomplete",
+      "payment_settings[save_default_payment_method]": "on_subscription",
+      "metadata[account]": acc.id,
+      "metadata[app]": "file-agent",
+      "expand[0]": "latest_invoice.confirmation_secret",
+    });
+    const secret = sub.latest_invoice?.confirmation_secret?.client_secret;
+    if (!secret) throw new Error("no client secret on subscription");
+    return json({ client_secret: secret, publishable_key: env.STRIPE_PUBLISHABLE_KEY, product: "plus" });
+  }
+  if (b.product === "topup") {
+    const price = await stripeApi(env, "GET", `prices/${env.PACK_PRICE}`);
+    const pi = await stripeApi(env, "POST", "payment_intents", {
+      customer,
+      amount: String(price.unit_amount),
+      currency: price.currency,
+      "automatic_payment_methods[enabled]": "true",
+      description: `File Agent top-up: ${env.PACK_MESSAGES} messages`,
+      "metadata[account]": acc.id,
+      "metadata[kind]": "pack",
+      "metadata[app]": "file-agent",
+    });
+    return json({ client_secret: pi.client_secret, publishable_key: env.STRIPE_PUBLISHABLE_KEY, product: "topup" });
+  }
+  return fail(400, "invalid_request_error", "Unknown product");
+}
+
+/** A Stripe page where the user can change their card or cancel Plus. */
+async function stripePortal(acc, env) {
+  if (!env.STRIPE_SECRET_KEY) return fail(503, "api_error", "Payments aren't switched on yet.");
+  if (!acc.stripe_customer) return fail(404, "not_found", "No Stripe subscription on this account.");
+  const s = await stripeApi(env, "POST", "billing_portal/sessions", { customer: acc.stripe_customer });
+  return json({ url: s.url });
 }
 
 // ---- Google Play ----------------------------------------------------------------------------
@@ -776,6 +859,8 @@ export default {
       if (req.method === "POST" && pathname === "/v1/auth/google") return await signInGoogle(req, acc, env);
       if (req.method === "POST" && pathname === "/v1/auth/signout") return await signOut(req, acc, env);
       if (req.method === "POST" && pathname === "/v1/auth/email/verify") return await emailVerify(req, acc, env);
+      if (req.method === "POST" && pathname === "/v1/stripe/pay") return await stripePay(req, acc, env);
+      if (req.method === "POST" && pathname === "/v1/stripe/portal") return await stripePortal(acc, env);
       if (pathname === "/v1/backup" || pathname.startsWith("/v1/backup/")) {
         if (!env.BACKUPS) return fail(503, "api_error", "Cloud backup isn't set up yet.");
         if (!signedIn(acc)) return fail(403, "sign_in", "Sign in to use cloud backup.");

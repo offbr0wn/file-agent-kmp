@@ -1450,6 +1450,10 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
                         ListDivider(inset = SuiSpace.pad)
                         if (s.hosted.plan == "plus") {
                             SettingRow("Plan", "Plus · ${s.hosted.left} messages left", chevron = false)
+                            if (s.hosted.canManage) {
+                                ListDivider(inset = SuiSpace.pad)
+                                SettingRow("Manage Plus", "Change card or cancel") { activity?.let { vm.manageSubscription(it) } }
+                            }
                         } else {
                             SettingRow("Get Plus", "£4.99 a month · 1,000 messages", color = c.primary) {
                                 activity?.let { vm.buy(it, dev.fileagent.app.Product.Plus) }

@@ -21,7 +21,7 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
     // Two versions of the app:
-    // - github: the APK on GitHub releases. Updates itself, takes card payments by Stripe link.
+    // - github: the APK on GitHub releases. Updates itself, takes card payments in-app with Stripe.
     // - play: Google Play. Play updates it, payments go through Google Play Billing.
     flavorDimensions += "store"
     productFlavors {
@@ -114,4 +114,5 @@ dependencies {
     implementation(libs.credentials.play)
     implementation(libs.coroutines.core)
     "playImplementation"(libs.billing) // Google Play Billing, Play version only
+    "githubImplementation"(libs.stripe) // Stripe payment sheet, GitHub version only
 }

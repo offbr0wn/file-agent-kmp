@@ -31,6 +31,10 @@ data class HostedState(
     val packMessages: Int = 500,
     val planLink: String = "",
     val packLink: String = "",
+    /** The server can take payments inside the app (Stripe payment sheet). */
+    val inAppPay: Boolean = false,
+    /** A Stripe subscription exists, so "Manage Plus" can open Stripe's page to change card or cancel. */
+    val canManage: Boolean = false,
     val error: String? = null,
 ) {
     val left: Int get() = monthlyLeft + packLeft
@@ -75,6 +79,8 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
             packMessages = o.optInt("pack_messages", 500),
             planLink = o.optString("plan_link"),
             packLink = o.optString("pack_link"),
+            inAppPay = o.optBoolean("in_app_pay"),
+            canManage = o.optBoolean("can_manage"),
         )
     }
 
@@ -156,6 +162,27 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         }
         val text = res.bodyAsText()
         if (!res.status.isSuccess()) error(message(text) ?: "Couldn't confirm the purchase")
+    }
+
+    /** Starts an in-app Stripe payment. Returns the one-time client secret and Stripe's public key. */
+    suspend fun stripePay(product: String): Pair<String, String> = withContext(Dispatchers.IO) {
+        val t = ensure()
+        val res = http.post("$SERVER/v1/stripe/pay") {
+            header("authorization", "Bearer $t")
+            setBody(TextContent(JSONObject().put("product", product).toString(), ContentType.Application.Json))
+        }
+        val text = res.bodyAsText()
+        if (!res.status.isSuccess()) error(message(text) ?: "Couldn't start the payment. Try again.")
+        val o = JSONObject(text)
+        o.getString("client_secret") to o.getString("publishable_key")
+    }
+
+    /** A Stripe page to change card or cancel Plus. */
+    suspend fun stripePortal(): String = withContext(Dispatchers.IO) {
+        val res = http.post("$SERVER/v1/stripe/portal") { header("authorization", "Bearer $token") }
+        val text = res.bodyAsText()
+        if (!res.status.isSuccess()) error(message(text) ?: "Couldn't open the subscription page.")
+        JSONObject(text).getString("url")
     }
 
     private fun message(text: String): String? =

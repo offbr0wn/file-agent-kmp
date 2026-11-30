@@ -14,6 +14,9 @@ migrations_dir = "migrations"
 # lands on the right account.
 PLAN_LINK = "https://buy.stripe.com/dRm3cu6ae16ogjE6R05sA00"
 PACK_LINK = "https://buy.stripe.com/bJeeVcbuy3ew7N8dfo5sA01"
+# Stripe prices for in-app payments (the payment sheet).
+PLAN_PRICE = "price_1UfnpyBZJ3auH7MeHrrJCjUc"
+PACK_PRICE = "price_1UfnpzBZJ3auH7Me6g715kfL"
 PLAN_MESSAGES = "1000"
 PACK_MESSAGES = "500"
 # Messages every new account gets to try File Agent AI (first 3 sign-ups per connection a day).

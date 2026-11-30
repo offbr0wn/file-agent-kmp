@@ -1,4 +1,5 @@
 [versions]
+stripe = "23.26.0"
 agp = "8.11.1"
 kotlin = "2.4.0"
 coroutines = "1.10.2"
@@ -16,6 +17,7 @@ credentials = "1.5.0"
 googleid = "1.1.1"
 
 [libraries]
+stripe = { module = "com.stripe:stripe-android", version.ref = "stripe" }
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
