@@ -73,7 +73,7 @@ jobs:
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM }}
-          STRIPE_PUBLISHABLE_KEY: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
+          STRIPE_PUBLISHABLE_KEY: ${{ vars.STRIPE_PUBLISHABLE_KEY || secrets.STRIPE_PUBLISHABLE_KEY }}
         run: |
           ARGS=""
           [ -n "$GOOGLE_WEB_CLIENT_ID" ] && ARGS="$ARGS --var GOOGLE_CLIENT_ID:$GOOGLE_WEB_CLIENT_ID"
