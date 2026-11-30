@@ -1317,6 +1317,8 @@ private fun PhoneFolderPicker(vm: AgentViewModel, onAdded: () -> Unit) {
 @Composable
 private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
     val c = LocalSui.current
+    // Load plan, messages left and payment links, so Get Plus is ready to tap.
+    LaunchedEffect(Unit) { vm.refreshHosted(); vm.syncStore() }
     var showKey by remember { mutableStateOf(false) }
     var showFolders by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
@@ -1388,11 +1390,20 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
                     if (s.hosted.signedIn) {
                         SettingRow("Signed in", s.hosted.email.ifBlank { if (vm.usesEmailSignIn) "Email" else "Google" }, chevron = false)
                         ListDivider(inset = SuiSpace.pad)
+                        if (s.hosted.plan == "plus") {
+                            SettingRow("Plan", "Plus · ${s.hosted.left} messages left", chevron = false)
+                        } else {
+                            SettingRow("Get Plus", "£4.99 a month · 1,000 messages", color = c.primary) {
+                                activity?.let { vm.buy(it, dev.fileagent.app.Product.Plus) }
+                            }
+                        }
+                        ListDivider(inset = SuiSpace.pad)
                         SettingRow("Sign out", "", chevron = false) { activity?.let { vm.signOut(it) } }
                     } else {
                         SettingRow(if (vm.usesEmailSignIn) "Sign in with email" else "Sign in with Google", "For Plus and backup") { vm.askSignIn() }
                     }
                 }
+                s.payNote?.let { Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
             }
             Column {
                 SectionLabel("Backup")
@@ -1510,8 +1521,14 @@ private fun BackupCard(vm: AgentViewModel, s: UiState, activity: android.app.Act
                 }
                 PillButton(
                     label,
-                    { if (!signedIn) vm.askSignIn("Sign in to back up your chats.") else if (plus) vm.backupOn() },
-                    Modifier.fillMaxWidth(), primary = true, enabled = (!signedIn || plus) && !b.busy,
+                    {
+                        when {
+                            !signedIn -> vm.askSignIn("Sign in to back up your chats.")
+                            plus -> vm.backupOn()
+                            else -> activity?.let { vm.buy(it, dev.fileagent.app.Product.Plus) }
+                        }
+                    },
+                    Modifier.fillMaxWidth(), primary = true, enabled = !b.busy,
                 )
             } else {
                 val last = if (b.lastSync == 0L) "Not yet" else android.text.format.DateUtils.getRelativeTimeSpanString(b.lastSync).toString()
