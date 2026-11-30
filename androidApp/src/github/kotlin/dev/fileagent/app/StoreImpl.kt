@@ -25,6 +25,9 @@ private class StripeStore(private val hosted: HostedAccount) : Store {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var onChange: (String?) -> Unit = {}
 
+    /** True from the first tap until the payment sheet closes, so fast taps open only one sheet. */
+    @Volatile private var paying = false
+
     init {
         PayActivity.onResult = { result -> finished(result) }
     }
@@ -34,11 +37,16 @@ private class StripeStore(private val hosted: HostedAccount) : Store {
 
     override suspend fun buy(activity: Activity, product: Product, hosted: HostedState): String? {
         if (!hosted.inAppPay) return openLink(activity, link(product, hosted))
+        if (paying) return null
+        paying = true
         return runCatching {
             val (secret, key) = this.hosted.stripePay(if (product == Product.Plus) "plus" else "topup")
             activity.startActivity(PayActivity.intent(activity, secret, key, product))
             null
-        }.getOrElse { it.message ?: "Couldn't start the payment. Try again." }
+        }.getOrElse {
+            paying = false
+            it.message ?: "Couldn't start the payment. Try again."
+        }
     }
 
     override fun sync(onChange: (String?) -> Unit) {
@@ -46,6 +54,7 @@ private class StripeStore(private val hosted: HostedAccount) : Store {
     }
 
     private fun finished(result: PayActivity.Result) {
+        paying = false
         when (result) {
             PayActivity.Result.Canceled -> Unit
             is PayActivity.Result.Failed -> onChange(result.message)
