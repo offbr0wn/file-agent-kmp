@@ -1,0 +1,177 @@
+package dev.fileagent.app
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
+import android.util.Base64
+import dev.fileagent.agent.FileAgent
+import dev.fileagent.agent.MediaInspector
+import dev.fileagent.agent.readableTime
+import dev.fileagent.fs.PlacesFileSystem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlin.math.max
+
+/**
+ * Lets the AI look inside photos, videos and music, on the phone or a NAS.
+ * Pictures are shrunk (longest side [PX]) before they're sent, to keep it fast and cheap.
+ */
+class MediaLook(
+    private val fs: () -> PlacesFileSystem,
+    private val localFile: (String) -> File?,
+) : MediaInspector {
+
+    override suspend fun details(path: String): String? = withContext(Dispatchers.IO) {
+        when (fileKind(path)) {
+            "video", "audio" -> withRetriever(path) { r -> mediaDetails(r, fileKind(path) == "video") }
+            "image" -> imageDetails(path)
+            else -> null
+        }
+    }
+
+    override suspend fun look(path: String): List<FileAgent.ImageInput> = withContext(Dispatchers.IO) {
+        when (fileKind(path)) {
+            "image" -> listOfNotNull(photo(path))
+            "video" -> withRetriever(path) { r -> frames(r) }.orEmpty()
+            "audio" -> withRetriever(path) { r -> listOfNotNull(r.embeddedPicture?.let { decodeScaled(it) }?.let(::jpeg)) }.orEmpty()
+            else -> emptyList()
+        }
+    }
+
+    // ---- videos and music -----------------------------------------------------------------
+
+    private fun <T> withRetriever(path: String, block: (MediaMetadataRetriever) -> T): T? {
+        val r = MediaMetadataRetriever()
+        return try {
+            val local = localFile(path)
+            if (local != null) r.setDataSource(local.path)
+            else r.setDataSource(fs().openRandom(path)?.let { NasMediaSource(it) } ?: return null)
+            block(r)
+        } catch (t: Throwable) {
+            null
+        } finally {
+            runCatching { r.release() }
+        }
+    }
+
+    /** [FRAMES] frames spread from start to end (10%, 35%, 60%, 85%). */
+    private fun frames(r: MediaMetadataRetriever): List<FileAgent.ImageInput> {
+        val durMs = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        val points = if (durMs <= 0) listOf(0L) else listOf(0.10, 0.35, 0.60, 0.85).map { (durMs * it).toLong() }
+        return points.mapNotNull { ms ->
+            runCatching {
+                r.getScaledFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, PX, PX)
+            }.getOrNull()?.let(::jpeg)
+        }
+    }
+
+    private fun mediaDetails(r: MediaMetadataRetriever, video: Boolean): String {
+        fun key(k: Int) = r.extractMetadata(k)?.takeIf { it.isNotBlank() }
+        val lines = mutableListOf<String>()
+        key(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let { lines += "length: ${duration(it)}" }
+        if (video) {
+            val w = key(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
+            val h = key(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+            val rot = key(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            if (w != null && h != null) {
+                val (vw, vh) = if (rot == 90 || rot == 270) h to w else w to h
+                lines += "size in pixels: $vw x $vh (${quality(vw, vh)}, ${if (vh > vw) "portrait" else if (vw > vh) "landscape" else "square"})"
+            }
+            val frames = key(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toLongOrNull()
+            val durMs = key(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            val fps = key(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.toFloatOrNull()
+                ?: if (frames != null && durMs != null && durMs > 0) frames * 1000f / durMs else null
+            fps?.let { lines += "frame rate: ${"%.0f".format(it)} fps" }
+            lines += "has sound: ${if (key(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes") "yes" else "no"}"
+        } else {
+            key(MediaMetadataRetriever.METADATA_KEY_TITLE)?.let { lines += "title: $it" }
+            key(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.let { lines += "artist: $it" }
+            key(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.let { lines += "album: $it" }
+        }
+        key(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)?.let { lines += "format: $it" }
+        key(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()?.let { lines += "bitrate: ${it / 1000} kbps" }
+        key(MediaMetadataRetriever.METADATA_KEY_DATE)?.let { lines += "recorded: $it" }
+        return lines.joinToString("\n")
+    }
+
+    // ---- photos ---------------------------------------------------------------------------
+
+    private fun readBytes(path: String): ByteArray? {
+        localFile(path)?.let { f -> return if (f.length() <= MAX_PHOTO_BYTES) f.readBytes() else null }
+        return fs().openIn(path).use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > MAX_PHOTO_BYTES) return null
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        }
+    }
+
+    private fun photo(path: String): FileAgent.ImageInput? = readBytes(path)?.let { decodeScaled(it) }?.let(::jpeg)
+
+    private fun imageDetails(path: String): String? {
+        val bytes = readBytes(path) ?: return null
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        val lines = mutableListOf<String>()
+        val exif = runCatching { ExifInterface(bytes.inputStream()) }.getOrNull()
+        val rotated = exif?.rotationDegrees == 90 || exif?.rotationDegrees == 270
+        if (o.outWidth > 0) {
+            val (w, h) = if (rotated) o.outHeight to o.outWidth else o.outWidth to o.outHeight
+            lines += "size in pixels: $w x $h (${"%.1f".format(w * h / 1_000_000f)} megapixels, ${if (h > w) "portrait" else if (w > h) "landscape" else "square"})"
+        }
+        o.outMimeType?.let { lines += "format: $it" }
+        exif?.let { e ->
+            val camera = listOfNotNull(e.getAttribute(ExifInterface.TAG_MAKE), e.getAttribute(ExifInterface.TAG_MODEL)).joinToString(" ").trim()
+            if (camera.isNotBlank()) lines += "camera: $camera"
+            e.dateTimeOriginal.takeIf { it > 0 }?.let { lines += "taken: ${readableTime(it)}" }
+        }
+        return lines.joinToString("\n")
+    }
+
+    // ---- pictures to send -----------------------------------------------------------------
+
+    private fun decodeScaled(bytes: ByteArray): Bitmap? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        var sample = 1
+        while (max(o.outWidth, o.outHeight) / (sample * 2) >= PX) sample *= 2
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
+    private fun jpeg(b: Bitmap): FileAgent.ImageInput {
+        val scale = PX.toFloat() / max(b.width, b.height)
+        val small = if (scale < 1f) Bitmap.createScaledBitmap(b, (b.width * scale).toInt().coerceAtLeast(1), (b.height * scale).toInt().coerceAtLeast(1), true) else b
+        val out = ByteArrayOutputStream()
+        small.compress(Bitmap.CompressFormat.JPEG, 75, out)
+        if (small !== b) small.recycle()
+        return FileAgent.ImageInput("image/jpeg", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))
+    }
+
+    private fun duration(ms: Long): String {
+        val s = ms / 1000
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+    }
+
+    private fun quality(w: Int, h: Int): String = when (minOf(w, h)) {
+        in 2160..Int.MAX_VALUE -> "4K"
+        in 1440..2159 -> "1440p"
+        in 1080..1439 -> "1080p HD"
+        in 720..1079 -> "720p HD"
+        else -> "${minOf(w, h)}p"
+    }
+
+    companion object {
+        private const val PX = 768
+        private const val MAX_PHOTO_BYTES = 40L * 1024 * 1024
+    }
+}
