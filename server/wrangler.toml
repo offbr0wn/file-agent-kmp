@@ -12,8 +12,8 @@ migrations_dir = "migrations"
 [vars]
 # Public Stripe payment links. The app adds ?client_reference_id=<account> so a payment
 # lands on the right account.
-PLAN_LINK = ""
-PACK_LINK = ""
+PLAN_LINK = "https://buy.stripe.com/dRm3cu6ae16ogjE6R05sA00"
+PACK_LINK = "https://buy.stripe.com/bJeeVcbuy3ew7N8dfo5sA01"
 PLAN_MESSAGES = "1000"
 PACK_MESSAGES = "500"
 # Messages every new account gets to try File Agent AI (first 3 sign-ups per connection a day).
