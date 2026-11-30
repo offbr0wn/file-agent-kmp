@@ -35,7 +35,7 @@ data class Viewing(
 )
 
 /** Plays a NAS file without copying it first. */
-private class NasMediaSource(private val reader: dev.fileagent.fs.RandomReader) : android.media.MediaDataSource() {
+internal class NasMediaSource(private val reader: dev.fileagent.fs.RandomReader) : android.media.MediaDataSource() {
     @Synchronized
     override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
         if (position >= reader.size) return -1
@@ -99,6 +99,8 @@ data class UiState(
     val backup: BackupState = BackupState(),
     /** Result of "Delete my data". */
     val deleteNote: String? = null,
+    /** The plan and messages sheet is open (Get Plus, top up). */
+    val usageSheet: Boolean = false,
     /** The sign-in page is open, and why (shown under the title). Null when closed. */
     val signInFor: String? = null,
     val signingIn: Boolean = false,
@@ -228,8 +230,28 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     // ---- chats -------------------------------------------------------------
 
     /** Sends a message. Runs in a foreground service so it keeps going when you switch apps. */
+    fun openUsage() = _state.update { it.copy(usageSheet = true) }
+    fun closeUsage() = _state.update { it.copy(usageSheet = false) }
+
     fun send(text: String, images: List<android.net.Uri> = emptyList()) {
         if ((text.isBlank() && images.isEmpty()) || _state.value.busy) return
+        val h = _state.value.hosted
+        if (_state.value.provider == Provider.Hosted && h.signedUp && h.left <= 0) {
+            // Out of File Agent AI messages: check once more (maybe just paid), else show how to get more.
+            viewModelScope.launch {
+                val fresh = runCatching { graph.hosted.refresh() }.getOrNull()
+                if (fresh != null) _state.update { it.copy(hosted = fresh) }
+                if (fresh != null && fresh.left > 0) sendNow(text, images)
+                else _state.update {
+                    it.copy(usageSheet = true, payNote = "You've used all your messages. Get Plus or a top-up to keep chatting.")
+                }
+            }
+            return
+        }
+        sendNow(text, images)
+    }
+
+    private fun sendNow(text: String, images: List<android.net.Uri>) {
         if (images.isEmpty()) { AgentService.send(getApplication(), text); return }
         viewModelScope.launch {
             val paths = withContext(Dispatchers.IO) { images.mapNotNull { savePicture(it) } }

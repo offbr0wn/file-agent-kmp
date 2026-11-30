@@ -385,7 +385,12 @@ class AgentService : Service() {
 
 fun AgentEvent.describe() = when (this) {
     is AgentEvent.Thinking -> text
-    is AgentEvent.ToolUsed -> if (name == "remember") "Saved to memory: $detail" else "Looked at $detail"
+    is AgentEvent.ToolUsed -> when (name) {
+        "remember" -> "Saved to memory: $detail"
+        "look_at" -> "Watched $detail"
+        "file_details" -> "Checked details of $detail"
+        else -> "Looked at $detail"
+    }
     is AgentEvent.Proposed -> "Planned: ${action.label()}"
     is AgentEvent.Rejected -> "Skipped: $reason"
     is AgentEvent.Unproposed -> "Removed from plan: $path ($count)"

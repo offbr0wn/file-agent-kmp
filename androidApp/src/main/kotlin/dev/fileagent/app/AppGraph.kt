@@ -195,6 +195,9 @@ class AppGraph(context: Context) {
             FileAgent(
                 llm, placesFs(names), maxSteps = if (small) 12 else 20, maxListing = if (small) 60 else 200,
                 memory = { loadMemory() }, onRemember = { addMemory(it) }, replyStyle = { replyStyle },
+                media = MediaLook({ placesFs(names) }, ::localFileFor),
+                // File Agent AI (Claude Haiku) sees pictures; other models only if they say they can.
+                canSee = { provider == Provider.Hosted || (provider != Provider.Local && models.info(provider, modelFor(provider)).vision != false) },
             )
         },
         store = chatStore,

@@ -23,6 +23,46 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /**
+ * Looks inside photos, videos and music for the AI. The app provides it (Android media tools).
+ */
+interface MediaInspector {
+    /** Details like size in pixels, length, frame rate, camera, date taken. Null if not a media file. */
+    suspend fun details(path: String): String?
+    /** Pictures of the file: the photo itself, or a few frames from across a video. Empty if it can't. */
+    suspend fun look(path: String): List<FileAgent.ImageInput>
+}
+
+/** A readable time, e.g. "30 Nov 2026 15:20 UTC", so the AI never shows raw numbers. */
+fun readableTime(millis: Long): String {
+    if (millis <= 0) return "unknown"
+    val totalSec = millis / 1000
+    var days = totalSec / 86400
+    val secOfDay = totalSec % 86400
+    // Days since 1970 to a calendar date (Howard Hinnant's civil-from-days).
+    days += 719468
+    val era = (if (days >= 0) days else days - 146096) / 146097
+    val doe = days - era * 146097
+    val yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    val mp = (5 * doy + 2) / 153
+    val d = doy - (153 * mp + 2) / 5 + 1
+    val m = if (mp < 10) mp + 3 else mp - 9
+    val y = yoe + era * 400 + if (m <= 2) 1 else 0
+    val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    val hh = (secOfDay / 3600).toString().padStart(2, '0')
+    val mm = (secOfDay % 3600 / 60).toString().padStart(2, '0')
+    return "$d ${months[(m - 1).toInt()]} $y $hh:$mm UTC"
+}
+
+/** A readable size, e.g. "1.6 MB". */
+fun readableSize(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> "${(bytes / 102.4).toLong() / 10.0} KB"
+    bytes < 1024L * 1024 * 1024 -> "${(bytes / (1024 * 102.4)).toLong() / 10.0} MB"
+    else -> "${(bytes / (1024 * 1024 * 102.4)).toLong() / 10.0} GB"
+}
+
+/**
  * Hermes-style loop: the model calls tools until it is done.
  * Read-only tools run for real. Change tools only add to a [Plan],
  * which the user approves before [PlanExecutor] touches any file.
@@ -37,6 +77,10 @@ class FileAgent(
     private val onRemember: (String) -> Unit = {},
     /** How the AI should talk: "short" (one or two plain sentences) or "detailed". The user picks. */
     private val replyStyle: () -> String = { "short" },
+    /** Looks inside media files. Null: only names, sizes and dates are known. */
+    private val media: MediaInspector? = null,
+    /** True when the current AI model can see pictures (needed for look_at). */
+    private val canSee: () -> Boolean = { false },
 ) {
 
     /** A picture the user attached. [base64] is the image bytes; [mediaType] e.g. image/jpeg. */
@@ -117,9 +161,15 @@ class FileAgent(
             }
 
             var finished = false
+            val pictures = mutableMapOf<String, List<JsonObject>>()
             val results = turn.toolCalls.map { call ->
-                val (output, isError) = runCatching { runTool(call, actions, onEvent) }
-                    .fold({ it to false }, { (it.message ?: "error") to true })
+                val (output, isError) = runCatching {
+                    when (call.name) {
+                        "look_at" -> lookAt(call, onEvent).let { (text, blocks) -> pictures[call.id] = blocks; text }
+                        "file_details" -> fileDetails(call, onEvent)
+                        else -> runTool(call, actions, onEvent)
+                    }
+                }.fold({ it to false }, { (it.message ?: "error") to true })
                 if (call.name == "finish") {
                     finished = true
                     call.str("summary")?.takeIf { it.isNotBlank() }?.let { session.summary = it }
@@ -134,7 +184,12 @@ class FileAgent(
                         addJsonObject {
                             put("type", "tool_result")
                             put("tool_use_id", id)
-                            put("content", res.first)
+                            val blocks = pictures[id].orEmpty()
+                            if (blocks.isEmpty()) put("content", res.first)
+                            else putJsonArray("content") {
+                                addJsonObject { put("type", "text"); put("text", res.first) }
+                                blocks.forEach { add(it) }
+                            }
                             if (res.second) put("is_error", true)
                         }
                     }
@@ -171,6 +226,59 @@ class FileAgent(
 
     // ---- tools -------------------------------------------------------------
 
+    /** Media details (pixels, length, frame rate, camera, date taken) for up to 10 files. */
+    private suspend fun fileDetails(call: ToolCall, onEvent: (AgentEvent) -> Unit): String {
+        val paths = pathsOf(call).take(10)
+        require(paths.isNotEmpty()) { "Give real paths from list_dir." }
+        onEvent(AgentEvent.ToolUsed("file_details", paths.joinToString()))
+        return paths.joinToString("\n\n") { path ->
+            val e = fs.info(path) ?: return@joinToString "$path: not found"
+            val basic = "$path\nsize: ${readableSize(e.sizeBytes)} (${e.sizeBytes} bytes)\nmodified: ${readableTime(e.modifiedMillis)}\ntype: ${e.extension.ifBlank { "none" }}"
+            val more = runCatching { media?.details(path) }.getOrNull()
+            if (more.isNullOrBlank()) basic else "$basic\n$more"
+        }
+    }
+
+    /** Pictures of photos and frames from videos, so the AI can see what's in them. */
+    private suspend fun lookAt(call: ToolCall, onEvent: (AgentEvent) -> Unit): Pair<String, List<JsonObject>> {
+        require(media != null && canSee()) {
+            "This AI model can't see pictures. Tell the user to pick File Agent AI or a model that can see pictures in Settings, AI."
+        }
+        val paths = pathsOf(call).take(MAX_LOOK)
+        require(paths.isNotEmpty()) { "Give real paths from list_dir." }
+        onEvent(AgentEvent.ToolUsed("look_at", paths.joinToString()))
+        val blocks = mutableListOf<JsonObject>()
+        val notes = mutableListOf<String>()
+        for (path in paths) {
+            val pics = runCatching { media.look(path) }.getOrDefault(emptyList()).take(MAX_FRAMES)
+            if (pics.isEmpty()) { notes += "$path: can't look inside this file"; continue }
+            if (blocks.size + pics.size > MAX_PICTURES) { notes += "$path: skipped, too many pictures at once"; continue }
+            blocks += buildJsonObject {
+                put("type", "text")
+                put("text", if (pics.size == 1) "$path:" else "$path (${pics.size} frames from start to end):")
+            }
+            pics.forEach { blocks += imageBlock(it) }
+            notes += "$path: ${if (pics.size == 1) "picture" else "${pics.size} frames"} below"
+        }
+        require(blocks.isNotEmpty()) { notes.joinToString("\n") }
+        return notes.joinToString("\n") + "\nDescribe what you see in plain words. Frames are a sample: say so if unsure." to blocks
+    }
+
+    private fun pathsOf(call: ToolCall): List<String> {
+        val many = (call.input["paths"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        val one = listOfNotNull(call.str("path"))
+        return (many + one).map { it.trim('/') }.filter { it.isNotBlank() && fs.exists(it) }.distinct()
+    }
+
+    private fun imageBlock(img: ImageInput) = buildJsonObject {
+        put("type", "image")
+        putJsonObject("source") {
+            put("type", "base64")
+            put("media_type", img.mediaType)
+            put("data", img.base64)
+        }
+    }
+
     private fun runTool(
         call: ToolCall,
         actions: MutableList<PlannedAction>,
@@ -182,7 +290,7 @@ class FileAgent(
             val entries = fs.list(path).sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
             val shown = entries.take(maxListing).joinToString("\n") {
                 if (it.isDir) "[dir]  ${it.path}"
-                else "[file] ${it.path}  ${it.sizeBytes}B  modified=${it.modifiedMillis}"
+                else "[file] ${it.path}  ${readableSize(it.sizeBytes)}  modified ${readableTime(it.modifiedMillis)}"
             }
             val more = entries.size - maxListing
             if (entries.isEmpty()) "(empty)" else if (more > 0) "$shown\n...and $more more" else shown
@@ -191,7 +299,8 @@ class FileAgent(
         "file_info" -> {
             val path = call.req("path")
             onEvent(AgentEvent.ToolUsed("file_info", path))
-            fs.info(path)?.toString() ?: error("Not found: $path")
+            fs.info(path)?.let { "${it.path}\n${if (it.isDir) "folder" else "file, ${readableSize(it.sizeBytes)}"}\nmodified ${readableTime(it.modifiedMillis)}" }
+                ?: error("Not found: $path")
         }
 
         "propose_mkdir" -> {
@@ -311,12 +420,20 @@ class FileAgent(
          */
         internal fun withoutPictureData(m: JsonObject): JsonObject {
             val content = m["content"] as? JsonArray ?: return m
-            if (content.none { (it as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "image" }) return m
-            return JsonObject(m + ("content" to JsonArray(content.map { block ->
-                if ((block as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "image") {
-                    buildJsonObject { put("type", "text"); put("text", "[A picture the user sent earlier]") }
-                } else block
-            })))
+            fun type(e: kotlinx.serialization.json.JsonElement) = (e as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull
+            fun hasPictures(a: JsonArray): Boolean = a.any { b ->
+                type(b) == "image" || (type(b) == "tool_result" && ((b as JsonObject)["content"] as? JsonArray)?.let(::hasPictures) == true)
+            }
+            if (!hasPictures(content)) return m
+            fun strip(a: JsonArray, note: String): JsonArray = JsonArray(a.map { b ->
+                when {
+                    type(b) == "image" -> buildJsonObject { put("type", "text"); put("text", note) }
+                    type(b) == "tool_result" && (b as JsonObject)["content"] is JsonArray ->
+                        JsonObject(b + ("content" to strip(b["content"] as JsonArray, "[A picture looked at earlier]")))
+                    else -> b
+                }
+            })
+            return JsonObject(m + ("content" to strip(content, "[A picture the user sent earlier]")))
         }
 
         fun importSession(text: String): Session {
@@ -389,6 +506,10 @@ class FileAgent(
             {{STYLE}}
             The user may attach pictures, like screenshots. Look at them when they help with the request.
             When the user wants to see, look through or pick files, call show_files. Never say you can't show files.
+            To know what is IN a photo or video (what it shows, who or what is in it, to sort by content), call look_at.
+            For a photo or video's size in pixels, length, frame rate, camera or date taken, call file_details.
+            Never say you can't see inside a file before trying these tools.
+            Say dates and sizes in plain words, like "30 Nov" or "1.6 MB", never raw numbers.
             No lists, no headings, no file paths unless asked. The app draws the plan, so never list the moves.
             You can only use the "places" the user has allowed. Call list_dir with "" to see them.
             Every path starts with a place name, e.g. "Download/cv.pdf" or "NAS/Photos/2024".
@@ -427,6 +548,9 @@ class FileAgent(
             }
 
         private const val MAX_SHOWN = 60
+        private const val MAX_LOOK = 6
+        private const val MAX_FRAMES = 4
+        private const val MAX_PICTURES = 16
 
         val TOOLS = listOf(
             ToolSpec("list_dir", "List files and folders in a directory. Use \"\" for the root.",
@@ -460,6 +584,37 @@ class FileAgent(
                         putJsonObject("title") {
                             put("type", "string")
                             put("description", "A few words, e.g. Videos in Downloads")
+                        }
+                    }
+                    putJsonArray("required") { add(JsonPrimitive("paths")) }
+                },
+            ),
+            ToolSpec(
+                "look_at",
+                "See inside photos and videos: returns the photo, or $MAX_FRAMES frames from across each video, as pictures. " +
+                    "Use it to say what a file shows, or to sort or rename files by what's in them. Up to $MAX_LOOK files.",
+                buildJsonObject {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("paths") {
+                            put("type", "array")
+                            putJsonObject("items") { put("type", "string") }
+                            put("description", "Full paths from list_dir")
+                        }
+                    }
+                    putJsonArray("required") { add(JsonPrimitive("paths")) }
+                },
+            ),
+            ToolSpec(
+                "file_details",
+                "Details of photos, videos and music: size in pixels, length, frame rate, format, camera, date taken, plus file size and date. Up to 10 files.",
+                buildJsonObject {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("paths") {
+                            put("type", "array")
+                            putJsonObject("items") { put("type", "string") }
+                            put("description", "Full paths from list_dir")
                         }
                     }
                     putJsonArray("required") { add(JsonPrimitive("paths")) }

@@ -166,6 +166,19 @@ fun AgentScreen(vm: AgentViewModel, hasAccess: Boolean, onGrantAccess: () -> Uni
     }
 }
 
+/**
+ * The screen behind a context. Pop-up sheets and dialogs wrap it, so a plain cast fails there
+ * (that's what kept the payment buttons grey inside the AI sheet).
+ */
+fun android.content.Context.findActivity(): android.app.Activity? {
+    var c: android.content.Context? = this
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
 // ---- sign in --------------------------------------------------------------------------
 
 /**
@@ -175,7 +188,7 @@ fun AgentScreen(vm: AgentViewModel, hasAccess: Boolean, onGrantAccess: () -> Uni
 @Composable
 private fun SignInPage(vm: AgentViewModel, s: UiState, reason: String) {
     val c = LocalSui.current
-    val activity = LocalContext.current as? android.app.Activity
+    val activity = LocalContext.current.findActivity()
     BackHandler { vm.closeSignIn() }
     Column(
         Modifier.fillMaxSize().background(c.page).safeDrawingPadding().padding(horizontal = SuiSpace.page + 8.dp),
@@ -290,10 +303,15 @@ private fun ChatShell(vm: AgentViewModel, s: UiState) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showFolders by remember { mutableStateOf(false) }
-    var showUsage by remember { mutableStateOf(false) }
     val speak = rememberSpeaker()
     fun close() = scope.launch { drawer.close() }
-    if (showUsage) KeySheet(vm, s) { showUsage = false }
+    // Plan and messages left: opened by the usage pill, "Get messages", or sending with none left.
+    if (s.usageSheet) KeySheet(vm, s) { vm.closeUsage() }
+    // Back from Stripe checkout (or anywhere): reload messages left.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        if (s.provider == dev.fileagent.app.Provider.Hosted) vm.refreshHosted()
+        onPauseOrDispose { }
+    }
 
     BackHandler(drawer.isOpen) { close() }
 
@@ -342,7 +360,7 @@ private fun ChatShell(vm: AgentViewModel, s: UiState) {
                 onNew = vm::newChat,
                 newEnabled = !s.busy && s.items.isNotEmpty(),
                 usage = if (s.provider == dev.fileagent.app.Provider.Hosted && s.hosted.signedUp) {
-                    { UsagePill(s) { showUsage = true } }
+                    { UsagePill(s) { vm.openUsage() } }
                 } else null,
             )
             Box(Modifier.weight(1f)) {
@@ -599,7 +617,7 @@ private fun Thread(vm: AgentViewModel, s: UiState, speak: ((String) -> Unit)?) {
                 "user" -> item { UserBubble(item.text, item.images) }
                 "assistant" -> item { AssistantText(item.text, speak) }
                 "activity" -> item { Steps(item) }
-                "error" -> item { ErrorRow(item.text, onNewChat = vm::newChat, onGetMessages = { vm.showSettings(true) }) }
+                "error" -> item { ErrorRow(item.text, onNewChat = vm::newChat, onGetMessages = { vm.openUsage() }) }
                 "files" -> item { FilesGrid(vm, item.text, item.images, item.picked.toSet(), enabled = !s.busy) { vm.setPicked(index, it.toList()) } }
                 "note" -> item {
                     val canEmpty = "in bin" in item.text && index == lastBinNote && !binEmptiedAfter
@@ -709,8 +727,8 @@ private fun Steps(item: ChatItem) {
     val lines = item.text.lines().filter { it.isNotBlank() }
     val label = when (item.status) {
         "running" -> lines.lastOrNull() ?: "Working"
-        "failed" -> "Stopped after ${lines.size} steps"
-        else -> "Worked in ${lines.size} steps"
+        "failed" -> if (lines.size == 1) "Stopped after 1 step" else "Stopped after ${lines.size} steps"
+        else -> if (lines.size == 1) "Worked in 1 step" else "Worked in ${lines.size} steps"
     }
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -848,7 +866,8 @@ private fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> U
             Text(text, style = SuiType.bodySm, color = c.errorDark)
         }
         if ("no AI messages left" in text) {
-            PillButton("Get messages", onGetMessages, small = true, primary = true, icon = Icons.Outlined.AutoAwesome)
+            Text("You've used all your File Agent AI messages.", style = SuiType.body, color = c.errorDark)
+            PillButton("Get Plus or top up", onGetMessages, small = true, primary = true, icon = Icons.Outlined.AutoAwesome)
         } else Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
             Text("Send again to retry, or", style = SuiType.bodySm, color = c.errorDark, modifier = Modifier.align(Alignment.CenterVertically))
             PillButton("New chat", onNewChat, small = true, icon = Icons.Outlined.Edit)
@@ -1364,7 +1383,7 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
     var confirmBin by remember { mutableStateOf(false) }
     var confirmBackupOff by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    val activity = LocalContext.current as? android.app.Activity
+    val activity = LocalContext.current.findActivity()
     val (files, bytes) = s.bin ?: (0 to 0L)
     BackHandler { vm.showSettings(false) }
 
@@ -2014,9 +2033,10 @@ private fun HostedPanel(vm: AgentViewModel, s: UiState) {
         }
         if (h.signedUp) {
             val prices by vm.store.prices.collectAsState()
-            val activity = ctx as? android.app.Activity
-            val canPlus = vm.store.ready(dev.fileagent.app.Product.Plus, h) && activity != null
-            val canTop = vm.store.ready(dev.fileagent.app.Product.TopUp, h) && activity != null
+            val activity = ctx.findActivity()
+            // Not signed in: the buttons open sign-in first (buying needs an account).
+            val canPlus = (!h.signedIn || vm.store.ready(dev.fileagent.app.Product.Plus, h)) && activity != null
+            val canTop = (!h.signedIn || vm.store.ready(dev.fileagent.app.Product.TopUp, h)) && activity != null
             if (h.plan != "plus") PillButton(
                 prices[dev.fileagent.app.Product.Plus]?.let { "Get Plus · $it a month" } ?: "Get Plus",
                 { activity?.let { vm.buy(it, dev.fileagent.app.Product.Plus) } }, Modifier.fillMaxWidth(),
