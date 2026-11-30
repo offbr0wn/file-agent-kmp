@@ -81,6 +81,8 @@ class FileAgent(
     private val media: MediaInspector? = null,
     /** True when the current AI model can see pictures (needed for look_at). */
     private val canSee: () -> Boolean = { false },
+    /** Which AI model is answering, for when the user asks. */
+    private val modelName: () -> String = { "" },
 ) {
 
     /** A picture the user attached. [base64] is the image bytes; [mediaType] e.g. image/jpeg. */
@@ -113,7 +115,8 @@ class FileAgent(
         appendUser(
             session,
             "New message from the user (the current plan has ${session.actions.size} changes): $question\n" +
-                "Reply briefly. If they want file changes, use the tools (unpropose to remove planned " +
+                "Reply briefly. If the question is about files (what's in them, their size in pixels, length), " +
+                "use list_dir, file_details or look_at first, never answer from memory. If they want file changes, use the tools (unpropose to remove planned " +
                 "changes, propose_mkdir / propose_move to add them), then call finish with a one-line summary.",
             images,
         )
@@ -207,7 +210,8 @@ class FileAgent(
         } else {
             "Keep every reply to one or two short sentences with plain, simple words. No jargon."
         }
-        val prompt = SYSTEM_PROMPT.replace("{{STYLE}}", style)
+        var prompt = SYSTEM_PROMPT.replace("{{STYLE}}", style)
+        modelName().takeIf { it.isNotBlank() }?.let { prompt += "\nIf asked which AI model you are, say: $it." }
         if (facts.isEmpty()) return prompt
         return prompt + "\n\nThings the user asked you to remember:\n" + facts.joinToString("\n") { "- $it" }
     }
@@ -514,6 +518,9 @@ class FileAgent(
             To know what is IN a photo or video (what it shows, who or what is in it, to sort by content), call look_at.
             For a photo or video's size in pixels, length, frame rate, camera or date taken, call file_details.
             Never say you can't see inside a file before trying these tools.
+            You CAN tell a video or photo's size in pixels, length and what it shows, even if earlier messages
+            in this chat said you could not. Those were from an older version.
+            When asked if you can do something with files, try it with the tools on a real file, then answer.
             Say dates and sizes in plain words, like "30 Nov" or "1.6 MB", never raw numbers.
             No lists, no headings, no file paths unless asked. The app draws the plan, so never list the moves.
             You can only use the "places" the user has allowed. Call list_dir with "" to see them.

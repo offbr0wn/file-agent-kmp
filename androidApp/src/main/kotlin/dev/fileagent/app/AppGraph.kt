@@ -198,6 +198,7 @@ class AppGraph(context: Context) {
                 media = MediaLook({ placesFs(names) }, ::localFileFor),
                 // File Agent AI (Claude Haiku) sees pictures; other models only if they say they can.
                 canSee = { provider == Provider.Hosted || (provider != Provider.Local && models.info(provider, modelFor(provider)).vision != false) },
+                modelName = { if (provider == Provider.Hosted) "File Agent AI, powered by Claude Haiku" else modelFor(provider) },
             )
         },
         store = chatStore,
