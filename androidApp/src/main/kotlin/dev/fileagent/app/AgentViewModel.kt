@@ -199,6 +199,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         // Mirror the background chat into the screen state.
         viewModelScope.launch {
             runner.state.collect { r ->
+                // A File Agent AI reply just finished: reload messages left so the count is right.
+                if (_state.value.busy && !r.busy && _state.value.provider == Provider.Hosted) refreshHosted()
                 _state.update { cur ->
                     val newPlan = r.plan
                     cur.copy(

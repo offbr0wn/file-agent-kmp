@@ -7,6 +7,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import android.net.Uri
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import dev.fileagent.app.R
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -288,8 +290,10 @@ private fun ChatShell(vm: AgentViewModel, s: UiState) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showFolders by remember { mutableStateOf(false) }
+    var showUsage by remember { mutableStateOf(false) }
     val speak = rememberSpeaker()
     fun close() = scope.launch { drawer.close() }
+    if (showUsage) KeySheet(vm, s) { showUsage = false }
 
     BackHandler(drawer.isOpen) { close() }
 
@@ -337,6 +341,9 @@ private fun ChatShell(vm: AgentViewModel, s: UiState) {
                 onMenu = { scope.launch { drawer.open() } },
                 onNew = vm::newChat,
                 newEnabled = !s.busy && s.items.isNotEmpty(),
+                usage = if (s.provider == dev.fileagent.app.Provider.Hosted && s.hosted.signedUp) {
+                    { UsagePill(s) { showUsage = true } }
+                } else null,
             )
             Box(Modifier.weight(1f)) {
                 if (s.items.isEmpty() && !s.busy) {
@@ -439,7 +446,7 @@ private fun IconButton(icon: ImageVector, label: String, enabled: Boolean = true
 }
 
 @Composable
-private fun TopBar(title: String, onMenu: () -> Unit, onNew: () -> Unit, newEnabled: Boolean) {
+private fun TopBar(title: String, onMenu: () -> Unit, onNew: () -> Unit, newEnabled: Boolean, usage: (@Composable () -> Unit)? = null) {
     val c = LocalSui.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(Icons.Outlined.Menu, "Open chats", onClick = onMenu)
@@ -447,7 +454,39 @@ private fun TopBar(title: String, onMenu: () -> Unit, onNew: () -> Unit, newEnab
             title, style = SuiType.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
+        usage?.invoke()
         IconButton(Icons.Outlined.Edit, "New chat", enabled = newEnabled, onClick = onNew)
+    }
+}
+
+/**
+ * File Agent AI: messages left, always in view. Turns orange when running low and red at zero,
+ * where it reads "Get more". Tap to see the plan and buy more.
+ */
+@Composable
+private fun UsagePill(s: UiState, onClick: () -> Unit) {
+    val c = LocalSui.current
+    val h = s.hosted
+    val left = h.left
+    val (fg, bg) = when {
+        left <= 0 -> c.errorDark to c.errorLighter
+        left <= 25 -> c.brandDark to c.brandLighter
+        else -> c.textSub to c.tile
+    }
+    val label = when {
+        left <= 0 -> "Get more"
+        h.plan == "plus" -> "Plus · $left left"
+        else -> "$left left"
+    }
+    Row(
+        Modifier.clip(SuiShape.pill).background(bg).clickable(onClick = onClick)
+            .semantics { contentDescription = if (left <= 0) "No File Agent AI messages left. Get more." else "$left File Agent AI messages left" }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.AutoAwesome, null, tint = fg, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = SuiType.sub, color = fg, maxLines = 1)
     }
 }
 
