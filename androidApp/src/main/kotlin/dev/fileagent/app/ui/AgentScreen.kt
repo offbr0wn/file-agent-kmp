@@ -1,5 +1,7 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardActions
@@ -87,6 +89,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
@@ -262,26 +265,70 @@ private fun EmailSignIn(vm: AgentViewModel, s: UiState) {
 // ---- first run ----------------------------------------------------------------------
 
 @Composable
-private fun Gate(onGrant: () -> Unit) {
+private fun Gate(onGrant: () -> Unit) = BoldAccess(granted = false, onGrant = onGrant)
+
+/**
+ * "Allow file access", design C: a big headline on top, an orange panel below with
+ * the 3 steps and one dark button.
+ */
+@Composable
+private fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Unit)? = null) {
     val c = LocalSui.current
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = SuiSpace.page + 8.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Image(painterResource(R.drawable.ic_logo), contentDescription = "File Agent logo",
-            modifier = Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF161616)))
-        Spacer(Modifier.height(SuiSpace.section))
-        Text("Allow file access", style = SuiType.display, color = c.text)
-        Spacer(Modifier.height(8.dp))
-        Text("File Agent needs it to sort your files.", style = SuiType.body, color = c.textSub)
-        Spacer(Modifier.height(SuiSpace.section))
-        GateLine(Icons.Outlined.Folder, "Only the folders you pick")
-        GateLine(Icons.Outlined.Check, "Nothing moves until you say yes")
-        GateLine(Icons.Outlined.Undo, "Undo any change")
-        GateLine(Icons.Outlined.DeleteOutline, "Deletes go to a bin first")
-        GateLine(Icons.Outlined.Lock, "Files stay on your phone")
-        Spacer(Modifier.height(SuiSpace.section + 8.dp))
-        PillButton("Grant access", onGrant, Modifier.fillMaxWidth(), primary = true)
+    val ink = Color(0xFF161616)
+    Column(Modifier.fillMaxSize().background(c.page)) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().safeDrawingPadding().padding(horizontal = 28.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            if (onBack != null) {
+                Box(Modifier.padding(top = 4.dp).offset(x = (-12).dp).size(SuiSpace.tap).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack),
+                    contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ArrowBack, "Back", tint = c.text) }
+            } else Spacer(Modifier.height(40.dp))
+            Image(painterResource(R.drawable.ic_logo), contentDescription = "File Agent logo",
+                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(ink))
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    append("Messy phone?\n")
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = c.primary)); append("Sorted."); pop()
+                },
+                style = TextStyle(fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp),
+                color = c.text,
+            )
+            Text("One tap to let File Agent see your files. You stay in charge of every move.",
+                style = TextStyle(fontSize = 18.sp, lineHeight = 27.sp), color = c.textSub)
+            Spacer(Modifier.height(8.dp))
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(c.primary)
+                .navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                listOf("Allow access", "Ask me to tidy", "Approve the plan").forEachIndexed { i, label ->
+                    val done = i == 0 && granted
+                    val on = i == 0
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(28.dp).clip(CircleShape).background(if (on) ink else ink.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                            if (done) Icon(Icons.Outlined.Check, null, tint = c.primary, modifier = Modifier.size(16.dp))
+                            else Text("${i + 1}", style = SuiType.sub.copy(fontWeight = FontWeight.Bold), color = if (on) c.primary else ink)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(label, style = SuiType.label, color = ink)
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().height(58.dp).clip(SuiShape.pill).background(ink)
+                    .clickable(onClickLabel = if (granted) "Next" else "Allow file access", onClick = onGrant),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (granted) "Next" else "Allow file access", style = SuiType.label.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                Spacer(Modifier.width(10.dp))
+                Icon(Icons.Outlined.ArrowForward, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            Text("Your files never leave your phone.", style = SuiType.bodySm, color = ink.copy(alpha = 0.8f),
+                modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
     }
 }
 
@@ -1908,6 +1955,11 @@ private fun Welcome(vm: AgentViewModel, s: UiState, hasAccess: Boolean, onGrantA
     var showKey by remember { mutableStateOf(false) }
     val last = 4
     BackHandler(step > 0) { step-- }
+    // File access step: the bold full-screen design.
+    if (step == 1) {
+        BoldAccess(granted = hasAccess, onGrant = { if (hasAccess) step++ else onGrantAccess() }, onBack = { step-- })
+        return
+    }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = SuiSpace.page + 4.dp, vertical = SuiSpace.pad)) {
         // Progress dots
