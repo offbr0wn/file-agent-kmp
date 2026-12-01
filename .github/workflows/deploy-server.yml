@@ -7,15 +7,45 @@ on:
   push:
     branches: [main]
     paths: ['server/**', '.github/workflows/deploy-server.yml']
+  # Pull requests are checked, never deployed.
+  pull_request:
+    paths: ['server/**', '.github/workflows/deploy-server.yml']
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: deploy-server
   cancel-in-progress: false
 
+env:
+  SERVER_URL: https://file-agent.shashank201011.workers.dev
+
 jobs:
-  deploy:
+  # Catches a broken server before it goes live: the code must parse, and
+  # every database change must apply cleanly to a fresh database.
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check src/index.js
+      - run: npm install --no-audit --no-fund
+      - name: Database changes apply to a fresh database
+        run: npx wrangler d1 migrations apply file-agent --local
+
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: server
@@ -108,8 +138,15 @@ jobs:
             echo "::warning::Couldn't list secrets, so BACKUP_MASTER_KEY was left alone."
           fi
 
+      # The live server must answer, or the run fails and you get an email.
       - name: Check it answers
         if: steps.check.outputs.ready == 'true'
         run: |
-          URL=$(npx wrangler deployments status 2>/dev/null | grep -o 'https://[^ ]*workers.dev' | head -1 || true)
-          echo "Server: ${URL:-see the Deploy step above}"
+          try() { for i in 1 2 3 4 5; do "$@" && return 0; sleep 5; done; return 1; }
+          try curl -fsS "$SERVER_URL/" | grep -q '"ok":true' || { echo "Home page is not answering"; exit 1; }
+          for page in privacy delete; do
+            try curl -fsS -o /dev/null "$SERVER_URL/$page" || { echo "/$page is not answering"; exit 1; }
+          done
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' "$SERVER_URL/v1/account")
+          [ "$CODE" = "401" ] || { echo "Accounts should need a key, got $CODE"; exit 1; }
+          echo "Server is live: $SERVER_URL" | tee -a "$GITHUB_STEP_SUMMARY"

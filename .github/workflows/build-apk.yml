@@ -5,17 +5,21 @@ on:
     branches: [main]
     # Text and picture changes don't need a new app build.
     paths-ignore: ['**.md', 'docs/**']
+  # Pull requests are built and tested, but never released.
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
 # A newer push cancels an older build still running, so changes uploaded
 # file by file never send "failed" emails for the half-done steps.
 concurrency:
-  group: build-apk
+  group: build-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       # Only used to decide whether to send the bundle to Play.
       PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
@@ -23,6 +27,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # full history, for "what changed" in the release notes
 
       - uses: actions/setup-java@v5
         with:
@@ -40,7 +46,11 @@ jobs:
         run: |
           mkdir -p ~/.android
           # The key lives in the repo's secrets, never in the code.
-          if [ -z "$SIGNING_KEYSTORE_B64" ]; then echo "Secret SIGNING_KEYSTORE_B64 is missing"; exit 1; fi
+          # Pull requests from forks get no secrets: they build with a throwaway key.
+          if [ -z "$SIGNING_KEYSTORE_B64" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then echo "::notice::No signing key on this pull request. Using a throwaway key."; exit 0; fi
+            echo "Secret SIGNING_KEYSTORE_B64 is missing"; exit 1
+          fi
           echo "$SIGNING_KEYSTORE_B64" | base64 -d > androidApp/debug.keystore
         env:
           SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
@@ -76,6 +86,23 @@ jobs:
           if grep -q REQUEST_INSTALL_PACKAGES "$M"; then echo "Play manifest has REQUEST_INSTALL_PACKAGES"; exit 1; fi
           if grep -q REQUEST_INSTALL_PACKAGES <(find androidApp/build/intermediates -path '*githubRelease*' -name AndroidManifest.xml -exec cat {} +); then echo "GitHub version keeps its updater: ok"; fi
 
+      # Stops a wrongly signed bundle before it reaches Play Console.
+      - name: Check the Play bundle is signed with the upload key
+        env:
+          PLAY_UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
+        run: |
+          AAB=$(ls androidApp/build/outputs/bundle/playRelease/*.aab | head -1)
+          GOT=$(keytool -printcert -jarfile "$AAB" | grep -m1 'SHA256:' | awk '{print $2}')
+          echo "Bundle signed by: $GOT"
+          if [ -f androidApp/upload.keystore ]; then
+            WANT=$(keytool -list -v -keystore androidApp/upload.keystore -storepass "$PLAY_UPLOAD_PASSWORD" | grep -m1 'SHA256:' | awk '{print $2}')
+            if [ -z "$WANT" ]; then echo "Can't open the upload key. Is PLAY_UPLOAD_PASSWORD right?"; exit 1; fi
+            if [ "$GOT" != "$WANT" ]; then echo "The bundle is not signed with the upload key."; exit 1; fi
+            echo "PLAY_READY=yes" >> "$GITHUB_ENV"
+          else
+            echo "PLAY_READY=no" >> "$GITHUB_ENV"
+          fi
+
       - name: Collect the APK and bundle
         run: |
           mkdir -p /tmp/out
@@ -101,17 +128,24 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Notes list every change since the last release, not just the last one.
+          PREV=$(gh release view --repo "${{ github.repository }}" --json tagName -q .tagName 2>/dev/null || true)
+          if [ -n "$PREV" ] && git rev-parse -q --verify "refs/tags/$PREV" >/dev/null; then
+            NOTES=$(git log "$PREV..HEAD" --no-merges --format='- %s')
+          fi
+          [ -n "$NOTES" ] || NOTES=$(git log -1 --format=%B | grep -v -E '^(Co-Authored-By|Claude-Session):')
           gh release create "build-${GITHUB_RUN_NUMBER}" /tmp/out/FileAgent.apk \
             --repo "${{ github.repository }}" \
             --target "$GITHUB_SHA" \
             --title "File Agent build ${GITHUB_RUN_NUMBER}" \
-            --notes "$(git log -1 --format=%B | grep -v -E '^(Co-Authored-By|Claude-Session):')" \
+            --notes "$NOTES" \
             --latest
 
       # After the first manual upload, each main build goes to the closed test by itself,
       # so testers always get the newest version. Needs the PLAY_SERVICE_ACCOUNT secret.
       - name: Send to Play closed test
-        if: github.ref == 'refs/heads/main' && env.PLAY_SA != ''
+        id: play
+        if: github.ref == 'refs/heads/main' && env.PLAY_SA != '' && env.PLAY_READY == 'yes'
         continue-on-error: true
         uses: r0adkll/upload-google-play@v1
         with:
@@ -120,3 +154,24 @@ jobs:
           releaseFiles: /tmp/out/FileAgent-play.aab
           track: alpha
           status: completed
+
+      # One short report at the top of the run page.
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## File Agent build ${GITHUB_RUN_NUMBER}"
+            echo "| | |"
+            echo "|---|---|"
+            [ -f /tmp/out/FileAgent.apk ] && echo "| GitHub APK | $(du -h /tmp/out/FileAgent.apk | cut -f1) |"
+            [ -f /tmp/out/FileAgent-play.aab ] && echo "| Play bundle | $(du -h /tmp/out/FileAgent-play.aab | cut -f1) |"
+            echo "| Signed for Play | ${PLAY_READY:-no} |"
+            echo "| Sent to Play test | ${{ steps.play.outcome || 'skipped' }} |"
+            if [ "$GITHUB_REF" = "refs/heads/main" ]; then echo "| Release | https://github.com/${GITHUB_REPOSITORY}/releases/tag/build-${GITHUB_RUN_NUMBER} |"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.play.outcome }}" = "failure" ]; then echo "::warning::Sending to the Play closed test failed. Check the step above."; fi
+
+      # Keys never stay on the build machine.
+      - name: Remove signing keys
+        if: always()
+        run: rm -f androidApp/debug.keystore androidApp/upload.keystore
