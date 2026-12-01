@@ -1992,7 +1992,7 @@ private fun Welcome(vm: AgentViewModel, s: UiState, hasAccess: Boolean, onGrantA
     var step by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var showKey by remember { mutableStateOf(false) }
     BackHandler(step > 0) { step-- }
-    val back = { step-- }
+    val back: () -> Unit = { step-- }
 
     when (step) {
         0 -> BoldStep(
