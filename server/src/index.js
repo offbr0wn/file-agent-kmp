@@ -363,6 +363,16 @@ async function stripePortal(acc, env) {
   return json({ url: s.url });
 }
 
+/** Accounts listed in OWNER_ACCOUNTS (the app's owner) always have Plus, refilled every 30 days. */
+async function ownerPlus(acc, env) {
+  const owners = (env.OWNER_ACCOUNTS || "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (!acc || !owners.includes(acc.id)) return acc;
+  if (acc.plan === "plus" && acc.plan_until > now()) return acc;
+  const until = now() + 30 * 86400, left = Number(env.PLAN_MESSAGES);
+  await env.DB.prepare("UPDATE accounts SET plan = 'plus', plan_until = ?, monthly_left = ? WHERE id = ?").bind(until, left, acc.id).run();
+  return { ...acc, plan: "plus", plan_until: until, monthly_left: left };
+}
+
 // ---- Google Play ----------------------------------------------------------------------------
 // The app sends each Play purchase here. We ask Google if it is real before adding messages.
 // Auth is a service account: we sign a short JWT with its key and swap it for an access token.
@@ -867,6 +877,7 @@ export default {
       let acc = await accountFor(req, env);
       if (!acc) return fail(401, "authentication_error", "Sign in again in Settings.");
       acc = await playRenewal(acc, env);
+      acc = await ownerPlus(acc, env);
       if (req.method === "GET" && pathname === "/v1/account") return await account(acc, env);
       if (req.method === "POST" && pathname === "/v1/messages") return await messages(req, acc, env, ctx);
       if (req.method === "POST" && pathname === "/v1/play/verify") return await playVerify(req, acc, env);
