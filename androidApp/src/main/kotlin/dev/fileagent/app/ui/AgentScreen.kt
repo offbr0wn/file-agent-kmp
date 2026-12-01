@@ -612,10 +612,23 @@ private fun Thread(vm: AgentViewModel, s: UiState, speak: ((String) -> Unit)?) {
         contentPadding = PaddingValues(horizontal = SuiSpace.page, vertical = SuiSpace.inner),
         verticalArrangement = Arrangement.spacedBy(SuiSpace.pad),
     ) {
+        // One reply per turn: the AI's texts between two user messages are shown together, once.
+        val replyAt = HashMap<Int, String>()
+        run {
+            var parts = mutableListOf<String>(); var last = -1
+            fun flush() { if (last >= 0) replyAt[last] = parts.joinToString("\n\n"); parts = mutableListOf(); last = -1 }
+            s.items.forEachIndexed { i, it ->
+                when (it.kind) {
+                    "assistant" -> if (it.text.isNotBlank()) { parts += it.text.trim(); last = i }
+                    "user", "plan", "files", "error" -> flush()
+                }
+            }
+            flush()
+        }
         s.items.forEachIndexed { index, item ->
             when (item.kind) {
                 "user" -> item { UserBubble(item.text, item.images) }
-                "assistant" -> item { AssistantText(item.text, speak) }
+                "assistant" -> replyAt[index]?.let { text -> item { AssistantText(text, speak) } }
                 "activity" -> item { Steps(item) }
                 "error" -> item { ErrorRow(item.text, onNewChat = vm::newChat, onGetMessages = { vm.openUsage() }) }
                 "files" -> item { FilesGrid(vm, item.text, item.images, item.picked.toSet(), enabled = !s.busy) { vm.setPicked(index, it.toList()) } }
@@ -688,15 +701,82 @@ private fun PickedThumb(uri: Uri, onRemove: () -> Unit) {
 @Composable
 private fun AssistantText(text: String, speak: ((String) -> Unit)?) {
     val c = LocalSui.current
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     Column(Modifier.fillMaxWidth()) {
-        Text(text, style = SuiType.body, color = c.text)
-        if (speak != null) {
+        RichText(text)
+        Row(Modifier.padding(top = 2.dp)) {
+            if (speak != null) {
+                Box(
+                    Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(onClickLabel = "Read aloud") { speak(plainText(text)) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.VolumeUp, "Read aloud", tint = c.textSoft, modifier = Modifier.size(20.dp)) }
+            }
             Box(
-                Modifier.padding(top = 4.dp).size(SuiSpace.tapSm).clip(CircleShape).clickable(onClickLabel = "Read aloud") { speak(text) },
+                Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(onClickLabel = "Copy") {
+                    clip.setText(androidx.compose.ui.text.AnnotatedString(plainText(text)))
+                },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.VolumeUp, "Read aloud", tint = c.textSoft, modifier = Modifier.size(20.dp)) }
+            ) { Icon(Icons.Outlined.ContentCopy, "Copy", tint = c.textSoft, modifier = Modifier.size(18.dp)) }
         }
     }
+}
+
+/** The reply without its ** marks, for reading aloud and copying. */
+private fun plainText(text: String) = text.replace("**", "").replace("`", "")
+
+/**
+ * The AI's reply, drawn nicely: paragraphs with space between, "- " and "1." lists with a
+ * hanging indent, and **bold** words. Anything else shows as plain text.
+ */
+@Composable
+private fun RichText(text: String) {
+    val c = LocalSui.current
+    val blocks = text.trim().split(Regex("\n\\s*\n"))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        blocks.forEach { block ->
+            val lines = block.lines().filter { it.isNotBlank() }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                lines.forEach { raw ->
+                    val line = raw.trim().removePrefix("#").removePrefix("#").removePrefix("#").trim().let { if (raw.trim().startsWith("#")) "**$it**" else it }
+                    val bullet = Regex("^[-*•]\\s+(.*)").find(line)
+                    val number = Regex("^(\\d+)[.)]\\s+(.*)").find(line)
+                    when {
+                        bullet != null -> ListLine("•", bullet.groupValues[1])
+                        number != null -> ListLine(number.groupValues[1] + ".", number.groupValues[2])
+                        else -> Text(boldMarks(line, c.text), style = SuiType.body, color = c.text)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListLine(mark: String, body: String) {
+    val c = LocalSui.current
+    Row(Modifier.fillMaxWidth()) {
+        Text(mark, style = SuiType.body, color = c.textSoft, modifier = Modifier.width(22.dp))
+        Text(boldMarks(body, c.text), style = SuiType.body, color = c.text, modifier = Modifier.weight(1f))
+    }
+}
+
+/** Turns **this** into bold and `this` into a quiet code look. */
+private fun boldMarks(s: String, color: androidx.compose.ui.graphics.Color) = androidx.compose.ui.text.buildAnnotatedString {
+    var i = 0
+    val re = Regex("\\*\\*(.+?)\\*\\*|`([^`]+)`")
+    re.findAll(s).forEach { m ->
+        append(s.substring(i, m.range.first))
+        val bold = m.groups[1]?.value
+        if (bold != null) {
+            pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = color))
+            append(bold); pop()
+        } else {
+            pushStyle(androidx.compose.ui.text.SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+            append(m.groups[2]!!.value); pop()
+        }
+        i = m.range.last + 1
+    }
+    append(s.substring(i))
 }
 
 /** Phone's text-to-speech, for reading replies aloud. Null until it is ready. */
