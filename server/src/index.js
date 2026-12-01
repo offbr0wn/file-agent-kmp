@@ -373,6 +373,58 @@ async function ownerPlus(acc, env) {
   return { ...acc, plan: "plus", plan_until: until, monthly_left: left };
 }
 
+// ---- public pages: privacy policy, and reports of bad AI replies ------------------------------
+const privacyPage = (email) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>File Agent privacy policy</title>
+<style>body{margin:0;background:#121212;color:#F2F2F2;font:17px/1.6 Roboto,system-ui,sans-serif}
+main{max-width:680px;margin:0 auto;padding:40px 22px 80px}h1{font-size:38px;line-height:1.1;letter-spacing:-1px;margin:0 0 6px}
+h1 span{color:#FF8A4C}h2{font-size:20px;margin:32px 0 6px}p,li{color:#D6D6D6}a{color:#FF8A4C}.d{color:#909090;font-size:15px}</style></head>
+<body><main>
+<h1>File Agent<br><span>privacy policy.</span></h1>
+<p class="d">Last updated: 1 December 2026</p>
+<p>File Agent is made by Shashank (OffBrown) in the UK. Contact: <a href="mailto:${email}">${email}</a></p>
+<h2>No account needed</h2>
+<p>You can use File Agent, its file manager and 25 free AI messages without an account. An account is only needed for Plus, top-ups and cloud backup.</p>
+<h2>What stays on your phone</h2>
+<p>Your files, folders, NAS passwords and AI keys stay on your phone. Passwords and keys are encrypted with Android Keystore. File Agent has no ads and no tracking.</p>
+<h2>Signing in</h2>
+<p>You sign in with Google (Play version) or with a code sent to your email (GitHub version). We keep a one-way code (hash) made from your Google account ID or email, so we can find your account on any phone. We do not keep your email address or name. To send a sign-in code we pass your email to our email provider (Resend) once.</p>
+<h2>What is sent, and when</h2>
+<ul>
+<li><b>File Agent AI:</b> when you send a message, we pass your message, file names, sizes, dates and any picture or video frame the AI looks at to an AI provider (OpenRouter, then Anthropic) to make a reply. We do not keep your messages. We keep an account ID, your message balance and a usage count.</li>
+<li><b>Your own key:</b> your messages go straight from your phone to Anthropic or DeepSeek under your own account. We never see them.</li>
+<li><b>On-phone AI:</b> nothing leaves your phone.</li>
+</ul>
+<h2>Backups</h2>
+<ul>
+<li><b>Phone backup:</b> your chats are included in your Google backup, which Android encrypts. Keys and passwords are left out.</li>
+<li><b>Cloud backup</b> (optional, Plus, needs sign-in): chats and pictures are encrypted on your phone and stored with your account, so you can restore them on a new phone. Our server holds the key, and uses it only to restore them to your signed-in phones.</li>
+</ul>
+<h2>Payments</h2>
+<p>Google Play (Play version) or Stripe (GitHub version) handles payments. We never see your card details. We keep a record that you paid.</p>
+<h2>Reporting a reply</h2>
+<p>If you report an AI reply, we store that reply's text so we can check it. It is not linked to your account.</p>
+<h2>Deleting your data</h2>
+<p>In the app: Settings &gt; Delete my data. Or on the web: <a href="/delete">file-agent.shashank201011.workers.dev/delete</a>. This deletes your account, messages left and cloud backup straight away. Uninstalling the app removes everything on your phone.</p>
+<h2>Children</h2>
+<p>File Agent is not for children under 13.</p>
+<h2>Changes</h2>
+<p>We will update this page and the date above if anything changes.</p>
+</main></body></html>`;
+
+async function report(req, env) {
+  let b;
+  try { b = await req.json(); } catch { return fail(400, "invalid_request_error", "Bad request"); }
+  const reply = String(b.reply || "").slice(0, 4000).trim();
+  if (!reply) return fail(400, "invalid_request_error", "Nothing to report");
+  const ipHash = await sha256("ip:" + (req.headers.get("cf-connecting-ip") || ""));
+  const recent = await env.DB.prepare("SELECT count(*) AS n FROM reports WHERE ip_hash = ? AND created_at > ?").bind(ipHash, now() - 3600).first();
+  if ((recent?.n || 0) >= 20) return fail(429, "rate_limit_error", "Too many reports. Try later.");
+  await env.DB.prepare("INSERT INTO reports (ip_hash, reply, reason, created_at) VALUES (?, ?, ?, ?)")
+    .bind(ipHash, reply, String(b.reason || "").slice(0, 200), now()).run();
+  return json({ ok: true });
+}
+
 // ---- Google Play ----------------------------------------------------------------------------
 // The app sends each Play purchase here. We ask Google if it is real before adding messages.
 // Auth is a service account: we sign a short JWT with its key and swap it for an access token.
@@ -868,6 +920,10 @@ export default {
       if (req.method === "GET" && pathname === "/delete") {
         return new Response(deletePage(env.GOOGLE_CLIENT_ID || "", emailOn(env)), { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" } });
       }
+      if (req.method === "GET" && pathname === "/privacy") {
+        return new Response(privacyPage(env.SUPPORT_EMAIL || "support@fileagent.download"), { headers: { "content-type": "text/html; charset=utf-8" } });
+      }
+      if (req.method === "POST" && pathname === "/v1/report") return await report(req, env);
       if (req.method === "POST" && pathname === "/v1/register") return await register(req, env);
       if (req.method === "POST" && pathname === "/stripe/webhook") return await stripeWebhook(req, env);
       if (req.method === "POST" && pathname === "/v1/delete-google") return await deleteWithGoogle(req, env);

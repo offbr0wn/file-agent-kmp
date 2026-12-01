@@ -425,6 +425,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Sends a bad AI reply to be checked. Calls back with true when it was sent. */
+    fun reportReply(text: String, done: (Boolean) -> Unit) {
+        viewModelScope.launch { done(graph.hosted.report(text)) }
+    }
+
     /** Opens Stripe's page to change card or cancel Plus (GitHub version). */
     fun manageSubscription(activity: android.app.Activity) {
         viewModelScope.launch {

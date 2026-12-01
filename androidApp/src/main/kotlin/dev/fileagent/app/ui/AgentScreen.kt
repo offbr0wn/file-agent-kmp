@@ -90,6 +90,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -717,7 +718,7 @@ private fun Thread(vm: AgentViewModel, s: UiState, speak: ((String) -> Unit)?) {
         s.items.forEachIndexed { index, item ->
             when (item.kind) {
                 "user" -> item { UserBubble(item.text, item.images) }
-                "assistant" -> replyAt[index]?.let { text -> item { AssistantText(text, speak) } }
+                "assistant" -> replyAt[index]?.let { text -> item { AssistantText(text, speak, onReport = vm::reportReply) } }
                 "activity" -> item { Steps(item) }
                 "error" -> item { ErrorRow(item.text, onNewChat = vm::newChat, onGetMessages = { vm.openUsage() }) }
                 "files" -> item { FilesGrid(vm, item.text, item.images, item.picked.toSet(), enabled = !s.busy) { vm.setPicked(index, it.toList()) } }
@@ -788,8 +789,25 @@ private fun PickedThumb(uri: Uri, onRemove: () -> Unit) {
 }
 
 @Composable
-private fun AssistantText(text: String, speak: ((String) -> Unit)?) {
+private fun AssistantText(text: String, speak: ((String) -> Unit)?, onReport: ((String, (Boolean) -> Unit) -> Unit)? = null) {
     val c = LocalSui.current
+    val ctx = LocalContext.current
+    var reported by remember(text) { mutableStateOf(false) }
+    var ask by remember { mutableStateOf(false) }
+    if (ask) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { ask = false },
+        containerColor = c.card,
+        title = { Text("Report this reply?", style = SuiType.title, color = c.text) },
+        text = { Text("Send it to File Agent if it's wrong, rude or unsafe. Only the reply's text is sent.", style = SuiType.body, color = c.textSub) },
+        confirmButton = { PillButton("Report", {
+            ask = false
+            onReport?.invoke(plainText(text)) { ok ->
+                reported = ok
+                android.widget.Toast.makeText(ctx, if (ok) "Thanks. We'll check it." else "Couldn't send. Try again.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }, primary = true, small = true) },
+        dismissButton = { PillButton("Cancel", { ask = false }, small = true) },
+    )
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     Column(Modifier.fillMaxWidth()) {
         RichText(text)
@@ -806,6 +824,10 @@ private fun AssistantText(text: String, speak: ((String) -> Unit)?) {
                 },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Outlined.ContentCopy, "Copy", tint = c.textSoft, modifier = Modifier.size(18.dp)) }
+            if (onReport != null) Box(
+                Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(enabled = !reported, onClickLabel = "Report reply") { ask = true },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.Flag, if (reported) "Reported" else "Report reply", tint = if (reported) c.primary else c.textSoft, modifier = Modifier.size(18.dp)) }
         }
     }
 }

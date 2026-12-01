@@ -177,6 +177,15 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         o.getString("client_secret") to o.getString("publishable_key")
     }
 
+    /** Reports a bad AI reply (Play's AI content rule). No account needed. */
+    suspend fun report(reply: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            http.post("$SERVER/v1/report") {
+                setBody(TextContent(JSONObject().put("reply", reply.take(4000)).toString(), ContentType.Application.Json))
+            }.status.isSuccess()
+        }.getOrDefault(false)
+    }
+
     /** A Stripe page to change card or cancel Plus. */
     suspend fun stripePortal(): String = withContext(Dispatchers.IO) {
         val res = http.post("$SERVER/v1/stripe/portal") { header("authorization", "Bearer $token") }
