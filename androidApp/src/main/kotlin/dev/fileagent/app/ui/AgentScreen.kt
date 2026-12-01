@@ -609,29 +609,34 @@ private fun Home(vm: AgentViewModel, s: UiState, onSend: (String) -> Unit, onQui
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = SuiSpace.page, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(SuiSpace.section),
     ) {
-        // Where we are
-        Column(Modifier.clickable(onClick = onFolders), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (cfg?.type == "smb") Icons.Outlined.Dns else Icons.Outlined.PhoneAndroid, null, tint = c.textSoft, modifier = Modifier.size(16.dp))
+        // Hello, and where we are (tap to change folder)
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            BoldHeadline("Hi there,", "let’s tidy.", size = 38)
+            Row(
+                Modifier.clip(SuiShape.pill).background(c.card).clickable(onClick = onFolders).padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (cfg?.type == "smb") Icons.Outlined.Dns else Icons.Outlined.Folder, null, tint = c.primary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (cfg?.type == "smb") "NAS" else "Phone", style = SuiType.bodySm, color = c.textSoft)
-            }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(place ?: "Pick a folder", style = SuiType.display, color = c.text)
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSoft, modifier = Modifier.size(24.dp).padding(bottom = 2.dp))
+                Text(place ?: "Pick a folder", style = SuiType.labelSm, color = c.text)
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSoft, modifier = Modifier.size(18.dp))
             }
         }
 
         s.update?.let { UpdateCard(vm, s) }
 
+        // The one big action: sort this folder now, free, no AI.
+        OrangePanel {
+            Text("Free, no AI needed", style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold), color = Ink.copy(alpha = 0.75f))
+            Text("Sort ${place ?: "a folder"}\nin one tap.", style = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp), color = Ink)
+            InkButton("Quick sort", onQuick)
+        }
+
         // Things to try
         Column {
-            SectionLabel("Worth a look")
+            SectionLabel("Quick tidy")
             ListCard {
-                ListRow("Quick sort by type", "Free, no AI", leading = { IconTile(Icons.Outlined.Bolt, c.brand, c.brandLighter) },
-                    onClick = onQuick, trailing = { PillButton("Go", onQuick, small = true) })
-                ListDivider()
                 ListRow("Old installers", "Older copies of apps", leading = { IconTile(iconForExtension("apk"), c.successDark, c.successLighter) },
                     onClick = { onSend("Find old or duplicate APK installers I can delete") },
                     trailing = { PillButton("Review", { onSend("Find old or duplicate APK installers I can delete") }, small = true) })
@@ -839,7 +844,7 @@ private fun RichText(text: String) {
 private fun ListLine(mark: String, body: String) {
     val c = LocalSui.current
     Row(Modifier.fillMaxWidth()) {
-        Text(mark, style = SuiType.body, color = c.textSoft, modifier = Modifier.width(22.dp))
+        Text(mark, style = SuiType.body.copy(fontWeight = FontWeight.ExtraBold), color = c.primary, modifier = Modifier.width(22.dp))
         Text(boldMarks(body, c.text), style = SuiType.body, color = c.text, modifier = Modifier.weight(1f))
     }
 }
@@ -968,8 +973,13 @@ private fun FilesGrid(
             Text(if (all) "Show fewer" else "Show all ${paths.size}", style = SuiType.labelSm, color = c.textSub, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().clip(SuiShape.pill).clickable { all = !all }.padding(vertical = SuiSpace.inner))
         }
-        PillButton("Move to bin", { vm.binPicked(paths.filter { it in picked }) }, Modifier.fillMaxWidth(),
-            icon = Icons.Outlined.DeleteOutline, primary = true, enabled = enabled && picked.isNotEmpty())
+        if (picked.isNotEmpty()) Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.primary).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("${picked.size} picked", style = SuiType.label.copy(fontWeight = FontWeight.ExtraBold), color = Ink, modifier = Modifier.weight(1f))
+            InkButton("Move to bin", { vm.binPicked(paths.filter { it in picked }) }, Modifier.width(170.dp), enabled = enabled, arrow = false)
+        }
     }
 }
 
@@ -1013,6 +1023,15 @@ private fun FileCell(vm: AgentViewModel, path: String, on: Boolean, modifier: Mo
 @Composable
 private fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> Unit = {}) {
     val c = LocalSui.current
+    // Out of messages: the orange panel, not an error.
+    if ("no AI messages left" in text) {
+        OrangePanel {
+            Text("Out of\nmessages.", style = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp), color = Ink)
+            Text("Get Plus or a top-up to keep chatting. Quick sort still works for free.", style = SuiType.body, color = Ink)
+            InkButton("Get Plus or top up", onGetMessages)
+        }
+        return
+    }
     var open by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().clip(SuiShape.card).background(c.errorLighter).padding(SuiSpace.pad),
@@ -1029,10 +1048,7 @@ private fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> U
         if (open) androidx.compose.foundation.text.selection.SelectionContainer {
             Text(text, style = SuiType.bodySm, color = c.errorDark)
         }
-        if ("no AI messages left" in text) {
-            Text("You've used all your File Agent AI messages.", style = SuiType.body, color = c.errorDark)
-            PillButton("Get Plus or top up", onGetMessages, small = true, primary = true, icon = Icons.Outlined.AutoAwesome)
-        } else Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
             Text("Send again to retry, or", style = SuiType.bodySm, color = c.errorDark, modifier = Modifier.align(Alignment.CenterVertically))
             PillButton("New chat", onNewChat, small = true, icon = Icons.Outlined.Edit)
         }
@@ -1118,10 +1134,20 @@ private fun PlanCard(vm: AgentViewModel, plan: Plan, selected: Set<Int>, enabled
     }
     val noun = if (foldersOnly) (if (rows.size == 1) "folder" else "folders") else "files"
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-        ListCard {
+    val places = rows.mapNotNull { it.value.destination() }.distinct().size
+    Column(Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card)) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionLabel("The plan")
+            BoldHeadline("${rows.size} $noun,", when {
+                foldersOnly -> "ready to make."
+                deletes > 0 && moves == 0 -> "to the bin."
+                places > 1 -> "$places folders."
+                else -> "1 folder."
+            }, size = 30)
+        }
+        Column {
             ListRow(
-                "$ticked of ${rows.size} $noun",
+                "$ticked of ${rows.size} picked",
                 when { foldersOnly -> "New"; deletes > 0 && moves == 0 -> "Go to the bin, undo any time"; else -> "Will move" },
                 leading = { IconTile(if (deletes > 0) Icons.Outlined.DeleteOutline else Icons.Outlined.FolderOpen, if (deletes > 0) c.errorDark else c.textSub, if (deletes > 0) c.errorLighter else c.tile) },
                 trailing = {
@@ -1154,15 +1180,21 @@ private fun PlanCard(vm: AgentViewModel, plan: Plan, selected: Set<Int>, enabled
                 )
             }
         }
-        if (applying != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Big videos to a NAS take a while: show it is working.
-            Text(applying, style = SuiType.label, color = c.text)
-            LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(SuiShape.pill), color = c.brand, trackColor = c.tile)
-            Text("Keep the app open until it's done.", style = SuiType.bodySm, color = c.textSoft)
-        } else Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-            PillButton("Not now", vm::discardPlan, enabled = enabled)
-            PillButton(verb, vm::applyPlan, Modifier.weight(1f), icon = if (deletes > 0) Icons.Outlined.DeleteOutline else Icons.Outlined.Check,
-                primary = true, enabled = enabled && ticked > 0)
+        OrangePanel(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+            if (applying != null) {
+                // Big videos to a NAS take a while: show it is working.
+                Text(applying, style = SuiType.label, color = Ink)
+                LinearProgressIndicator(Modifier.fillMaxWidth().height(5.dp).clip(SuiShape.pill), color = Ink, trackColor = Ink.copy(alpha = 0.18f))
+                Text("Keep the app open until it's done.", style = SuiType.bodySm, color = Ink.copy(alpha = 0.8f))
+            } else {
+                InkButton(if (ticked == rows.size || ticked == 0) verb else "$verb ($ticked)", vm::applyPlan, enabled = enabled && ticked > 0,
+                    icon = if (deletes > 0) Icons.Outlined.DeleteOutline else null)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    InkTextButton("Not now", vm::discardPlan)
+                    Spacer(Modifier.weight(1f))
+                    Text("Undo any time", style = SuiType.bodySm, color = Ink.copy(alpha = 0.75f))
+                }
+            }
         }
     }
 }
@@ -1554,12 +1586,21 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
     Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icons.Outlined.ArrowBack, "Back") { vm.showSettings(false) }
-            Text("Settings", style = SuiType.title, color = c.text, modifier = Modifier.padding(start = 4.dp))
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = SuiSpace.page, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(SuiSpace.section),
         ) {
+            BoldHeadline("Settings", "", size = 40)
+            // Your plan, front and centre.
+            if (s.provider == Provider.Hosted && s.hosted.signedUp) OrangePanel {
+                Text("YOUR PLAN", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp), color = Ink.copy(alpha = 0.7f))
+                Text(if (s.hosted.plan == "plus") "Plus · ${s.hosted.left} left" else "${s.hosted.left} messages left",
+                    style = TextStyle(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp), color = Ink)
+                InkButton(if (s.hosted.plan == "plus") "Manage" else "Get Plus or top up", {
+                    if (s.hosted.plan == "plus" && s.hosted.canManage && activity != null) vm.manageSubscription(activity) else vm.openUsage()
+                }, arrow = s.hosted.plan != "plus")
+            }
             Column {
                 SectionLabel("AI (optional)")
                 ListCard {
@@ -2195,8 +2236,7 @@ private fun HostedPanel(vm: AgentViewModel, s: UiState) {
                 Modifier.fillMaxWidth().clip(SuiShape.card).background(c.tile).padding(SuiSpace.pad),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text("${h.left}", style = SuiType.display, color = c.text)
-                Text("messages left", style = SuiType.bodySm, color = c.textSoft)
+                BoldHeadline(if (h.left == 1) "1 message" else "${h.left} messages", "left.", size = 34)
                 if (h.plan == "plus") {
                     val until = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(h.planUntil * 1000))
                     Text("Plus · renews $until", style = SuiType.labelSm, color = c.successDark)
@@ -2210,11 +2250,19 @@ private fun HostedPanel(vm: AgentViewModel, s: UiState) {
             // Not signed in: the buttons open sign-in first (buying needs an account).
             val canPlus = (!h.signedIn || vm.store.ready(dev.fileagent.app.Product.Plus, h)) && activity != null
             val canTop = (!h.signedIn || vm.store.ready(dev.fileagent.app.Product.TopUp, h)) && activity != null
-            if (h.plan != "plus") PillButton(
-                prices[dev.fileagent.app.Product.Plus]?.let { "Get Plus · $it a month" } ?: "Get Plus",
-                { activity?.let { vm.buy(it, dev.fileagent.app.Product.Plus) } }, Modifier.fillMaxWidth(),
-                primary = true, icon = Icons.Outlined.AutoAwesome, enabled = canPlus)
-            if (h.plan != "plus") Text("${h.planMessages} messages every month. Cancel any time.", style = SuiType.bodySm, color = c.textSoft)
+            if (h.plan != "plus") OrangePanel {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("Plus", style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold), color = Ink, modifier = Modifier.weight(1f))
+                    Text(prices[dev.fileagent.app.Product.Plus]?.let { "$it /month" } ?: "", style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.ExtraBold), color = Ink)
+                }
+                listOf("${h.planMessages} messages every month", "Cloud backup of your chats", "Cancel any time").forEach {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Check, null, tint = Ink, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(10.dp))
+                        Text(it, style = SuiType.label, color = Ink)
+                    }
+                }
+                InkButton("Get Plus", { activity?.let { vm.buy(it, dev.fileagent.app.Product.Plus) } }, enabled = canPlus)
+            }
             PillButton(
                 prices[dev.fileagent.app.Product.TopUp]?.let { "Top up · $it for ${h.packMessages}" } ?: "Top up ${h.packMessages}",
                 { activity?.let { vm.buy(it, dev.fileagent.app.Product.TopUp) } }, Modifier.fillMaxWidth(),

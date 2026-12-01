@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,7 +107,7 @@ val LocalSui = staticCompositionLocalOf { SuiLight }
 object SuiShape {
     val control = RoundedCornerShape(12.dp)
     val row = RoundedCornerShape(12.dp)
-    val card = RoundedCornerShape(20.dp)
+    val card = RoundedCornerShape(24.dp)
     val badge = RoundedCornerShape(6.dp)
     val bubble = RoundedCornerShape(20.dp)
     val pill = RoundedCornerShape(50)
@@ -464,5 +465,60 @@ fun ListRow(
 @Composable
 fun SectionLabel(text: String) {
     val c = LocalSui.current
-    Text(text, style = SuiType.sub, color = c.textSoft, modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner))
+    Text(text.uppercase(), style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+        color = c.textSoft, modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner))
+}
+
+// ---- the bold look: big headline, orange panel, dark button ---------------------------------
+
+/** Dark ink used on the orange panels. */
+val Ink = Color(0xFF161616)
+
+/** A big two-line headline; the second line is orange. */
+@Composable
+fun BoldHeadline(first: String, accent: String, size: Int = 40, modifier: Modifier = Modifier) {
+    val c = LocalSui.current
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            append(first)
+            if (accent.isNotEmpty()) {
+                append("\n")
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = c.primary)); append(accent); pop()
+            }
+        },
+        style = TextStyle(fontSize = size.sp, lineHeight = (size + 4).sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-size / 30f).sp),
+        color = c.text, modifier = modifier,
+    )
+}
+
+/** The orange panel that holds a screen's one important action. Text on it is [Ink]. */
+@Composable
+fun OrangePanel(modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(28.dp), content: @Composable ColumnScope.() -> Unit) {
+    val c = LocalSui.current
+    Column(modifier.fillMaxWidth().clip(shape).background(c.primary).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+}
+
+/** The dark pill button that sits on an orange panel. */
+@Composable
+fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, arrow: Boolean = true, icon: ImageVector? = null) {
+    Row(
+        modifier.fillMaxWidth().height(56.dp).clip(SuiShape.pill).background(if (enabled) Ink else Ink.copy(alpha = 0.35f))
+            .clickable(enabled = enabled, onClickLabel = text, onClick = onClick).padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)) }
+        Text(text, style = SuiType.label.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1)
+        if (arrow && icon == null) {
+            Spacer(Modifier.width(10.dp))
+            Icon(Icons.Rounded.ArrowForward, null, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** Quiet text button on an orange panel. */
+@Composable
+fun InkTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.height(40.dp).clip(SuiShape.pill).clickable(onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = SuiType.labelSm.copy(fontWeight = FontWeight.SemiBold), color = Ink)
+    }
 }
