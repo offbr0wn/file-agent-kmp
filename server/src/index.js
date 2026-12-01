@@ -271,6 +271,21 @@ async function stripeWebhook(req, env) {
     const acc = await byCustomer(o.customer);
     const end = o.lines?.data?.[0]?.period?.end || now() + 32 * 86400;
     if (acc) await db.prepare("UPDATE accounts SET plan = 'plus', plan_until = ?, monthly_left = ? WHERE id = ?").bind(end, planMsgs, acc.id).run();
+  } else if (event.type === "charge.refunded" && o.refunded && o.payment_intent && env.STRIPE_SECRET_KEY) {
+    // A full refund takes back what was bought: top-up messages, or Plus (and stops the subscription).
+    const pi = await stripeApi(env, "GET", `payment_intents/${o.payment_intent}`);
+    const acc = pi.metadata?.account ? { id: pi.metadata.account } : await byCustomer(o.customer || pi.customer);
+    if (acc) {
+      const isPlan = (pi.description || "").startsWith("Subscription");
+      const pack = pi.metadata?.kind === "pack" || (!isPlan && pi.amount === (await stripeApi(env, "GET", `prices/${env.PACK_PRICE}`)).unit_amount);
+      if (pack) {
+        await db.prepare("UPDATE accounts SET pack_left = max(0, pack_left - ?) WHERE id = ?").bind(packMsgs, acc.id).run();
+      } else if (isPlan) {
+        const row = await db.prepare("SELECT stripe_subscription FROM accounts WHERE id = ?").bind(acc.id).first();
+        await db.prepare("UPDATE accounts SET plan = 'free', monthly_left = 0, plan_until = ? WHERE id = ?").bind(now(), acc.id).run();
+        if (row?.stripe_subscription) await stripeApi(env, "DELETE", `subscriptions/${row.stripe_subscription}`).catch(() => {});
+      }
+    }
   } else if (event.type === "customer.subscription.deleted") {
     const acc = await byCustomer(o.customer);
     if (acc) await db.prepare("UPDATE accounts SET plan = 'free', monthly_left = 0, plan_until = ? WHERE id = ?").bind(now(), acc.id).run();
