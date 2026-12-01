@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -268,67 +269,103 @@ private fun EmailSignIn(vm: AgentViewModel, s: UiState) {
 private fun Gate(onGrant: () -> Unit) = BoldAccess(granted = false, onGrant = onGrant)
 
 /**
- * "Allow file access", design C: a big headline on top, an orange panel below with
- * the 3 steps and one dark button.
+ * One screen of the bold design: big headline with an orange word on top, an orange panel
+ * at the bottom with progress, one dark button and an optional quiet second button.
  */
 @Composable
-private fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Unit)? = null) {
+private fun BoldStep(
+    title: String,
+    accent: String,
+    sub: String,
+    button: String,
+    onButton: () -> Unit,
+    step: Int? = null,
+    total: Int = 5,
+    onBack: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    alt: Pair<String, () -> Unit>? = null,
+    note: String? = null,
+    panel: @Composable ColumnScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit = {},
+) {
     val c = LocalSui.current
     val ink = Color(0xFF161616)
     Column(Modifier.fillMaxSize().background(c.page)) {
         Column(
             Modifier.weight(1f).fillMaxWidth().safeDrawingPadding().padding(horizontal = 28.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            if (onBack != null) {
-                Box(Modifier.padding(top = 4.dp).offset(x = (-12).dp).size(SuiSpace.tap).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack),
+            Row(Modifier.fillMaxWidth().height(SuiSpace.tap), verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) Box(Modifier.offset(x = (-12).dp).size(SuiSpace.tap).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack),
                     contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ArrowBack, "Back", tint = c.text) }
-            } else Spacer(Modifier.height(40.dp))
-            Image(painterResource(R.drawable.ic_logo), contentDescription = "File Agent logo",
-                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(ink))
+                Spacer(Modifier.weight(1f))
+                if (step != null) Text("$step of $total", style = SuiType.sub, color = c.textSoft)
+            }
             Text(
                 androidx.compose.ui.text.buildAnnotatedString {
-                    append("Messy phone?\n")
-                    pushStyle(androidx.compose.ui.text.SpanStyle(color = c.primary)); append("Sorted."); pop()
+                    append(title); append("\n")
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = c.primary)); append(accent); pop()
                 },
-                style = TextStyle(fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp),
+                style = TextStyle(fontSize = 42.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp),
                 color = c.text,
             )
-            Text("One tap to let File Agent see your files. You stay in charge of every move.",
-                style = TextStyle(fontSize = 18.sp, lineHeight = 27.sp), color = c.textSub)
+            Text(sub, style = TextStyle(fontSize = 17.sp, lineHeight = 26.sp), color = c.textSub)
+            content()
             Spacer(Modifier.height(8.dp))
         }
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(c.primary)
-                .navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+                .navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (step != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(total) { i -> Box(Modifier.weight(1f).height(5.dp).clip(SuiShape.pill).background(if (i < step) ink else ink.copy(alpha = 0.18f))) }
+            }
+            panel()
+            Row(
+                Modifier.fillMaxWidth().height(58.dp).clip(SuiShape.pill).background(if (enabled) ink else ink.copy(alpha = 0.35f))
+                    .clickable(enabled = enabled, onClickLabel = button, onClick = onButton),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(button, style = SuiType.label.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                Spacer(Modifier.width(10.dp))
+                Icon(Icons.Outlined.ArrowForward, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            if (alt != null) Box(Modifier.fillMaxWidth().height(40.dp).clip(SuiShape.pill).clickable(onClick = alt.second), contentAlignment = Alignment.Center) {
+                Text(alt.first, style = SuiType.labelSm, color = ink)
+            }
+            if (note != null) Text(note, style = SuiType.bodySm, color = ink.copy(alpha = 0.8f),
+                modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
+/** "Allow file access": the 3 steps in the orange panel. */
+@Composable
+private fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Unit)? = null, step: Int? = null) {
+    val c = LocalSui.current
+    val ink = Color(0xFF161616)
+    BoldStep(
+        "Messy phone?", "Sorted.", "One tap to let File Agent see your files. You stay in charge of every move.",
+        button = if (granted) "Next" else "Allow file access", onButton = onGrant, step = step, onBack = onBack,
+        note = "Your files never leave your phone.",
+        panel = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf("Allow access", "Ask me to tidy", "Approve the plan").forEachIndexed { i, label ->
-                    val done = i == 0 && granted
-                    val on = i == 0
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(28.dp).clip(CircleShape).background(if (on) ink else ink.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                            if (done) Icon(Icons.Outlined.Check, null, tint = c.primary, modifier = Modifier.size(16.dp))
-                            else Text("${i + 1}", style = SuiType.sub.copy(fontWeight = FontWeight.Bold), color = if (on) c.primary else ink)
+                        Box(Modifier.size(28.dp).clip(CircleShape).background(if (i == 0) ink else ink.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                            if (i == 0 && granted) Icon(Icons.Outlined.Check, null, tint = c.primary, modifier = Modifier.size(16.dp))
+                            else Text("${i + 1}", style = SuiType.sub.copy(fontWeight = FontWeight.Bold), color = if (i == 0) c.primary else ink)
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(label, style = SuiType.label, color = ink)
                     }
                 }
             }
-            Row(
-                Modifier.fillMaxWidth().height(58.dp).clip(SuiShape.pill).background(ink)
-                    .clickable(onClickLabel = if (granted) "Next" else "Allow file access", onClick = onGrant),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(if (granted) "Next" else "Allow file access", style = SuiType.label.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
-                Spacer(Modifier.width(10.dp))
-                Icon(Icons.Outlined.ArrowForward, null, tint = Color.White, modifier = Modifier.size(20.dp))
-            }
-            Text("Your files never leave your phone.", style = SuiType.bodySm, color = ink.copy(alpha = 0.8f),
-                modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
+        },
+    ) {
+        Image(painterResource(R.drawable.ic_logo), contentDescription = null,
+            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(ink))
     }
 }
 
@@ -1947,111 +1984,102 @@ private fun CrashNote(text: String, onClose: () -> Unit) {
 
 // ---- first run: a short guide for anyone new ------------------------------------------------
 
-/** Five small steps: hello, file access, folders, how it looks and talks, and the optional AI key. */
+/** Five small steps in the bold design: hello, file access, folders, look and feel, and the AI. */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun Welcome(vm: AgentViewModel, s: UiState, hasAccess: Boolean, onGrantAccess: () -> Unit) {
     val c = LocalSui.current
     var step by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var showKey by remember { mutableStateOf(false) }
-    val last = 4
     BackHandler(step > 0) { step-- }
-    // File access step: the bold full-screen design.
-    if (step == 1) {
-        BoldAccess(granted = hasAccess, onGrant = { if (hasAccess) step++ else onGrantAccess() }, onBack = { step-- })
-        return
-    }
+    val back = { step-- }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = SuiSpace.page + 4.dp, vertical = SuiSpace.pad)) {
-        // Progress dots
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = SuiSpace.inner)) {
-            repeat(last + 1) { i ->
-                Box(Modifier.height(4.dp).weight(1f).clip(SuiShape.pill).background(if (i <= step) c.brand else c.tile))
-            }
-        }
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(SuiSpace.section, Alignment.CenterVertically),
+    when (step) {
+        0 -> BoldStep(
+            "Your files,", "finally tidy.", "File Agent sorts your phone and NAS with AI. You say yes to every change.",
+            button = "Get started", onButton = { step++ }, step = 1, note = "Takes about a minute.",
         ) {
-            when (step) {
-                0 -> {
-                    Image(painterResource(R.drawable.ic_logo), contentDescription = "File Agent logo",
-                        modifier = Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF161616)))
-                    WelcomeTitle("File Agent", "Tidies your files. You say yes to every change.")
-                    Column {
-                        GateLine(Icons.Outlined.Bolt, "Sort a messy folder in one tap")
-                        GateLine(Icons.Outlined.ChatBubbleOutline, "Or ask in plain words")
-                        GateLine(Icons.Outlined.Undo, "Undo any change")
-                        GateLine(Icons.Outlined.Lock, "Your files stay on your phone")
-                    }
-                }
-                1 -> {
-                    IconTile(Icons.Outlined.Folder, c.brandDark, c.brandLighter, size = 72.dp)
-                    WelcomeTitle("Allow file access", "File Agent needs it to move and sort your files.")
-                    Column {
-                        GateLine(Icons.Outlined.Check, "Nothing moves until you say yes")
-                        GateLine(Icons.Outlined.DeleteOutline, "Deletes go to a bin first")
-                    }
-                    if (hasAccess) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Check, null, tint = c.successDark, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Access allowed", style = SuiType.label, color = c.successDark)
-                    }
-                }
-                2 -> {
-                    WelcomeTitle("Pick your folders", "File Agent only looks inside the ones you tick. You can change this any time.")
-                    val folders = remember(hasAccess) { vm.phoneFolders() }
-                    Column {
-                        if (folders.isEmpty()) Text("No folders found yet.", style = SuiType.bodySm, color = c.textSoft)
-                        folders.forEachIndexed { i, folder ->
-                            if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
-                            val on = s.places.any { it.type == "local" && it.localPath == folder }
-                            PlainRow(folder, null, leading = { IconTile(Icons.Outlined.Folder) },
-                                onClick = { vm.togglePhoneFolder(folder) }, trailing = { RoundTick(on) })
-                        }
-                    }
-                    Text("Have a NAS? Add it later from the folder button in a chat.", style = SuiType.bodySm, color = c.textSoft)
-                }
-                3 -> {
-                    WelcomeTitle("Make it yours", "Change these any time in Settings.")
-                    Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                        Text("Theme", style = SuiType.label, color = c.text)
-                        Segmented(listOf("system", "light", "dark"), s.theme, { it.replaceFirstChar { ch -> ch.uppercase() } }) { vm.setTheme(it) }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                        Text("Text size", style = SuiType.label, color = c.text)
-                        Segmented(listOf(1f, 1.15f, 1.3f), s.textScale, { if (it < 1.1f) "A" else if (it < 1.2f) "A+" else "A++" }) { vm.setTextScale(it) }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                        Text("AI replies", style = SuiType.label, color = c.text)
-                        Segmented(listOf("short", "detailed"), s.replyStyle, { if (it == "short") "Short and simple" else "More detail" }) { vm.setReplyStyle(it) }
-                    }
-                }
-                else -> {
-                    IconTile(Icons.Outlined.ChatBubbleOutline, c.brandDark, c.brandLighter, size = 72.dp)
-                    WelcomeTitle("Chat with AI (optional)", "Quick sort and Files work without it. To chat, pick an AI.")
-                    Column {
-                        GateLine(Icons.Outlined.PhoneAndroid, "Free AI that runs on your phone")
-                        GateLine(Icons.Outlined.Check, "Or Claude or DeepSeek with your own key")
-                    }
-                    if (s.hasApiKey) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Check, null, tint = c.successDark, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("AI is ready", style = SuiType.label, color = c.successDark)
-                    } else PillButton("Set up AI", { showKey = true }, icon = Icons.Outlined.Add)
+            Image(painterResource(R.drawable.ic_logo), contentDescription = "File Agent logo",
+                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF161616)))
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Sort in one tap", "Ask in plain words", "Undo anything", "Works with your NAS").forEach {
+                    Text(it, style = SuiType.sub, color = c.textSub, modifier = Modifier.clip(SuiShape.pill).background(c.card)
+                        .border(1.dp, c.stroke, SuiShape.pill).padding(horizontal = 14.dp, vertical = 8.dp))
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner), modifier = Modifier.padding(top = SuiSpace.pad)) {
-            if (step > 0) PillButton("Back", { step-- })
-            when {
-                step == 1 && !hasAccess -> PillButton("Grant access", onGrantAccess, Modifier.weight(1f), primary = true)
-                step == 2 -> PillButton("Next", { step++ }, Modifier.weight(1f), primary = true, enabled = s.places.isNotEmpty())
-                step == last -> PillButton(if (s.hasApiKey) "Start" else "Skip for now", vm::finishOnboarding, Modifier.weight(1f), primary = true)
-                else -> PillButton(if (step == 0) "Get started" else "Next", { step++ }, Modifier.weight(1f), primary = true)
+        1 -> BoldAccess(granted = hasAccess, onGrant = { if (hasAccess) step++ else onGrantAccess() }, onBack = back, step = 2)
+        2 -> {
+            val folders = remember(hasAccess) { vm.phoneFolders() }
+            val picked = s.places.count { it.type == "local" }
+            BoldStep(
+                "Where should", "I look?", "I only open the folders you tick.",
+                button = when (picked) { 0 -> "Pick a folder"; 1 -> "Use 1 folder"; else -> "Use $picked folders" },
+                onButton = { step++ }, enabled = picked > 0, step = 3, onBack = back,
+            ) {
+                Column(Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card)) {
+                    if (folders.isEmpty()) Text("No folders found yet.", style = SuiType.bodySm, color = c.textSoft, modifier = Modifier.padding(SuiSpace.pad))
+                    folders.forEachIndexed { i, folder ->
+                        if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
+                        val on = s.places.any { it.type == "local" && it.localPath == folder }
+                        PlainRow(folder, null, leading = { IconTile(Icons.Outlined.Folder) },
+                            onClick = { vm.togglePhoneFolder(folder) }, trailing = { RoundTick(on) })
+                    }
+                }
+                Text("Have a NAS? Add it later from any chat.", style = SuiType.bodySm, color = c.textSoft)
+            }
+        }
+        3 -> BoldStep(
+            "Make it", "yours.", "Change these any time in Settings.",
+            button = "Next", onButton = { step++ }, step = 4, onBack = back,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Theme", style = SuiType.label, color = c.text)
+                Segmented(listOf("system", "light", "dark"), s.theme, { it.replaceFirstChar { ch -> ch.uppercase() } }) { vm.setTheme(it) }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Text size", style = SuiType.label, color = c.text)
+                Segmented(listOf(1f, 1.15f, 1.3f), s.textScale, { if (it < 1.1f) "A" else if (it < 1.2f) "A+" else "A++" }) { vm.setTextScale(it) }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("AI replies", style = SuiType.label, color = c.text)
+                Segmented(listOf("short", "detailed"), s.replyStyle, { if (it == "short") "Short and simple" else "More detail" }) { vm.setReplyStyle(it) }
+            }
+        }
+        else -> {
+            val hosted = s.provider == Provider.Hosted
+            val own = s.provider == Provider.Claude || s.provider == Provider.DeepSeek
+            BoldStep(
+                "Pick your", "AI.", "Quick tidy works without it. To chat, pick one.",
+                button = "Start tidying", onButton = vm::finishOnboarding, step = 5, onBack = back,
+                alt = if (s.hasApiKey) null else "Skip for now" to vm::finishOnboarding,
+            ) {
+                AiChoice("File Agent AI", "25 free messages, then Plus", hosted) { vm.saveKey(Provider.Hosted, "") }
+                AiChoice("Your own key", if (own && s.hasApiKey) "${s.provider.label} key saved" else "Claude or DeepSeek", own) { showKey = true }
+                AiChoice("On this phone", "Free and private, slower", s.provider == Provider.Local) { showKey = true }
             }
         }
     }
     if (showKey) KeySheet(vm, s) { showKey = false }
+}
+
+/** A big tappable AI option with a round tick. */
+@Composable
+private fun AiChoice(title: String, sub: String, on: Boolean, onClick: () -> Unit) {
+    val c = LocalSui.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(if (on) c.brandLighter else Color.Transparent)
+            .border(if (on) 2.dp else 1.dp, if (on) c.primary else c.stroke, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = SuiType.label, color = c.text)
+            Text(sub, style = SuiType.bodySm, color = c.textSub)
+        }
+        RoundTick(on)
+    }
 }
 
 @Composable
