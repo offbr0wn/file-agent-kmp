@@ -18,10 +18,7 @@ import kotlin.math.max
  * Lets the AI look inside photos, videos and music, on the phone or a NAS.
  * Pictures are shrunk (longest side [PX]) before they're sent, to keep it fast and cheap.
  */
-class MediaLook(
-    private val fs: () -> PlacesFileSystem,
-    private val localFile: (String) -> File?,
-) : MediaInspector {
+class MediaLook(private val fs: () -> PlacesFileSystem, private val localFile: (String) -> File?) : MediaInspector {
 
     override suspend fun details(path: String): String? = withContext(Dispatchers.IO) {
         when (fileKind(path)) {
@@ -46,8 +43,11 @@ class MediaLook(
         val r = MediaMetadataRetriever()
         return try {
             val local = localFile(path)
-            if (local != null) r.setDataSource(local.path)
-            else r.setDataSource(fs().openRandom(path)?.let { NasMediaSource(it) } ?: return null)
+            if (local != null) {
+                r.setDataSource(local.path)
+            } else {
+                r.setDataSource(fs().openRandom(path)?.let { NasMediaSource(it) } ?: return null)
+            }
             block(r)
         } catch (t: Throwable) {
             null
@@ -77,7 +77,14 @@ class MediaLook(
             val rot = key(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
             if (w != null && h != null) {
                 val (vw, vh) = if (rot == 90 || rot == 270) h to w else w to h
-                lines += "size in pixels: $vw x $vh (${quality(vw, vh)}, ${if (vh > vw) "portrait" else if (vw > vh) "landscape" else "square"})"
+                lines +=
+                    "size in pixels: $vw x $vh (${quality(vw, vh)}, ${if (vh > vw) {
+                        "portrait"
+                    } else if (vw > vh) {
+                        "landscape"
+                    } else {
+                        "square"
+                    }})"
             }
             val frames = key(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toLongOrNull()
             val durMs = key(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
@@ -124,15 +131,27 @@ class MediaLook(
         val lines = mutableListOf<String>()
         val exif = runCatching { ExifInterface(bytes.inputStream()) }.getOrNull()
         val orientation = exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        val rotated = orientation == ExifInterface.ORIENTATION_ROTATE_90 || orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
-            orientation == ExifInterface.ORIENTATION_TRANSPOSE || orientation == ExifInterface.ORIENTATION_TRANSVERSE
+        val rotated = orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
+            orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
+            orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
+            orientation == ExifInterface.ORIENTATION_TRANSVERSE
         if (o.outWidth > 0) {
             val (w, h) = if (rotated) o.outHeight to o.outWidth else o.outWidth to o.outHeight
-            lines += "size in pixels: $w x $h (${"%.1f".format(w * h / 1_000_000f)} megapixels, ${if (h > w) "portrait" else if (w > h) "landscape" else "square"})"
+            lines +=
+                "size in pixels: $w x $h (${"%.1f".format(w * h / 1_000_000f)} megapixels, ${if (h > w) {
+                    "portrait"
+                } else if (w > h) {
+                    "landscape"
+                } else {
+                    "square"
+                }})"
         }
         o.outMimeType?.let { lines += "format: $it" }
         exif?.let { e ->
-            val camera = listOfNotNull(e.getAttribute(ExifInterface.TAG_MAKE), e.getAttribute(ExifInterface.TAG_MODEL)).joinToString(" ").trim()
+            val camera = listOfNotNull(
+                e.getAttribute(ExifInterface.TAG_MAKE),
+                e.getAttribute(ExifInterface.TAG_MODEL),
+            ).joinToString(" ").trim()
             if (camera.isNotBlank()) lines += "camera: $camera"
             // EXIF writes "2026:11:30 15:20:05" in the camera's local time.
             e.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)?.let { t ->
@@ -155,7 +174,13 @@ class MediaLook(
 
     private fun jpeg(b: Bitmap): FileAgent.ImageInput {
         val scale = PX.toFloat() / max(b.width, b.height)
-        val small = if (scale < 1f) Bitmap.createScaledBitmap(b, (b.width * scale).toInt().coerceAtLeast(1), (b.height * scale).toInt().coerceAtLeast(1), true) else b
+        val small = if (scale <
+            1f
+        ) {
+            Bitmap.createScaledBitmap(b, (b.width * scale).toInt().coerceAtLeast(1), (b.height * scale).toInt().coerceAtLeast(1), true)
+        } else {
+            b
+        }
         val out = ByteArrayOutputStream()
         small.compress(Bitmap.CompressFormat.JPEG, 75, out)
         if (small !== b) small.recycle()

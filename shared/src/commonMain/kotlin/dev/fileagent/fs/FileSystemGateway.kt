@@ -4,13 +4,7 @@ import kotlinx.serialization.Serializable
 
 /** One file or folder. Paths are always relative to the gateway root, using "/". */
 @Serializable
-data class FileEntry(
-    val path: String,
-    val name: String,
-    val isDir: Boolean,
-    val sizeBytes: Long,
-    val modifiedMillis: Long,
-) {
+data class FileEntry(val path: String, val name: String, val isDir: Boolean, val sizeBytes: Long, val modifiedMillis: Long) {
     val extension: String
         get() = if (isDir) "" else name.substringAfterLast('.', "").lowercase()
 }
@@ -25,10 +19,10 @@ interface FileSystemGateway {
     fun info(path: String): FileEntry?
     fun exists(path: String): Boolean
     fun mkdirs(path: String)
+
     /** Moves or renames. Must fail if [to] already exists. */
     fun move(from: String, to: String)
 }
 
 fun parentOf(path: String): String = path.trimEnd('/').substringBeforeLast('/', "")
-fun join(dir: String, name: String): String =
-    if (dir.isBlank()) name else "${dir.trimEnd('/')}/$name"
+fun join(dir: String, name: String): String = if (dir.isBlank()) name else "${dir.trimEnd('/')}/$name"

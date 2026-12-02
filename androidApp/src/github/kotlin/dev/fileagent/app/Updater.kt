@@ -75,7 +75,10 @@ class Updater(private val context: Context) {
                         o.write(buf, 0, n)
                         done += n
                         val pct = if (total > 0) (done * 100 / total).toInt().coerceAtMost(100) else 0
-                        if (pct != shown) { shown = pct; onProgress(pct) }
+                        if (pct != shown) {
+                            shown = pct
+                            onProgress(pct)
+                        }
                     }
                 }
             }
@@ -104,12 +107,15 @@ class Updater(private val context: Context) {
 
     /** Hands the APK to Android's installer. Android asks the user before installing. */
     fun install(apk: File) {
-        if (!trusted(apk)) { apk.delete(); error("This update isn't signed by File Agent. Not installing.") }
+        if (!trusted(apk)) {
+            apk.delete()
+            error("This update isn't signed by File Agent. Not installing.")
+        }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
         context.startActivity(
             Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
 

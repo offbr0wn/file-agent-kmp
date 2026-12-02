@@ -20,9 +20,5 @@ data class AssistantTurn(
  * Messages use the Anthropic Messages shape: {"role": ..., "content": [...]}.
  */
 interface LlmClient {
-    suspend fun complete(
-        system: String,
-        messages: List<JsonObject>,
-        tools: List<ToolSpec>,
-    ): AssistantTurn
+    suspend fun complete(system: String, messages: List<JsonObject>, tools: List<ToolSpec>): AssistantTurn
 }

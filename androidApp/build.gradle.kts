@@ -10,7 +10,11 @@ android {
     compileSdk = 36
     defaultConfig {
         // Sign in with Google: the Web client ID from Google Cloud (not a secret). Empty = sign-in off.
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${System.getenv("GOOGLE_WEB_CLIENT_ID") ?: (project.findProperty("googleWebClientId") ?: "")}\"")
+        buildConfigField(
+            "String",
+            "GOOGLE_WEB_CLIENT_ID",
+            "\"${System.getenv("GOOGLE_WEB_CLIENT_ID") ?: (project.findProperty("googleWebClientId") ?: "")}\"",
+        )
         applicationId = "dev.fileagent.app"
         minSdk = 30 // All-files access needs Android 11+
         targetSdk = 36
@@ -74,10 +78,16 @@ android {
     productFlavors.getByName("github").signingConfig = signingConfigs.getByName("debug")
     productFlavors.getByName("play").signingConfig =
         signingConfigs.getByName(if (file("upload.keystore").exists()) "upload" else "debug")
-    lint { checkReleaseBuilds = false; abortOnError = false }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
     // Screenshot tests run on the computer (Robolectric), no phone needed.
     testOptions { unitTests { isIncludeAndroidResources = true } }
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     packaging {
         resources {
             // Duplicate metadata from the SMB library's crypto dependencies.

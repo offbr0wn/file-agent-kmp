@@ -58,10 +58,12 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
 
     /** Stops backing up. With [deleteCloud], also removes everything already uploaded. */
     suspend fun turnOff(deleteCloud: Boolean) = lock.withLock {
-        if (deleteCloud) withContext(Dispatchers.IO) {
-            runCatching {
-                val list = JSONObject(call("GET", "/v1/backup").second).getJSONArray("files")
-                for (i in 0 until list.length()) call("DELETE", "/v1/backup/" + list.getJSONObject(i).getString("name"))
+        if (deleteCloud) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val list = JSONObject(call("GET", "/v1/backup").second).getJSONArray("files")
+                    for (i in 0 until list.length()) call("DELETE", "/v1/backup/" + list.getJSONObject(i).getString("name"))
+                }
             }
         }
         prefs.edit().putBoolean(ON, false).remove(DONE).apply()
@@ -96,7 +98,10 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
     suspend fun restore(quiet: Boolean = false): Int? = lock.withLock {
         if (quiet) {
             // Accounts that never backed up have nothing on the server: don't ask for a key.
-            val used = withContext(Dispatchers.IO) { runCatching { JSONObject(call("GET", "/v1/backup").second).optLong("used") }.getOrDefault(0L) }
+            val used =
+                withContext(Dispatchers.IO) {
+                    runCatching { JSONObject(call("GET", "/v1/backup").second).optLong("used") }.getOrDefault(0L)
+                }
             if (used == 0L) return null
         }
         val key = fetchKey() ?: return null
@@ -122,10 +127,9 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
 
     // ---- upload and download ----------------------------------------------------------------
 
-    private fun localFiles(): Map<String, File> =
-        listOf("chats", "chat-images").flatMap { dir ->
-            File(files, dir).listFiles().orEmpty().filter { it.isFile }.map { "$dir/${it.name}" to it }
-        }.toMap()
+    private fun localFiles(): Map<String, File> = listOf("chats", "chat-images").flatMap { dir ->
+        File(files, dir).listFiles().orEmpty().filter { it.isFile }.map { "$dir/${it.name}" to it }
+    }.toMap()
 
     private fun upload(key: ByteArray) {
         val local = localFiles()
@@ -225,11 +229,23 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
                 val (code, text) = call("GET", "/v1/backup/key")
                 when (code) {
                     200 -> JSONObject(text).getString("key").also { prefs.edit().putString(KEY, Vault.seal(it)).apply() }.let(::b64d)
-                    403 -> { note("Sign in with Google to use cloud backup."); null }
-                    503 -> { note("Cloud backup isn't switched on yet. Try again later."); null }
-                    else -> { note("Couldn't reach your backup. Try again."); null }
+                    403 -> {
+                        note("Sign in with Google to use cloud backup.")
+                        null
+                    }
+                    503 -> {
+                        note("Cloud backup isn't switched on yet. Try again later.")
+                        null
+                    }
+                    else -> {
+                        note("Couldn't reach your backup. Try again.")
+                        null
+                    }
                 }
-            }.getOrElse { note("Couldn't reach your backup. Check your connection."); null }
+            }.getOrElse {
+                note("Couldn't reach your backup. Check your connection.")
+                null
+            }
         }
     }
 

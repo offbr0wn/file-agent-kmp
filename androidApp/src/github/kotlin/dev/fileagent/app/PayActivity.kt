@@ -62,10 +62,9 @@ class PayActivity : ComponentActivity() {
         /** Set by the store to hear how the payment went. */
         var onResult: (Result) -> Unit = {}
 
-        fun intent(context: Context, secret: String, key: String, product: Product) =
-            Intent(context, PayActivity::class.java)
-                .putExtra(EXTRA_SECRET, secret)
-                .putExtra(EXTRA_KEY, key)
-                .putExtra(EXTRA_PRODUCT, if (product == Product.Plus) "plus" else "topup")
+        fun intent(context: Context, secret: String, key: String, product: Product) = Intent(context, PayActivity::class.java)
+            .putExtra(EXTRA_SECRET, secret)
+            .putExtra(EXTRA_KEY, key)
+            .putExtra(EXTRA_PRODUCT, if (product == Product.Plus) "plus" else "topup")
     }
 }

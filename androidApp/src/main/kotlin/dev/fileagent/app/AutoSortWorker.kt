@@ -33,7 +33,10 @@ class AutoSortWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
 
         fun schedule(context: Context, enabled: Boolean) {
             val wm = WorkManager.getInstance(context)
-            if (!enabled) { wm.cancelUniqueWork(NAME); return }
+            if (!enabled) {
+                wm.cancelUniqueWork(NAME)
+                return
+            }
             val req = PeriodicWorkRequestBuilder<AutoSortWorker>(1, TimeUnit.DAYS).build()
             wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
         }

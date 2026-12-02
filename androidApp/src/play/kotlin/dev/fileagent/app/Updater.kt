@@ -17,8 +17,7 @@ class Updater(private val context: Context) {
     suspend fun check(): UpdateInfo? = null
 
     @Suppress("RedundantSuspendModifier", "UNUSED_PARAMETER")
-    suspend fun download(info: UpdateInfo, onProgress: (Int) -> Unit): java.io.File =
-        error("Updates come from Google Play")
+    suspend fun download(info: UpdateInfo, onProgress: (Int) -> Unit): java.io.File = error("Updates come from Google Play")
 
     @Suppress("UNUSED_PARAMETER")
     fun install(apk: java.io.File): Unit = error("Updates come from Google Play")

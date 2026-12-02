@@ -8,14 +8,17 @@ import kotlinx.serialization.Serializable
 sealed interface PlannedAction {
     val reason: String
 
-    @Serializable @SerialName("mkdir")
+    @Serializable
+    @SerialName("mkdir")
     data class Mkdir(val path: String, override val reason: String) : PlannedAction
 
-    @Serializable @SerialName("move")
+    @Serializable
+    @SerialName("move")
     data class Move(val from: String, val to: String, override val reason: String) : PlannedAction
 
     /** Sends a file or folder to the bin (see [binPathFor]), so it can be undone until the bin is emptied. */
-    @Serializable @SerialName("delete")
+    @Serializable
+    @SerialName("delete")
     data class Delete(val path: String, override val reason: String) : PlannedAction
 }
 
@@ -31,11 +34,7 @@ fun binPathFor(path: String, nowMillis: Long): String {
 }
 
 @Serializable
-data class Plan(
-    val request: String,
-    val summary: String,
-    val actions: List<PlannedAction>,
-)
+data class Plan(val request: String, val summary: String, val actions: List<PlannedAction>)
 
 /** What the UI shows while the agent works. */
 sealed interface AgentEvent {
@@ -44,6 +43,7 @@ sealed interface AgentEvent {
     data class Proposed(val action: PlannedAction) : AgentEvent
     data class Rejected(val reason: String) : AgentEvent
     data class Unproposed(val path: String, val count: Int) : AgentEvent
+
     /** The AI wants the user to see these files as pictures, to open them or pick some. */
     data class ShowFiles(val paths: List<String>, val title: String) : AgentEvent
 }

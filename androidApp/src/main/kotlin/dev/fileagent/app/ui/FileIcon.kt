@@ -27,7 +27,6 @@ import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +88,10 @@ suspend fun loadFileThumb(context: Context, file: File, px: Int): ImageBitmap? =
             "apk" -> {
                 val pm = context.packageManager
                 val info = pm.getPackageArchiveInfo(file.path, 0)
-                info?.applicationInfo?.apply { sourceDir = file.path; publicSourceDir = file.path }
+                info?.applicationInfo?.apply {
+                    sourceDir = file.path
+                    publicSourceDir = file.path
+                }
                 info?.applicationInfo?.loadIcon(pm)?.let { toBitmap(it, px) }
             }
             in IMAGE_EXT -> ThumbnailUtils.createImageThumbnail(file, Size(px, px), null)
