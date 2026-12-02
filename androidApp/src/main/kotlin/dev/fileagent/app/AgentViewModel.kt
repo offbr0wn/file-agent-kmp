@@ -261,12 +261,12 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun sendNow(text: String, images: List<android.net.Uri>) {
         if (images.isEmpty()) {
-            AgentService.send(getApplication(), text)
+            runner.send(text, emptyList())
             return
         }
         viewModelScope.launch {
             val paths = withContext(Dispatchers.IO) { images.mapNotNull { savePicture(it) } }
-            AgentService.send(getApplication(), text, paths)
+            runner.send(text, paths)
         }
     }
 
