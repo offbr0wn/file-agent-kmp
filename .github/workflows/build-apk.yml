@@ -75,6 +75,8 @@ jobs:
           PLAY_UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
           # Sign in with Google (repository variable, not a secret). Empty = sign-in hidden.
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+          # Crash reports (repository variable, not a secret). Empty = crash reports off.
+          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
         run: .github/scripts/gradle-retry.sh :androidApp:assembleGithubRelease :androidApp:bundlePlayRelease --stacktrace
 
       # The Play version must not be able to install apps or update itself.
@@ -171,6 +173,7 @@ jobs:
             [ -f /tmp/out/FileAgent-play.aab ] && echo "| Play bundle | $(du -h /tmp/out/FileAgent-play.aab | cut -f1) |"
             echo "| Signed for Play | ${PLAY_READY:-no} |"
             echo "| Sent to Play test | ${{ steps.play.outcome || 'skipped' }} |"
+            echo "| Crash reports | ${{ vars.SENTRY_DSN != '' && 'on' || 'off (set the SENTRY_DSN variable)' }} |"
             if [ "$GITHUB_REF" = "refs/heads/main" ]; then echo "| Release | https://github.com/${GITHUB_REPOSITORY}/releases/tag/build-${GITHUB_RUN_NUMBER} |"; fi
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "${{ steps.play.outcome }}" = "failure" ]; then echo "::warning::Sending to the Play closed test failed. Check the step above."; fi

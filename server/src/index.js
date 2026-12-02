@@ -1,6 +1,7 @@
 // File Agent AI relay: sign-up, credits, the AI call and Stripe payments.
 // Secrets (set with `wrangler secret put`): OPENROUTER_API_KEY, STRIPE_WEBHOOK_SECRET,
 // GOOGLE_PLAY_SA (the Play service account's JSON key, for checking Play purchases).
+// Optional: SENTRY_DSN (server crash reports, see reportError).
 
 // OpenRouter speaks the same Anthropic Messages format the app uses.
 const OPENROUTER = "https://openrouter.ai/api/v1/messages";
@@ -383,12 +384,12 @@ main{max-width:680px;margin:0 auto;padding:40px 22px 80px}h1{font-size:38px;line
 h1 span{color:#FF8A4C}h2{font-size:20px;margin:32px 0 6px}p,li{color:#D6D6D6}a{color:#FF8A4C}.d{color:#909090;font-size:15px}</style></head>
 <body><main>
 <h1>File Agent<br><span>privacy policy.</span></h1>
-<p class="d">Last updated: 1 December 2026</p>
+<p class="d">Last updated: 2 December 2026</p>
 <p>File Agent is made by Shashank (OffBrown) in the UK. Contact: <a href="mailto:${email}">${email}</a></p>
 <h2>No account needed</h2>
 <p>You can use File Agent, its file manager and 25 free AI messages without an account. An account is only needed for Plus, top-ups and cloud backup.</p>
 <h2>What stays on your phone</h2>
-<p>Your files, folders, NAS passwords and AI keys stay on your phone. Passwords and keys are encrypted with Android Keystore. File Agent has no ads and no tracking.</p>
+<p>Your files, folders, NAS passwords and AI keys stay on your phone. Passwords and keys are encrypted with Android Keystore. File Agent has no ads and no tracking. The only diagnostics are the crash reports below.</p>
 <h2>Signing in</h2>
 <p>You sign in with Google (Play version) or with a code sent to your email (GitHub version). We keep a one-way code (hash) made from your Google account ID or email, so we can find your account on any phone. We do not keep your email address or name. To send a sign-in code we pass your email to our email provider (Resend) once.</p>
 <h2>What is sent, and when</h2>
@@ -397,6 +398,8 @@ h1 span{color:#FF8A4C}h2{font-size:20px;margin:32px 0 6px}p,li{color:#D6D6D6}a{c
 <li><b>Your own key:</b> your messages go straight from your phone to Anthropic or DeepSeek under your own account. We never see them.</li>
 <li><b>On-phone AI:</b> nothing leaves your phone.</li>
 </ul>
+<h2>Crash reports</h2>
+<p>If the app or our server crashes, a crash report is sent to Sentry (our error-tracking provider) so we can fix it. It holds what went wrong in the code, the app version, your phone's model and Android version, and a random install ID. It does not hold your files, file names, folder names, messages, account or email. Sentry keeps reports for up to 90 days.</p>
 <h2>Backups</h2>
 <ul>
 <li><b>Phone backup:</b> your chats are included in your Google backup, which Android encrypts. Keys and passwords are left out.</li>
@@ -922,6 +925,52 @@ async function deleteWithGoogle(req, env) {
   return deleteAccount(acc, env);
 }
 
+// ---- crash reports (Sentry) ------------------------------------------------------------------
+// When SENTRY_DSN is set (a Worker secret), server errors are sent to Sentry: the error type,
+// a cleaned-up message, the stack trace and the route. Never the request body, headers, account,
+// IP address, file names or chat text. No SDK: one small request per error, after the reply.
+const SCRUB = [
+  [/\b[a-zA-Z][a-zA-Z0-9+.-]*:\/\/\S+/g, "<link>"],
+  [/[\w.+-]+@[\w-]+\.[\w.-]+/g, "<email>"],
+  [/"[^"]*"|(?<!\w)'[^']*'/g, "<text>"],
+  [/\S*\/\S*/g, "<path>"],
+  [/\b[0-9a-fA-F-]{12,}\b/g, "<id>"],
+];
+const scrub = (t) => SCRUB.reduce((s, [re, to]) => s.replace(re, to), String(t || "")).slice(0, 300);
+
+function sentryFrames(stack) {
+  // V8 lines look like "    at fn (file.js:10:5)" or "    at file.js:10:5". Sentry wants oldest first.
+  return String(stack || "").split("\n").slice(1).map((l) => {
+    const m = l.match(/^\s*at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/);
+    return m ? { function: m[1] || "?", filename: m[2], lineno: +m[3], colno: +m[4], in_app: !m[2].includes("node_modules") } : null;
+  }).filter(Boolean).reverse();
+}
+
+function reportError(e, req, env, ctx) {
+  const m = String(env.SENTRY_DSN || "").match(/^https:\/\/([^@]+)@([^/]+)\/(\d+)\/?$/);
+  if (!m) return;
+  const [, key, host, project] = m;
+  const id = crypto.randomUUID().replace(/-/g, "");
+  const route = req.method + " " + new URL(req.url).pathname.replace(/^\/v1\/backup\/.+/, "/v1/backup/:name");
+  const event = {
+    event_id: id,
+    timestamp: Date.now() / 1000,
+    platform: "javascript",
+    level: "error",
+    environment: "production",
+    transaction: route,
+    tags: { route },
+    exception: { values: [{ type: e?.name || "Error", value: scrub(e?.message ?? e), stacktrace: { frames: sentryFrames(e?.stack) } }] },
+  };
+  const body = JSON.stringify({ event_id: id, sent_at: new Date().toISOString() }) + "\n" +
+    JSON.stringify({ type: "event" }) + "\n" + JSON.stringify(event);
+  ctx?.waitUntil(fetch(`https://${host}/api/${project}/envelope/`, {
+    method: "POST",
+    headers: { "content-type": "application/x-sentry-envelope", "x-sentry-auth": `Sentry sentry_version=7, sentry_key=${key}, sentry_client=file-agent-worker/1.0` },
+    body,
+  }).catch(() => {}));
+}
+
 // ---- routes ---------------------------------------------------------------------------------
 export default {
   async fetch(req, env, ctx) {
@@ -968,6 +1017,7 @@ export default {
       return fail(404, "not_found_error", "Not found");
     } catch (e) {
       console.error(e?.stack || e); // shows in Cloudflare's logs
+      reportError(e, req, env, ctx);
       return fail(500, "api_error", "Server error. Try again.");
     }
   },

@@ -24,6 +24,7 @@
         android:maxSdkVersion="29" />
 
     <application
+        android:name=".FileAgentApp"
         android:label="@string/app_name"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/backup_rules"
@@ -56,6 +57,10 @@
             android:name=".AgentService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Crash reports start in FileAgentApp, with privacy filters, not automatically. -->
+        <meta-data
+            android:name="io.sentry.auto-init"
+            android:value="false" />
         <!-- Lets the on-phone AI use the graphics chip where the phone has these. -->
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
