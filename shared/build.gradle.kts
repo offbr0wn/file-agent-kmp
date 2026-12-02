@@ -30,5 +30,5 @@ kotlin {
 android {
     namespace = "dev.fileagent.shared"
     compileSdk = 36
-    defaultConfig { minSdk = 30 }
+    defaultConfig { minSdk = 29 }
 }

@@ -16,7 +16,7 @@ android {
             "\"${System.getenv("GOOGLE_WEB_CLIENT_ID") ?: (project.findProperty("googleWebClientId") ?: "")}\"",
         )
         applicationId = "dev.fileagent.app"
-        minSdk = 30 // All-files access needs Android 11+
+        minSdk = 29 // Android 10 uses legacy storage, Android 11+ uses All-files access
         targetSdk = 36
         // The CI build number is the version, so the app can tell when a newer build exists.
         val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1

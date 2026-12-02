@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,6 +24,17 @@ class MainActivity : ComponentActivity() {
     private var hasAccess by mutableStateOf(false)
     private val askNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    // Android 10 only: the old storage permission. If it was turned down for good, open the app's settings.
+    private val askStorage =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            hasAccess = hasFilesAccess(this)
+            if (!hasAccess && !shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
+                runCatching {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,10 +74,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        hasAccess = Environment.isExternalStorageManager()
+        hasAccess = hasFilesAccess(this)
     }
 
     private fun requestAllFilesAccess() {
+        if (Build.VERSION.SDK_INT < 30) {
+            askStorage.launch(legacyStoragePermissions)
+            return
+        }
         val intent = Intent(
             Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
             Uri.parse("package:$packageName"),
