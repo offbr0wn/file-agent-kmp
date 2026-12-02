@@ -64,14 +64,15 @@ android {
     // It is signed with the same fixed key, so it updates over earlier builds.
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            // Signing is set per version below. A build-type key would win over them.
             isMinifyEnabled = false
         }
     }
-    // The Play version is signed with the upload key when CI has it.
-    if (file("upload.keystore").exists()) {
-        productFlavors.getByName("play").signingConfig = signingConfigs.getByName("upload")
-    }
+    // GitHub version: the fixed key, so updates install over earlier builds.
+    // Play version: the Play upload key when CI has it (else the same fixed key, for testing).
+    productFlavors.getByName("github").signingConfig = signingConfigs.getByName("debug")
+    productFlavors.getByName("play").signingConfig =
+        signingConfigs.getByName(if (file("upload.keystore").exists()) "upload" else "debug")
     lint { checkReleaseBuilds = false; abortOnError = false }
     buildFeatures { compose = true; buildConfig = true }
     packaging {
