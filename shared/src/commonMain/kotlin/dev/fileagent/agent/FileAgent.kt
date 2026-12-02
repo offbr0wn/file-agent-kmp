@@ -116,7 +116,8 @@ class FileAgent(
             session,
             "New message from the user (the current plan has ${session.actions.size} changes): $question\n" +
                 "Reply briefly. If the question is about files (what's in them, their size in pixels, length), " +
-                "use list_dir, file_details or look_at first, never answer from memory. If they want file changes, use the tools (unpropose to remove planned " +
+                "use list_dir, file_details or look_at first, never answer from memory. " +
+                "If they want file changes, use the tools (unpropose to remove planned " +
                 "changes, propose_mkdir / propose_move to add them), then call finish with a one-line summary.",
             images,
         )
@@ -648,7 +649,8 @@ class FileAgent(
             ),
             ToolSpec(
                 "propose_move",
-                "Plan moving or renaming a file or folder, also between places (phone to NAS). Missing destination folders are created for you. Not executed until approved.",
+                "Plan moving or renaming a file or folder, also between places (phone to NAS). " +
+                    "Missing destination folders are created for you. Not executed until approved.",
                 schema(
                     "from" to "Current path",
                     "to" to "New full path",
@@ -710,7 +712,8 @@ class FileAgent(
             ),
             ToolSpec(
                 "file_details",
-                "Details of photos, videos and music: size in pixels, length, frame rate, format, camera, date taken, plus file size and date. Up to 10 files.",
+                "Details of photos, videos and music: size in pixels, length, frame rate, format, camera, date taken, " +
+                    "plus file size and date. Up to 10 files.",
                 buildJsonObject {
                     put("type", "object")
                     putJsonObject("properties") {

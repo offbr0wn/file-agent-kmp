@@ -216,7 +216,30 @@ fun SuiBadge(text: String, tone: BadgeTone = BadgeTone.Soft) {
     }
 }
 
-enum class SuiIconKind { Menu, Plus, Send, Close, Settings, Chat, Folder, Back, Trash, Chevron, Check, Phone, Server, Edit, Image, Doc, Video, Box, Speaker, Bolt, Lock, Undo }
+enum class SuiIconKind {
+    Menu,
+    Plus,
+    Send,
+    Close,
+    Settings,
+    Chat,
+    Folder,
+    Back,
+    Trash,
+    Chevron,
+    Check,
+    Phone,
+    Server,
+    Edit,
+    Image,
+    Doc,
+    Video,
+    Box,
+    Speaker,
+    Bolt,
+    Lock,
+    Undo,
+}
 
 /** Line icons: 20 unit grid, 1.6 stroke, round caps, current colour. */
 @Composable

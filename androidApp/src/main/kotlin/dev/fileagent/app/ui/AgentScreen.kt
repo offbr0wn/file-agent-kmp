@@ -920,10 +920,15 @@ private fun Thread(vm: AgentViewModel, s: UiState, speak: ((String) -> Unit)?) {
                 }
                 "plan" -> if (index == pendingIndex && openPlan != null) {
                     item {
-                        PlanCard(vm, openPlan, s.selected, enabled = !s.busy && s.applying == null, applying = s.applying, expanded = expanded, onExpand = {
-                            expanded =
-                                !expanded
-                        })
+                        PlanCard(
+                            vm,
+                            openPlan,
+                            s.selected,
+                            enabled = !s.busy && s.applying == null,
+                            applying = s.applying,
+                            expanded = expanded,
+                            onExpand = { expanded = !expanded },
+                        )
                     }
                 } else {
                     item { PlanClosed(item) }
@@ -2675,9 +2680,12 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val ending = vm.keyEnding(provider)
-                    Field(key, {
-                        key = it
-                    }, if (hasKey) "Key saved${if (ending.isNotEmpty()) " (…$ending)" else ""}. Paste to replace." else "${provider.label} API key", secret = true)
+                    val keyLabel = if (hasKey) {
+                        "Key saved${if (ending.isNotEmpty()) " (…$ending)" else ""}. Paste to replace."
+                    } else {
+                        "${provider.label} API key"
+                    }
+                    Field(key, { key = it }, keyLabel, secret = true)
                     Text("Get a key at ${provider.keySite}", style = SuiType.bodySm, color = c.textSoft)
                 }
                 Column {
