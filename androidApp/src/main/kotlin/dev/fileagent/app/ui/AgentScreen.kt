@@ -211,11 +211,17 @@ private fun SignInPage(vm: AgentViewModel, s: UiState, reason: String) {
         GateLine(Icons.Outlined.PhoneAndroid, "Keep them on any phone")
         GateLine(Icons.Outlined.Lock, if (vm.usesEmailSignIn) "No password. We don't keep your email" else "No email or name kept on our server")
         Spacer(Modifier.height(SuiSpace.section + 8.dp))
-        if (vm.usesEmailSignIn) EmailSignIn(vm, s) else PillButton(
-            if (s.signingIn) "Signing in…" else "Continue with Google",
-            { activity?.let { vm.signIn(it) } }, Modifier.fillMaxWidth(),
-            primary = true, icon = Icons.Outlined.AccountCircle, enabled = !s.signingIn && activity != null,
-        )
+        // Play version: Google first, with email as a fallback (also how app reviewers sign in).
+        var useEmail by remember { mutableStateOf(vm.usesEmailSignIn) }
+        if (useEmail) EmailSignIn(vm, s) else {
+            PillButton(
+                if (s.signingIn) "Signing in…" else "Continue with Google",
+                { activity?.let { vm.signIn(it) } }, Modifier.fillMaxWidth(),
+                primary = true, icon = Icons.Outlined.AccountCircle, enabled = !s.signingIn && activity != null,
+            )
+            Spacer(Modifier.height(8.dp))
+            PillButton("Use email instead", { useEmail = true }, Modifier.fillMaxWidth())
+        }
         Spacer(Modifier.height(8.dp))
         PillButton("Not now", { vm.closeSignIn() }, Modifier.fillMaxWidth())
         s.signInError?.let {

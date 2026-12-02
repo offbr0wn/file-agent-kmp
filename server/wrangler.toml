@@ -18,6 +18,8 @@ PACK_LINK = "https://buy.stripe.com/bJeeVcbuy3ew7N8dfo5sA01"
 # The app owner's account: always Plus, refilled every 30 days. The cost cap still applies.
 # Shown on the privacy page. Must be an inbox you read.
 SUPPORT_EMAIL = "rbremoveapp@gmail.com"
+# Google Play reviewers sign in with this email and the REVIEW_CODE secret, and get Plus.
+REVIEW_EMAIL = "play-review@fileagent.download"
 OWNER_ACCOUNTS = "2d77b633-afb3-40fe-b3bf-c49c6ce59cd7"
 PLAN_PRICE = "price_1UfnpyBZJ3auH7MeHrrJCjUc"
 PACK_PRICE = "price_1UfnpzBZJ3auH7Me6g715kfL"

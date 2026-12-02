@@ -366,7 +366,9 @@ async function stripePortal(acc, env) {
 /** Accounts listed in OWNER_ACCOUNTS (the app's owner) always have Plus, refilled every 30 days. */
 async function ownerPlus(acc, env) {
   const owners = (env.OWNER_ACCOUNTS || "").split(",").map((x) => x.trim()).filter(Boolean);
-  if (!acc || !owners.includes(acc.id)) return acc;
+  const reviewer = acc?.email_hash && env.REVIEW_EMAIL && env.REVIEW_CODE &&
+    acc.email_hash === (await sha256("email:" + cleanEmail(env.REVIEW_EMAIL)));
+  if (!acc || (!owners.includes(acc.id) && !reviewer)) return acc;
   if (acc.plan === "plus" && acc.plan_until > now()) return acc;
   const until = now() + 30 * 86400, left = Number(env.PLAN_MESSAGES);
   await env.DB.prepare("UPDATE accounts SET plan = 'plus', plan_until = ?, monthly_left = ? WHERE id = ?").bind(until, left, acc.id).run();
@@ -689,6 +691,7 @@ async function emailStart(req, env) {
   try { b = await req.json(); } catch { return fail(400, "invalid_request_error", "Bad request"); }
   const email = cleanEmail(b.email);
   if (!emailOk(email)) return fail(400, "invalid_request_error", "That email doesn't look right.");
+  if (isReviewer(env, email)) return json({ ok: true }); // reviewers already have their code
   const ipHash = await sha256("ip:" + (req.headers.get("cf-connecting-ip") || ""));
   const eh = await sha256("email:" + email);
   const row = await env.DB.prepare("SELECT * FROM email_codes WHERE email_hash = ?").bind(eh).first();
@@ -715,10 +718,18 @@ async function emailStart(req, env) {
   return json({ ok: true });
 }
 
+/** The Play reviewer login: only on when both REVIEW_EMAIL and a 6-digit REVIEW_CODE secret are set. */
+const isReviewer = (env, email) =>
+  !!(env.REVIEW_EMAIL && /^\d{6}$/.test(env.REVIEW_CODE || "") && email === cleanEmail(env.REVIEW_EMAIL));
+
 /** Checks a code. Five wrong tries and the code stops working. Returns the email's hash or a reply. */
 async function checkEmailCode(env, b) {
   const email = cleanEmail(b.email);
   const code = String(b.code || "").replace(/\D/g, "");
+  // Google Play's app reviewers sign in with a fixed email and code (no inbox needed).
+  if (isReviewer(env, email) && code.length === 6 && (await sha256("rc:" + code)) === (await sha256("rc:" + env.REVIEW_CODE))) {
+    return { hash: await sha256("email:" + email) };
+  }
   if (!emailOk(email) || code.length !== 6) return { reply: fail(400, "invalid_request_error", "Type the 6-digit code from the email.") };
   const eh = await sha256("email:" + email);
   const row = await env.DB.prepare("SELECT * FROM email_codes WHERE email_hash = ?").bind(eh).first();
