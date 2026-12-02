@@ -121,7 +121,8 @@ jobs:
           name: FileAgent-play-aab
           path: /tmp/out/FileAgent-play.aab
 
-      # Every build becomes a GitHub release with the APK attached.
+      # Every build becomes a GitHub release with the APK attached (and the Play bundle, for
+      # manual Play uploads; the in-app updater only picks the .apk).
       - name: Publish GitHub release
         # Only main becomes an update for users. Other branches just check that the app builds.
         if: github.ref == 'refs/heads/main'
@@ -134,7 +135,9 @@ jobs:
             NOTES=$(git log "$PREV..HEAD" --no-merges --format='- %s')
           fi
           [ -n "$NOTES" ] || NOTES=$(git log -1 --format=%B | grep -v -E '^(Co-Authored-By|Claude-Session):')
-          gh release create "build-${GITHUB_RUN_NUMBER}" /tmp/out/FileAgent.apk \
+          FILES=/tmp/out/FileAgent.apk
+          if [ "$PLAY_READY" = "yes" ]; then FILES="$FILES /tmp/out/FileAgent-play.aab"; fi
+          gh release create "build-${GITHUB_RUN_NUMBER}" $FILES \
             --repo "${{ github.repository }}" \
             --target "$GITHUB_SHA" \
             --title "File Agent build ${GITHUB_RUN_NUMBER}" \
