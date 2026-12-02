@@ -15,6 +15,7 @@ litertlm = "0.20.0"
 billing = "8.0.0"
 credentials = "1.5.0"
 googleid = "1.1.1"
+sentry = "8.66.0"
 # Checks: code style, unit tests, screenshot tests
 ktlintGradle = "13.0.0"
 ktlint = "1.6.0"
@@ -46,6 +47,8 @@ work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work"
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 credentials-play = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+sentry-android-core = { module = "io.sentry:sentry-android-core", version.ref = "sentry" }
+sentry-android-ndk = { module = "io.sentry:sentry-android-ndk", version.ref = "sentry" }
 billing = { module = "com.android.billingclient:billing", version.ref = "billing" }
 
 junit = { module = "junit:junit", version.ref = "junit" }

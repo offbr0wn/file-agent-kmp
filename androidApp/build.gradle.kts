@@ -15,6 +15,13 @@ android {
             "GOOGLE_WEB_CLIENT_ID",
             "\"${System.getenv("GOOGLE_WEB_CLIENT_ID") ?: (project.findProperty("googleWebClientId") ?: "")}\"",
         )
+        // Crash reports (Sentry). The DSN only lets the app send reports, so it is not a secret.
+        // CI sets it from the SENTRY_DSN repository variable. Empty = crash reports off.
+        buildConfigField(
+            "String",
+            "SENTRY_DSN",
+            "\"${System.getenv("SENTRY_DSN") ?: (project.findProperty("sentryDsn") ?: "")}\"",
+        )
         applicationId = "dev.fileagent.app"
         minSdk = 29 // Android 10 uses legacy storage, Android 11+ uses All-files access
         targetSdk = 36
@@ -131,6 +138,8 @@ dependencies {
     implementation(libs.googleid)
     implementation(libs.credentials.play)
     implementation(libs.coroutines.core)
+    implementation(libs.sentry.android.core) // crash reports
+    implementation(libs.sentry.android.ndk) // crashes in native code (on-phone AI)
     "playImplementation"(libs.billing) // Google Play Billing, Play version only
     "githubImplementation"(libs.stripe) // Stripe payment sheet, GitHub version only
 
