@@ -921,7 +921,7 @@ export default {
         return new Response(deletePage(env.GOOGLE_CLIENT_ID || "", emailOn(env)), { headers: { "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY" } });
       }
       if (req.method === "GET" && pathname === "/privacy") {
-        return new Response(privacyPage(env.SUPPORT_EMAIL || "support@fileagent.download"), { headers: { "content-type": "text/html; charset=utf-8" } });
+        return new Response(privacyPage(env.SUPPORT_EMAIL || "rbremoveapp@gmail.com"), { headers: { "content-type": "text/html; charset=utf-8" } });
       }
       if (req.method === "POST" && pathname === "/v1/report") return await report(req, env);
       if (req.method === "POST" && pathname === "/v1/register") return await register(req, env);
