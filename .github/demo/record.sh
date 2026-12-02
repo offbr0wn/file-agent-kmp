@@ -103,7 +103,7 @@ adb shell cmd statusbar collapse; sleep 1
 mark "Back in the app: the move carried on in the background"
 adb shell am start -n $PKG/.MainActivity; sleep 3; shot 10-back
 # Wait for the move to finish (at most ~40 s).
-for i in $(seq 1 40); do seen "Moving" || break; sleep 1; done
+for i in $(seq 1 40); do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q "Moving [0-9]" || break; sleep 1; done
 sleep 2; shot 10b-finished
 mark "Done: all files moved, background work has stopped"
 adb shell cmd statusbar expand-notifications; sleep 4; shot 11-done-notification
