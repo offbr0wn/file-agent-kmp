@@ -10,7 +10,21 @@ permissions:
   contents: write
 
 jobs:
+  # When an edited final video is committed, just publish it.
+  publish-final:
+    if: hashFiles('.github/demo/final.mp4') != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp .github/demo/final.mp4 file-agent-background-transfer.mp4
+          gh release create demo-video-final file-agent-background-transfer.mp4 --repo "${{ github.repository }}" --target "${GITHUB_SHA}" --prerelease \
+            --title "File Agent: background file transfer" --notes "Screen recording for Google Play review: File Agent keeps moving files after you leave the app, shows a notification while it works, and stops when the transfer is done."
+
   record:
+    if: hashFiles('.github/demo/final.mp4') == ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
