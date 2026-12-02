@@ -32,8 +32,7 @@ private class StripeStore(private val hosted: HostedAccount) : Store {
         PayActivity.onResult = { result -> finished(result) }
     }
 
-    override fun ready(product: Product, hosted: HostedState) =
-        hosted.inAppPay || link(product, hosted).isNotBlank()
+    override fun ready(product: Product, hosted: HostedState) = hosted.inAppPay || link(product, hosted).isNotBlank()
 
     override suspend fun buy(activity: Activity, product: Product, hosted: HostedState): String? {
         if (!hosted.inAppPay) return openLink(activity, link(product, hosted))

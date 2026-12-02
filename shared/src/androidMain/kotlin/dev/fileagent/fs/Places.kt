@@ -20,6 +20,7 @@ import java.util.EnumSet
 /** One allowed "place" (a phone folder or a NAS share). Paths are relative to the place. */
 interface RootBackend : FileSystemGateway {
     fun openIn(path: String): InputStream
+
     /** Must fail if [path] already exists. */
     fun openOut(path: String): OutputStream
     fun delete(path: String)
@@ -28,6 +29,7 @@ interface RootBackend : FileSystemGateway {
 /** Reads any part of a file, for playing video straight from a NAS. */
 interface RandomReader : java.io.Closeable {
     val size: Long
+
     /** Returns bytes read, or -1 at the end. */
     fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int
 }
@@ -248,8 +250,11 @@ class SmbFileSystem(
         val parent = parentOf(to)
         if (parent.isNotEmpty()) mkdirs(parent)
         val src = p(from)
-        val options = if (isFolder(src)) EnumSet.of(SMB2CreateOptions.FILE_DIRECTORY_FILE)
-        else EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
+        val options = if (isFolder(src)) {
+            EnumSet.of(SMB2CreateOptions.FILE_DIRECTORY_FILE)
+        } else {
+            EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
+        }
         share().open(
             src,
             EnumSet.of(AccessMask.DELETE, AccessMask.GENERIC_READ),
@@ -263,8 +268,12 @@ class SmbFileSystem(
     fun openRandom(path: String): RandomReader {
         val file = retrying {
             share().openFile(
-                p(path), EnumSet.of(AccessMask.GENERIC_READ), null,
-                SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null,
+                p(path),
+                EnumSet.of(AccessMask.GENERIC_READ),
+                null,
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OPEN,
+                null,
             )
         }
         val total = file.fileInformation.standardInformation.endOfFile
@@ -278,25 +287,41 @@ class SmbFileSystem(
 
     override fun openIn(path: String): InputStream = retrying {
         val file = share().openFile(
-            p(path), EnumSet.of(AccessMask.GENERIC_READ), null,
-            SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null,
+            p(path),
+            EnumSet.of(AccessMask.GENERIC_READ),
+            null,
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN,
+            null,
         )
         object : FilterInputStream(file.inputStream) {
             override fun close() {
-                try { super.close() } finally { file.close() }
+                try {
+                    super.close()
+                } finally {
+                    file.close()
+                }
             }
         }
     }
 
     override fun openOut(path: String): OutputStream = retrying {
         val file = share().openFile(
-            p(path), EnumSet.of(AccessMask.GENERIC_WRITE), null,
-            SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_CREATE, null,
+            p(path),
+            EnumSet.of(AccessMask.GENERIC_WRITE),
+            null,
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_CREATE,
+            null,
         )
         object : FilterOutputStream(file.outputStream) {
             override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
             override fun close() {
-                try { super.close() } finally { file.close() }
+                try {
+                    super.close()
+                } finally {
+                    file.close()
+                }
             }
         }
     }

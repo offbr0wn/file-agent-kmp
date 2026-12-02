@@ -5,9 +5,7 @@ on:
     branches: [main]
     # Text and picture changes don't need a new app build.
     paths-ignore: ['**.md', 'docs/**']
-  # Pull requests are built and tested, but never released.
-  pull_request:
-    paths-ignore: ['**.md', 'docs/**']
+  # Pull requests are checked by pr-checks.yml, which starts this after it merges.
   workflow_dispatch:
 
 # A newer push cancels an older build still running, so changes uploaded

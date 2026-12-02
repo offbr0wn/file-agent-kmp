@@ -46,13 +46,12 @@ class ChatStore(private val dir: File) {
 
     fun newId(): String = System.currentTimeMillis().toString(36)
 
-    fun list(): List<ChatMeta> =
-        dir.listFiles { f -> f.extension == "json" }.orEmpty().mapNotNull { f ->
-            runCatching {
-                val o = JSONObject(f.readText())
-                ChatMeta(o.getString("id"), o.optString("title", "Chat"), o.optLong("updated"))
-            }.getOrNull()
-        }.sortedByDescending { it.updated }
+    fun list(): List<ChatMeta> = dir.listFiles { f -> f.extension == "json" }.orEmpty().mapNotNull { f ->
+        runCatching {
+            val o = JSONObject(f.readText())
+            ChatMeta(o.getString("id"), o.optString("title", "Chat"), o.optLong("updated"))
+        }.getOrNull()
+    }.sortedByDescending { it.updated }
 
     fun load(id: String): SavedChat? = runCatching {
         val o = JSONObject(File(dir, "$id.json").readText())
@@ -64,7 +63,9 @@ class ChatStore(private val dir: File) {
             items = (0 until arr.length()).map {
                 val i = arr.getJSONObject(it)
                 ChatItem(
-                    i.getString("kind"), i.optString("text"), i.optString("status"),
+                    i.getString("kind"),
+                    i.optString("text"),
+                    i.optString("status"),
                     i.optJSONArray("images")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
                     i.optJSONArray("picked")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
                 )

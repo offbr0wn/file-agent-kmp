@@ -49,7 +49,8 @@ class RuleSorter(
         var candidate = join(dir, name)
         var n = 1
         while (fs.exists(candidate) || candidate in taken) {
-            candidate = join(dir, "$base ($n)$ext"); n++
+            candidate = join(dir, "$base ($n)$ext")
+            n++
         }
         return candidate
     }

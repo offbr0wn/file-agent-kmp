@@ -34,11 +34,10 @@ class AndroidFileSystem(private val rootDir: File) : RootBackend {
         modifiedMillis = lastModified(),
     )
 
-    override fun list(path: String): List<FileEntry> =
-        resolve(path).listFiles()
-            ?.filterNot { it.name.startsWith(".") || (path.isBlank() && it.name == "Android") }
-            ?.map { it.canonicalFile.toEntry() }
-            .orEmpty()
+    override fun list(path: String): List<FileEntry> = resolve(path).listFiles()
+        ?.filterNot { it.name.startsWith(".") || (path.isBlank() && it.name == "Android") }
+        ?.map { it.canonicalFile.toEntry() }
+        .orEmpty()
 
     override fun info(path: String): FileEntry? = resolve(path).takeIf { it.exists() }?.toEntry()
 

@@ -53,11 +53,10 @@ fun prettyModelName(id: String): String {
 class ModelCatalog(private val http: HttpClient, private val prefs: SharedPreferences) {
 
     /** What we know right now: the last list fetched, or the built-in list. */
-    fun list(p: Provider): List<ModelInfo> =
-        runCatching {
-            val a = JSONArray(prefs.getString("models_${p.name}", null) ?: return p.defaults)
-            (0 until a.length()).map { ModelInfo.fromJson(a.getJSONObject(it)) }
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: p.defaults
+    fun list(p: Provider): List<ModelInfo> = runCatching {
+        val a = JSONArray(prefs.getString("models_${p.name}", null) ?: return p.defaults)
+        (0 until a.length()).map { ModelInfo.fromJson(a.getJSONObject(it)) }
+    }.getOrNull()?.takeIf { it.isNotEmpty() } ?: p.defaults
 
     /** Info for [id]; a typed name we have never seen gets a pretty name and unknown vision. */
     fun info(p: Provider, id: String): ModelInfo =
@@ -96,7 +95,13 @@ class ModelCatalog(private val http: HttpClient, private val prefs: SharedPrefer
                 if (life.isNotBlank() && life != "active") return null
                 val caps = o.optJSONObject("capabilities")
                 val vision = caps?.optJSONObject("image_input")?.optBoolean("supported") ?: true
-                ModelInfo(id, o.optString("display_name").ifBlank { prettyModelName(id) }.removePrefix("Claude ").let { "Claude $it" }, vision)
+                ModelInfo(
+                    id,
+                    o.optString("display_name").ifBlank {
+                        prettyModelName(id)
+                    }.removePrefix("Claude ").let { "Claude $it" },
+                    vision,
+                )
             }
             Provider.DeepSeek -> {
                 val mods = o.optJSONArray("input_modalities")

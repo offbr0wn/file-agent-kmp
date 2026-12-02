@@ -23,8 +23,14 @@ class PlanExecutor(private val fs: FileSystemGateway) {
             onProgress(i, plan.actions.size)
             runCatching {
                 when (action) {
-                    is PlannedAction.Mkdir -> { if (!fs.exists(action.path)) fs.mkdirs(action.path); action }
-                    is PlannedAction.Move -> { fs.move(action.from, action.to); action }
+                    is PlannedAction.Mkdir -> {
+                        if (!fs.exists(action.path)) fs.mkdirs(action.path)
+                        action
+                    }
+                    is PlannedAction.Move -> {
+                        fs.move(action.from, action.to)
+                        action
+                    }
                     is PlannedAction.Delete -> {
                         // Deleting = moving into the bin, recorded as a move so Undo brings it back.
                         val bin = binPathFor(action.path, nowMillis)
@@ -49,7 +55,7 @@ class PlanExecutor(private val fs: FileSystemGateway) {
                     is PlannedAction.Mkdir -> Unit // Safe default: never delete folders.
                     is PlannedAction.Delete -> Unit // Never stored: applied deletes are recorded as moves.
                 }
-            }.onFailure { problems += "${action}: ${it.message}" }
+            }.onFailure { problems += "$action: ${it.message}" }
         }
         return problems
     }

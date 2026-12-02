@@ -1,0 +1,55 @@
+# Fixes the two checks that machines can fix, on the branch you pick:
+#   - formats the code with ktlint
+#   - saves new approved screenshots (use only when the look changed on purpose)
+# Then it re-runs the PR checks. Run it from Actions > Tidy branch > Run workflow, and pick your branch.
+name: Tidy branch
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshots:
+        description: Save new screenshots (only if the UI changed on purpose)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  tidy:
+    if: github.ref_name != 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: chmod +x gradlew
+
+      - name: Format code
+        run: ./gradlew ktlintFormat --continue || true
+
+      - name: Save new screenshots
+        if: inputs.snapshots
+        run: ./gradlew :androidApp:recordRoborazziGithubDebug
+
+      - name: Push the fixes
+        id: push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- '*.kt' '*.kts' 'androidApp/src/test/snapshots'
+          if git diff --cached --quiet; then echo "Nothing to fix."; echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git commit -m "Tidy: format code${{ inputs.snapshots && ' and save new screenshots' || '' }}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Re-run the PR checks
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pr-checks.yml --repo "${{ github.repository }}" --ref "${GITHUB_REF_NAME}"
+
+      - name: Left for a person to fix
+        run: ./gradlew ktlintCheck --continue

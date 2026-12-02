@@ -85,8 +85,12 @@ class AgentRunner(
         val places = fixPlaces(chat.places).ifEmpty { defaultPlaces() }
         sentPlaces = places
         _state.value = RunState(
-            chatId = chat.id, title = chat.title, items = chat.items,
-            plan = chat.pendingPlan, chats = store.list(), places = places,
+            chatId = chat.id,
+            title = chat.title,
+            items = chat.items,
+            plan = chat.pendingPlan,
+            chats = store.list(),
+            places = places,
         )
     }
 
@@ -107,22 +111,32 @@ class AgentRunner(
         val typed = text.trim().ifBlank { "(The user sent a picture.)" }
         // Ticks in the latest picture grid, so "the ones I selected" means something.
         val ticked = _state.value.items.lastOrNull { it.kind == "files" && it.picked.isNotEmpty() }?.picked.orEmpty()
-        val said = if (ticked.isEmpty()) typed else
+        val said = if (ticked.isEmpty()) {
+            typed
+        } else {
             "(In the picture grid the user has ticked these ${ticked.size} files. \"Selected\", \"ticked\" or \"picked\" " +
                 "means these: ${ticked.joinToString(", ")})\n$typed"
+        }
         val prompt = if (sentPlaces != null && sentPlaces != places) {
             "(Folders you can use now: ${places.joinToString()}. Call list_dir with \"\" to see them.)\n$said"
-        } else said
+        } else {
+            said
+        }
         val pictures = images.mapNotNull { path ->
             runCatching {
-                FileAgent.ImageInput("image/jpeg", android.util.Base64.encodeToString(java.io.File(path).readBytes(), android.util.Base64.NO_WRAP))
+                FileAgent.ImageInput(
+                    "image/jpeg",
+                    android.util.Base64.encodeToString(java.io.File(path).readBytes(), android.util.Base64.NO_WRAP),
+                )
             }.getOrNull()
         }
         sentPlaces = places
         val id = _state.value.chatId ?: store.newId()
         _state.update {
             it.copy(
-                busy = true, chatId = id, error = null,
+                busy = true,
+                chatId = id,
+                error = null,
                 title = if (it.items.isEmpty()) text.trim().ifBlank { "Picture" }.take(40) else it.title,
                 items = it.items + ChatItem("user", text.trim(), images = images) + ChatItem("activity", "", "running"),
             )
@@ -141,7 +155,13 @@ class AgentRunner(
                 // An old chat history can stop working after a model or provider change
                 // (the service answers 400). Start the AI's memory of this chat fresh and try once more.
                 if (existing == null || (err as? dev.fileagent.llm.AiApiException)?.status != 400) throw err
-                _state.update { it.copy(items = closeActivity(it.items, "failed") + ChatItem("note", "Started fresh with this model") + ChatItem("activity", "", "running")) }
+                _state.update {
+                    it.copy(
+                        items =
+                        closeActivity(it.items, "failed") + ChatItem("note", "Started fresh with this model") +
+                            ChatItem("activity", "", "running"),
+                    )
+                }
                 val s = agent.newSession(prompt, pictures)
                 session = s
                 agent.run(s, ::onEvent)
@@ -150,7 +170,8 @@ class AgentRunner(
                     val msg = err.message ?: err.toString()
                     _state.update {
                         it.copy(
-                            busy = false, error = msg,
+                            busy = false,
+                            error = msg,
                             items = closeActivity(it.items, "failed") + ChatItem("error", msg),
                         )
                     }
@@ -163,8 +184,11 @@ class AgentRunner(
     private fun onEvent(e: AgentEvent) = _state.update { st ->
         if (e is AgentEvent.Thinking) {
             // AI text shows as a chat bubble; empty-reply notes stay in the activity log.
-            if (e.text.startsWith("(model returned")) st.copy(items = addActivity(st.items, e.text))
-            else st.copy(items = st.items + ChatItem("assistant", e.text))
+            if (e.text.startsWith("(model returned")) {
+                st.copy(items = addActivity(st.items, e.text))
+            } else {
+                st.copy(items = st.items + ChatItem("assistant", e.text))
+            }
         } else if (e is AgentEvent.ShowFiles) {
             // A picture grid in the chat; the paths ride in the item's images list.
             st.copy(items = addActivity(st.items, e.describe()) + ChatItem("files", e.title, images = e.paths))
@@ -223,6 +247,7 @@ class AgentRunner(
     }
 
     /** Shows a plan made without the AI (Quick sort) in the open chat, ready to Apply. */
+
     /** Saves which files are ticked in the picture grid at [index]. */
     fun setPicked(index: Int, picked: List<String>) {
         _state.update { st ->
@@ -237,10 +262,15 @@ class AgentRunner(
         val id = _state.value.chatId ?: store.newId()
         _state.update { st ->
             val items = st.items + ChatItem("user", request) +
-                if (plan.actions.any { it !is dev.fileagent.agent.PlannedAction.Mkdir }) ChatItem("plan", plan.summary, "pending")
-                else ChatItem("assistant", "Already tidy. Nothing to sort.")
+                if (plan.actions.any { it !is dev.fileagent.agent.PlannedAction.Mkdir }) {
+                    ChatItem("plan", plan.summary, "pending")
+                } else {
+                    ChatItem("assistant", "Already tidy. Nothing to sort.")
+                }
             st.copy(
-                chatId = id, title = if (st.items.isEmpty()) request else st.title, items = items,
+                chatId = id,
+                title = if (st.items.isEmpty()) request else st.title,
+                items = items,
                 plan = plan.takeIf { p -> p.actions.any { it !is dev.fileagent.agent.PlannedAction.Mkdir } },
                 error = null,
             )
@@ -259,10 +289,14 @@ class AgentRunner(
         runCatching {
             store.save(
                 SavedChat(
-                    id = id, title = st.title, updated = System.currentTimeMillis(), items = st.items,
-                    sessionJson = session?.let { FileAgent.exportSession(it) }, pendingPlan = st.plan,
+                    id = id,
+                    title = st.title,
+                    updated = System.currentTimeMillis(),
+                    items = st.items,
+                    sessionJson = session?.let { FileAgent.exportSession(it) },
+                    pendingPlan = st.plan,
                     places = st.places,
-                )
+                ),
             )
         }
         _state.update { it.copy(chats = store.list()) }
@@ -293,25 +327,29 @@ class AgentService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
         val runner = AppGraph.get(this).runner
-        if (work == null) intent?.getStringExtra(EXTRA_MESSAGE)?.let {
-            lastResult = null
-            runner.send(it, intent.getStringArrayListExtra(EXTRA_IMAGES).orEmpty())
+        if (work == null) {
+            intent?.getStringExtra(EXTRA_MESSAGE)?.let {
+                lastResult = null
+                runner.send(it, intent.getStringArrayListExtra(EXTRA_IMAGES).orEmpty())
+            }
         }
 
         // One watcher: stop as soon as the AI is idle AND no files are moving.
-        if (watcher?.isActive != true) watcher = scope.launch {
-            kotlinx.coroutines.flow.combine(runner.state, fileWork) { s, w -> !s.busy && w == null }.first { it }
-            val done = runner.state.value
-            val text = lastResult ?: when {
-                done.error != null -> "Stopped: ${done.error.take(80)}"
-                done.plan != null -> "Plan ready: ${done.plan.actions.size} changes. Tap to review."
-                else -> "Reply ready. Tap to open."
+        if (watcher?.isActive != true) {
+            watcher = scope.launch {
+                kotlinx.coroutines.flow.combine(runner.state, fileWork) { s, w -> !s.busy && w == null }.first { it }
+                val done = runner.state.value
+                val text = lastResult ?: when {
+                    done.error != null -> "Stopped: ${done.error.take(80)}"
+                    done.plan != null -> "Plan ready: ${done.plan.actions.size} changes. Tap to review."
+                    else -> "Reply ready. Tap to open."
+                }
+                lastResult = null
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                getSystemService(NotificationManager::class.java)
+                    .notify(DONE_ID, notification("File Agent", text, ongoing = false))
+                stopSelf()
             }
-            lastResult = null
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            getSystemService(NotificationManager::class.java)
-                .notify(DONE_ID, notification("File Agent", text, ongoing = false))
-            stopSelf()
         }
         return START_NOT_STICKY
     }
@@ -323,7 +361,8 @@ class AgentService : Service() {
 
     private fun notification(title: String, text: String, ongoing: Boolean): Notification {
         val open = PendingIntent.getActivity(
-            this, 0,
+            this,
+            0,
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -342,7 +381,7 @@ class AgentService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Agent runs", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, "Agent runs", NotificationManager.IMPORTANCE_LOW),
             )
         }
     }
@@ -357,6 +396,7 @@ class AgentService : Service() {
 
         /** File work running now ("Moving 40 files"). Null when no files are moving. */
         val fileWork = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
         @Volatile private var lastResult: String? = null
 
         /** Call before moving, copying or undoing files, so a switch of app doesn't cut it off. */
@@ -377,7 +417,7 @@ class AgentService : Service() {
             context.startForegroundService(
                 Intent(context, AgentService::class.java)
                     .putExtra(EXTRA_MESSAGE, message)
-                    .putStringArrayListExtra(EXTRA_IMAGES, ArrayList(images))
+                    .putStringArrayListExtra(EXTRA_IMAGES, ArrayList(images)),
             )
         }
     }

@@ -1,0 +1,213 @@
+# Every change goes through a pull request: branch from main, push, open a PR.
+# This runs the checks, and when they all pass it merges the PR into main by itself.
+#
+#   Code style  -> ktlint, no errors allowed
+#   Unit tests  -> shared logic and the app
+#   Snapshots   -> screenshots must match the approved pictures in androidApp/src/test/snapshots
+#   Compile     -> both app versions (GitHub and Play) build
+#   Server      -> only when server/ changed: the code parses, database changes apply
+#
+# Main is protected: "All checks passed" must be green before anything can merge.
+# To stop a PR merging by itself, mark it as a draft or add the "no-merge" label.
+name: PR checks
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  # The "Tidy branch" workflow pushes fixes with the built-in token, which doesn't start
+  # pull_request runs, so it starts this one directly.
+  workflow_dispatch:
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Works out what changed, so app checks are skipped for server-only PRs and the other way round.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+      server: ${{ steps.diff.outputs.server }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          git fetch -q origin main
+          FILES=$(git diff --name-only origin/main...HEAD)
+          echo "Changed files:"; echo "$FILES"
+          app=false; server=false
+          # The app checks run unless only text, pictures or the server changed.
+          if echo "$FILES" | grep -qvE '^(server/|docs/|.*\.md$)'; then app=true; fi
+          if echo "$FILES" | grep -qE '^(server/|\.github/workflows/(deploy-server|pr-checks)\.yml)'; then server=true; fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"; echo "server=$server" >> "$GITHUB_OUTPUT"
+          echo "App checks: $app, server checks: $server"
+
+  lint:
+    name: Code style (ktlint)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: chmod +x gradlew
+      - name: ktlint
+        run: ./gradlew ktlintCheck --continue
+      - name: How to fix
+        if: failure()
+        run: echo "::error::Code style problems. Run the 'Tidy branch' workflow on this branch, or ./gradlew ktlintFormat, then push."
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: ktlint-report
+          path: '**/build/reports/ktlint/**'
+
+  unit-tests:
+    name: Unit tests
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: chmod +x gradlew
+      - name: Run unit tests
+        run: ./gradlew :shared:testDebugUnitTest :androidApp:testGithubDebugUnitTest --continue
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: test-reports
+          path: '**/build/reports/tests/**'
+
+  snapshots:
+    name: Snapshot tests
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: chmod +x gradlew
+      - name: Compare screenshots with the approved ones
+        run: ./gradlew :androidApp:verifyRoborazziGithubDebug
+      - name: How to fix
+        if: failure()
+        run: echo "::error::Screenshots changed. Check the diff pictures in the 'snapshot-diffs' download. If the change is on purpose, run the 'Tidy branch' workflow on this branch to save the new pictures."
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: snapshot-diffs
+          path: |
+            androidApp/src/test/snapshots/*_compare.png
+            androidApp/build/outputs/roborazzi/**
+            androidApp/build/reports/roborazzi/**
+
+  compile:
+    name: Compile (GitHub + Play)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: chmod +x gradlew
+      - name: Build both versions
+        run: ./gradlew :androidApp:assembleGithubDebug :androidApp:assemblePlayDebug --stacktrace
+
+  server:
+    name: Server checks
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check src/index.js
+      - run: npm install --no-audit --no-fund
+      - name: Database changes apply to a fresh database
+        run: npx wrangler d1 migrations apply file-agent --local
+
+  # The one check main requires. Skipped checks (nothing to check) count as passed.
+  all-checks:
+    name: All checks passed
+    needs: [changes, lint, unit-tests, snapshots, compile, server]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Result
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for r in $RESULTS; do
+            if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then echo "::error::A check did not pass."; exit 1; fi
+          done
+          echo "Everything passed."
+
+  # Merges the PR when everything passed. Drafts and PRs labelled "no-merge" wait.
+  merge:
+    name: Merge into main
+    needs: [changes, all-checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Find the pull request
+        id: pr
+        run: |
+          BRANCH="${{ github.head_ref || github.ref_name }}"
+          PR=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state open --json number,isDraft,labels,headRepositoryOwner \
+            -q '.[0] | select(.) | "\(.number) \(.isDraft) \([.labels[].name] | index("no-merge") != null) \(.headRepositoryOwner.login)"')
+          if [ -z "$PR" ]; then echo "No open pull request for $BRANCH."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          read -r NUM DRAFT HOLD OWNER <<< "$PR"
+          echo "PR #$NUM draft=$DRAFT no-merge=$HOLD from=$OWNER"
+          GO=true
+          if [ "$DRAFT" = "true" ]; then echo "::notice::Draft PR. Not merging."; GO=false; fi
+          if [ "$HOLD" = "true" ]; then echo "::notice::Has the no-merge label. Not merging."; GO=false; fi
+          if [ "$OWNER" != "${{ github.repository_owner }}" ]; then echo "::notice::PR from a fork. Not merging by itself."; GO=false; fi
+          echo "num=$NUM" >> "$GITHUB_OUTPUT"; echo "go=$GO" >> "$GITHUB_OUTPUT"
+
+      - name: Squash and merge
+        if: steps.pr.outputs.go == 'true'
+        run: gh pr merge "${{ steps.pr.outputs.num }}" --repo "$REPO" --squash --delete-branch
+
+      # A merge made by this workflow's token doesn't start other workflows,
+      # so start the release and the server deploy here.
+      - name: Release the app
+        if: steps.pr.outputs.go == 'true' && needs.changes.outputs.app == 'true'
+        run: gh workflow run build-apk.yml --repo "$REPO" --ref main
+      - name: Deploy the server
+        if: steps.pr.outputs.go == 'true' && needs.changes.outputs.server == 'true'
+        run: gh workflow run deploy-server.yml --repo "$REPO" --ref main

@@ -14,17 +14,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ArrowForward
-import androidx.compose.material3.Icon
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -40,33 +38,35 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Semantic colours for the whole app (from the design system's tokens). */
 data class SuiColors(
-    val page: Color,          // bg-weak-25
-    val card: Color,          // bg-white-0
-    val tile: Color,          // bg-weak-50
-    val canvas: Color,        // bg-canvas
-    val recess: Color,        // bg-recess
-    val strong: Color,        // bg-strong-950 (user bubble)
-    val onStrong: Color,      // text on strong / primary
-    val primary: Color,       // primary-base (main button)
-    val brand: Color,         // brand-base: small active marks only
+    val page: Color, // bg-weak-25
+    val card: Color, // bg-white-0
+    val tile: Color, // bg-weak-50
+    val canvas: Color, // bg-canvas
+    val recess: Color, // bg-recess
+    val strong: Color, // bg-strong-950 (user bubble)
+    val onStrong: Color, // text on strong / primary
+    val primary: Color, // primary-base (main button)
+    val brand: Color, // brand-base: small active marks only
     val brandLighter: Color,
     val brandDark: Color,
     val sidebar: Color,
     val sidebarItem: Color,
-    val text: Color,          // text-strong-950
-    val textSub: Color,       // text-sub-600
-    val textSoft: Color,      // text-soft-400
-    val stroke: Color,        // stroke-soft-200
-    val accent: Color,        // focus ring, links
+    val text: Color, // text-strong-950
+    val textSub: Color, // text-sub-600
+    val textSoft: Color, // text-soft-400
+    val stroke: Color, // stroke-soft-200
+    val accent: Color, // focus ring, links
     val successLighter: Color,
     val successDark: Color,
     val errorLighter: Color,
@@ -114,6 +114,7 @@ object SuiShape {
 }
 
 /** Type scale (Inter in the kit; system sans here). */
+
 /**
  * Type scale, kept roomy for easy reading. Nothing the user reads is under 14sp,
  * and body lines get 24sp of height.
@@ -131,30 +132,38 @@ object SuiType {
 
 /** One spacing scale for every screen: 8pt grid. */
 object SuiSpace {
-    val page = 20.dp      // screen edge
-    val section = 24.dp   // between sections
-    val inner = 12.dp     // inside a section, between rows and chips
-    val pad = 16.dp       // card padding
-    val row = 56.dp       // list row height
-    val tap = 48.dp       // button height
-    val tapSm = 40.dp     // small button height
+    val page = 20.dp // screen edge
+    val section = 24.dp // between sections
+    val inner = 12.dp // inside a section, between rows and chips
+    val pad = 16.dp // card padding
+    val row = 56.dp // list row height
+    val tap = 48.dp // button height
+    val tapSm = 40.dp // small button height
 }
 
 @Composable
 fun SuiTheme(mode: String = "system", content: @Composable () -> Unit) {
     // The user can follow the phone, or force light or dark.
-    val dark = when (mode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+    val dark = when (mode) {
+        "light" -> false
+        "dark" -> true
+        else -> isSystemInDarkTheme()
+    }
     val c = if (dark) SuiDark else SuiLight
     // Material parts (switches, checkboxes, text fields) follow the kit: black primary, grey surfaces.
-    val scheme = if (dark) darkColorScheme(
-        primary = c.primary, onPrimary = c.onStrong, background = c.canvas, surface = c.card,
-        onSurface = c.text, onSurfaceVariant = c.textSub, outline = c.stroke, outlineVariant = c.stroke,
-        surfaceVariant = c.tile, error = c.errorDark, secondaryContainer = c.tile,
-    ) else lightColorScheme(
-        primary = c.primary, onPrimary = c.onStrong, background = c.canvas, surface = c.card,
-        onSurface = c.text, onSurfaceVariant = c.textSub, outline = c.stroke, outlineVariant = c.stroke,
-        surfaceVariant = c.tile, error = c.errorDark, secondaryContainer = c.tile,
-    )
+    val scheme = if (dark) {
+        darkColorScheme(
+            primary = c.primary, onPrimary = c.onStrong, background = c.canvas, surface = c.card,
+            onSurface = c.text, onSurfaceVariant = c.textSub, outline = c.stroke, outlineVariant = c.stroke,
+            surfaceVariant = c.tile, error = c.errorDark, secondaryContainer = c.tile,
+        )
+    } else {
+        lightColorScheme(
+            primary = c.primary, onPrimary = c.onStrong, background = c.canvas, surface = c.card,
+            onSurface = c.text, onSurfaceVariant = c.textSub, outline = c.stroke, outlineVariant = c.stroke,
+            surfaceVariant = c.tile, error = c.errorDark, secondaryContainer = c.tile,
+        )
+    }
     CompositionLocalProvider(LocalSui provides c) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
@@ -207,7 +216,30 @@ fun SuiBadge(text: String, tone: BadgeTone = BadgeTone.Soft) {
     }
 }
 
-enum class SuiIconKind { Menu, Plus, Send, Close, Settings, Chat, Folder, Back, Trash, Chevron, Check, Phone, Server, Edit, Image, Doc, Video, Box, Speaker, Bolt, Lock, Undo }
+enum class SuiIconKind {
+    Menu,
+    Plus,
+    Send,
+    Close,
+    Settings,
+    Chat,
+    Folder,
+    Back,
+    Trash,
+    Chevron,
+    Check,
+    Phone,
+    Server,
+    Edit,
+    Image,
+    Doc,
+    Video,
+    Box,
+    Speaker,
+    Bolt,
+    Lock,
+    Undo,
+}
 
 /** Line icons: 20 unit grid, 1.6 stroke, round caps, current colour. */
 @Composable
@@ -219,104 +251,201 @@ fun SuiIcon(kind: SuiIconKind, tint: Color, iconSize: Dp = 20.dp) {
             drawLine(tint, Offset(x1 * u, y1 * u), Offset(x2 * u, y2 * u), strokeWidth = w, cap = StrokeCap.Round)
         val stroke = Stroke(width = w, cap = StrokeCap.Round)
         when (kind) {
-            SuiIconKind.Menu -> { line(3f, 6f, 17f, 6f); line(3f, 10f, 17f, 10f); line(3f, 14f, 12f, 14f) }
-            SuiIconKind.Plus -> { line(10f, 4f, 10f, 16f); line(4f, 10f, 16f, 10f) }
-            SuiIconKind.Send -> { line(10f, 16f, 10f, 4f); line(5f, 9f, 10f, 4f); line(15f, 9f, 10f, 4f) }
-            SuiIconKind.Close -> { line(5f, 5f, 15f, 15f); line(15f, 5f, 5f, 15f) }
-            SuiIconKind.Back -> { line(16f, 10f, 4f, 10f); line(9f, 5f, 4f, 10f); line(9f, 15f, 4f, 10f) }
-            SuiIconKind.Chevron -> { line(7f, 8f, 10f, 11f); line(13f, 8f, 10f, 11f) }
+            SuiIconKind.Menu -> {
+                line(3f, 6f, 17f, 6f)
+                line(3f, 10f, 17f, 10f)
+                line(3f, 14f, 12f, 14f)
+            }
+            SuiIconKind.Plus -> {
+                line(10f, 4f, 10f, 16f)
+                line(4f, 10f, 16f, 10f)
+            }
+            SuiIconKind.Send -> {
+                line(10f, 16f, 10f, 4f)
+                line(5f, 9f, 10f, 4f)
+                line(15f, 9f, 10f, 4f)
+            }
+            SuiIconKind.Close -> {
+                line(5f, 5f, 15f, 15f)
+                line(15f, 5f, 5f, 15f)
+            }
+            SuiIconKind.Back -> {
+                line(16f, 10f, 4f, 10f)
+                line(9f, 5f, 4f, 10f)
+                line(9f, 15f, 4f, 10f)
+            }
+            SuiIconKind.Chevron -> {
+                line(7f, 8f, 10f, 11f)
+                line(13f, 8f, 10f, 11f)
+            }
             SuiIconKind.Settings -> {
                 drawCircle(tint, radius = 2.6f * u, style = stroke)
                 drawCircle(tint, radius = 6.6f * u, style = stroke)
             }
             SuiIconKind.Chat -> {
                 drawRoundRect(
-                    tint, topLeft = Offset(3f * u, 4f * u),
+                    tint,
+                    topLeft = Offset(3f * u, 4f * u),
                     size = androidx.compose.ui.geometry.Size(14f * u, 10f * u),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * u), style = stroke,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * u),
+                    style = stroke,
                 )
                 line(7f, 14f, 6f, 17f)
             }
             SuiIconKind.Folder -> {
-                line(3f, 6f, 8f, 6f); line(8f, 6f, 10f, 8f); line(10f, 8f, 17f, 8f)
-                line(17f, 8f, 17f, 15f); line(17f, 15f, 3f, 15f); line(3f, 15f, 3f, 6f)
+                line(3f, 6f, 8f, 6f)
+                line(8f, 6f, 10f, 8f)
+                line(10f, 8f, 17f, 8f)
+                line(17f, 8f, 17f, 15f)
+                line(17f, 15f, 3f, 15f)
+                line(3f, 15f, 3f, 6f)
             }
             SuiIconKind.Speaker -> {
-                line(3f, 8f, 6f, 8f); line(6f, 8f, 10f, 4f); line(10f, 4f, 10f, 16f); line(10f, 16f, 6f, 12f)
-                line(6f, 12f, 3f, 12f); line(3f, 12f, 3f, 8f); line(13f, 7.5f, 14f, 10f); line(14f, 10f, 13f, 12.5f)
-                line(15.5f, 5.5f, 17f, 10f); line(17f, 10f, 15.5f, 14.5f)
+                line(3f, 8f, 6f, 8f)
+                line(6f, 8f, 10f, 4f)
+                line(10f, 4f, 10f, 16f)
+                line(10f, 16f, 6f, 12f)
+                line(6f, 12f, 3f, 12f)
+                line(3f, 12f, 3f, 8f)
+                line(13f, 7.5f, 14f, 10f)
+                line(14f, 10f, 13f, 12.5f)
+                line(15.5f, 5.5f, 17f, 10f)
+                line(17f, 10f, 15.5f, 14.5f)
             }
-            SuiIconKind.Bolt -> { line(11f, 2.5f, 5f, 11f); line(5f, 11f, 10f, 11f); line(10f, 11f, 9f, 17.5f); line(9f, 17.5f, 15f, 9f); line(15f, 9f, 10f, 9f); line(10f, 9f, 11f, 2.5f) }
+            SuiIconKind.Bolt -> {
+                line(11f, 2.5f, 5f, 11f)
+                line(5f, 11f, 10f, 11f)
+                line(10f, 11f, 9f, 17.5f)
+                line(9f, 17.5f, 15f, 9f)
+                line(15f, 9f, 10f, 9f)
+                line(10f, 9f, 11f, 2.5f)
+            }
             SuiIconKind.Lock -> {
                 drawRoundRect(
-                    tint, topLeft = Offset(4.5f * u, 9f * u),
+                    tint,
+                    topLeft = Offset(4.5f * u, 9f * u),
                     size = androidx.compose.ui.geometry.Size(11f * u, 8f * u),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u), style = stroke,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u),
+                    style = stroke,
                 )
-                line(7f, 9f, 7f, 6.5f); line(13f, 9f, 13f, 6.5f)
-                drawArc(tint, 180f, 180f, false, topLeft = Offset(7f * u, 3.5f * u),
-                    size = androidx.compose.ui.geometry.Size(6f * u, 6f * u), style = stroke)
+                line(7f, 9f, 7f, 6.5f)
+                line(13f, 9f, 13f, 6.5f)
+                drawArc(
+                    tint,
+                    180f,
+                    180f,
+                    false,
+                    topLeft = Offset(7f * u, 3.5f * u),
+                    size = androidx.compose.ui.geometry.Size(6f * u, 6f * u),
+                    style = stroke,
+                )
             }
             SuiIconKind.Undo -> {
-                line(4f, 8f, 13f, 8f); line(4f, 8f, 7f, 5f); line(4f, 8f, 7f, 11f)
-                drawArc(tint, -90f, 180f, false, topLeft = Offset(9f * u, 8f * u),
-                    size = androidx.compose.ui.geometry.Size(8f * u, 8f * u), style = stroke)
+                line(4f, 8f, 13f, 8f)
+                line(4f, 8f, 7f, 5f)
+                line(4f, 8f, 7f, 11f)
+                drawArc(
+                    tint,
+                    -90f,
+                    180f,
+                    false,
+                    topLeft = Offset(9f * u, 8f * u),
+                    size = androidx.compose.ui.geometry.Size(8f * u, 8f * u),
+                    style = stroke,
+                )
                 line(13f, 16f, 8f, 16f)
             }
             SuiIconKind.Image -> {
                 drawRoundRect(
-                    tint, topLeft = Offset(3f * u, 4f * u),
+                    tint,
+                    topLeft = Offset(3f * u, 4f * u),
                     size = androidx.compose.ui.geometry.Size(14f * u, 12f * u),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u), style = stroke,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u),
+                    style = stroke,
                 )
-                line(3f, 13f, 7f, 9f); line(7f, 9f, 11f, 13f); line(11f, 13f, 13f, 11f); line(13f, 11f, 17f, 15f)
+                line(3f, 13f, 7f, 9f)
+                line(7f, 9f, 11f, 13f)
+                line(11f, 13f, 13f, 11f)
+                line(13f, 11f, 17f, 15f)
             }
             SuiIconKind.Doc -> {
-                line(5f, 3f, 12f, 3f); line(12f, 3f, 15f, 6f); line(15f, 6f, 15f, 17f)
-                line(15f, 17f, 5f, 17f); line(5f, 17f, 5f, 3f); line(8f, 10f, 12f, 10f); line(8f, 13f, 12f, 13f)
+                line(5f, 3f, 12f, 3f)
+                line(12f, 3f, 15f, 6f)
+                line(15f, 6f, 15f, 17f)
+                line(15f, 17f, 5f, 17f)
+                line(5f, 17f, 5f, 3f)
+                line(8f, 10f, 12f, 10f)
+                line(8f, 13f, 12f, 13f)
             }
             SuiIconKind.Video -> {
                 drawRoundRect(
-                    tint, topLeft = Offset(3f * u, 5f * u),
+                    tint,
+                    topLeft = Offset(3f * u, 5f * u),
                     size = androidx.compose.ui.geometry.Size(14f * u, 10f * u),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u), style = stroke,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u),
+                    style = stroke,
                 )
-                line(9f, 8f, 12f, 10f); line(12f, 10f, 9f, 12f); line(9f, 12f, 9f, 8f)
+                line(9f, 8f, 12f, 10f)
+                line(12f, 10f, 9f, 12f)
+                line(9f, 12f, 9f, 8f)
             }
             SuiIconKind.Box -> {
                 drawRoundRect(
-                    tint, topLeft = Offset(4f * u, 3f * u),
+                    tint,
+                    topLeft = Offset(4f * u, 3f * u),
                     size = androidx.compose.ui.geometry.Size(12f * u, 14f * u),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u), style = stroke,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u),
+                    style = stroke,
                 )
                 line(10f, 3f, 10f, 11f)
             }
-            SuiIconKind.Check -> { line(4.5f, 10.5f, 8.5f, 14.5f); line(8.5f, 14.5f, 15.5f, 6f) }
+            SuiIconKind.Check -> {
+                line(4.5f, 10.5f, 8.5f, 14.5f)
+                line(8.5f, 14.5f, 15.5f, 6f)
+            }
             SuiIconKind.Phone -> {
                 drawRoundRect(
-                    tint, topLeft = Offset(6f * u, 3f * u),
+                    tint,
+                    topLeft = Offset(6f * u, 3f * u),
                     size = androidx.compose.ui.geometry.Size(8f * u, 14f * u),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u), style = stroke,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u),
+                    style = stroke,
                 )
                 line(9f, 14.5f, 11f, 14.5f)
             }
             SuiIconKind.Server -> {
                 drawRoundRect(
-                    tint, topLeft = Offset(3.5f * u, 4f * u),
+                    tint,
+                    topLeft = Offset(3.5f * u, 4f * u),
                     size = androidx.compose.ui.geometry.Size(13f * u, 5f * u),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5f * u), style = stroke,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5f * u),
+                    style = stroke,
                 )
                 drawRoundRect(
-                    tint, topLeft = Offset(3.5f * u, 11f * u),
+                    tint,
+                    topLeft = Offset(3.5f * u, 11f * u),
                     size = androidx.compose.ui.geometry.Size(13f * u, 5f * u),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5f * u), style = stroke,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5f * u),
+                    style = stroke,
                 )
-                line(6.5f, 6.5f, 7f, 6.5f); line(6.5f, 13.5f, 7f, 13.5f)
+                line(6.5f, 6.5f, 7f, 6.5f)
+                line(6.5f, 13.5f, 7f, 13.5f)
             }
-            SuiIconKind.Edit -> { line(4f, 16f, 7f, 15.5f); line(7f, 15.5f, 15.5f, 7f); line(15.5f, 7f, 13f, 4.5f); line(13f, 4.5f, 4.5f, 13f); line(4.5f, 13f, 4f, 16f) }
+            SuiIconKind.Edit -> {
+                line(4f, 16f, 7f, 15.5f)
+                line(7f, 15.5f, 15.5f, 7f)
+                line(15.5f, 7f, 13f, 4.5f)
+                line(13f, 4.5f, 4.5f, 13f)
+                line(4.5f, 13f, 4f, 16f)
+            }
             SuiIconKind.Trash -> {
-                line(4f, 6f, 16f, 6f); line(8f, 6f, 8f, 4f); line(8f, 4f, 12f, 4f); line(12f, 4f, 12f, 6f)
-                line(6f, 6f, 7f, 16f); line(7f, 16f, 13f, 16f); line(13f, 16f, 14f, 6f)
+                line(4f, 6f, 16f, 6f)
+                line(8f, 6f, 8f, 4f)
+                line(8f, 4f, 12f, 4f)
+                line(12f, 4f, 12f, 6f)
+                line(6f, 6f, 7f, 16f)
+                line(7f, 16f, 13f, 16f)
+                line(13f, 16f, 14f, 6f)
             }
         }
     }
@@ -324,13 +453,7 @@ fun SuiIcon(kind: SuiIconKind, tint: Color, iconSize: Dp = 20.dp) {
 
 /** 36dp icon button. Primary = the send button. */
 @Composable
-fun SuiIconButton(
-    kind: SuiIconKind,
-    onClick: () -> Unit,
-    label: String,
-    primary: Boolean = false,
-    enabled: Boolean = true,
-) {
+fun SuiIconButton(kind: SuiIconKind, onClick: () -> Unit, label: String, primary: Boolean = false, enabled: Boolean = true) {
     val c = LocalSui.current
     val bg = when {
         !enabled && primary -> c.tile
@@ -390,8 +513,18 @@ fun PillButton(
         }
         // One line, always: a label that does not fit shrinks a little rather than wrapping.
         Text(
-            label, color = fg, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-            style = if (small) SuiType.labelSm else SuiType.label.copy(fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium),
+            label,
+            color = fg,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            style = if (small) {
+                SuiType.labelSm
+            } else {
+                SuiType.label.copy(
+                    fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium,
+                )
+            },
         )
     }
 }
@@ -416,8 +549,11 @@ fun RoundTick(on: Boolean, some: Boolean = false) {
             .border(1.5.dp, if (on || some) c.primary else c.stroke, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        if (on) Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onStrong, modifier = Modifier.size(16.dp))
-        else if (some) Box(Modifier.size(width = 12.dp, height = 2.dp).background(c.primary))
+        if (on) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = c.onStrong, modifier = Modifier.size(16.dp))
+        } else if (some) {
+            Box(Modifier.size(width = 12.dp, height = 2.dp).background(c.primary))
+        }
     }
 }
 
@@ -465,8 +601,12 @@ fun ListRow(
 @Composable
 fun SectionLabel(text: String) {
     val c = LocalSui.current
-    Text(text.uppercase(), style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
-        color = c.textSoft, modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner))
+    Text(
+        text.uppercase(),
+        style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+        color = c.textSoft,
+        modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner),
+    )
 }
 
 // ---- the bold look: big headline, orange panel, dark button ---------------------------------
@@ -483,30 +623,57 @@ fun BoldHeadline(first: String, accent: String, size: Int = 40, modifier: Modifi
             append(first)
             if (accent.isNotEmpty()) {
                 append("\n")
-                pushStyle(androidx.compose.ui.text.SpanStyle(color = c.primary)); append(accent); pop()
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = c.primary))
+                append(accent)
+                pop()
             }
         },
-        style = TextStyle(fontSize = size.sp, lineHeight = (size + 4).sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-size / 30f).sp),
-        color = c.text, modifier = modifier,
+        style = TextStyle(
+            fontSize = size.sp,
+            lineHeight = (size + 4).sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-size / 30f).sp,
+        ),
+        color = c.text,
+        modifier = modifier,
     )
 }
 
 /** The orange panel that holds a screen's one important action. Text on it is [Ink]. */
 @Composable
-fun OrangePanel(modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(28.dp), content: @Composable ColumnScope.() -> Unit) {
+fun OrangePanel(
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(28.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val c = LocalSui.current
-    Column(modifier.fillMaxWidth().clip(shape).background(c.primary).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(c.primary).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        content = content,
+    )
 }
 
 /** The dark pill button that sits on an orange panel. */
 @Composable
-fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, arrow: Boolean = true, icon: ImageVector? = null) {
+fun InkButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    arrow: Boolean = true,
+    icon: ImageVector? = null,
+) {
     Row(
         modifier.fillMaxWidth().height(56.dp).clip(SuiShape.pill).background(if (enabled) Ink else Ink.copy(alpha = 0.35f))
             .clickable(enabled = enabled, onClickLabel = text, onClick = onClick).padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)) }
+        if (icon != null) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+        }
         Text(text, style = SuiType.label.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1)
         if (arrow && icon == null) {
             Spacer(Modifier.width(10.dp))
@@ -518,7 +685,10 @@ fun InkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
 /** Quiet text button on an orange panel. */
 @Composable
 fun InkTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.height(40.dp).clip(SuiShape.pill).clickable(onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+    Box(
+        modifier.height(40.dp).clip(SuiShape.pill).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Text(text, style = SuiType.labelSm.copy(fontWeight = FontWeight.SemiBold), color = Ink)
     }
 }

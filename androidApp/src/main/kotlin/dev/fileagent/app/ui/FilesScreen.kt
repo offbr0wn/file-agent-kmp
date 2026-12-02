@@ -87,16 +87,28 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
                         atRoot -> "Files"
                         else -> s.filesPath.substringAfterLast('/')
                     },
-                    style = SuiType.title, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = SuiType.title,
+                    color = c.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (!atRoot && !picking && s.filesPath.contains('/')) {
-                    Text(s.filesPath.substringBeforeLast('/').replace("/", " › "), style = SuiType.bodySm, color = c.textSoft,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        s.filesPath.substringBeforeLast('/').replace("/", " › "),
+                        style = SuiType.bodySm,
+                        color = c.textSoft,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (picking) {
-                Text("All", style = SuiType.labelSm, color = c.textSub,
-                    modifier = Modifier.clip(SuiShape.pill).clickable { vm.pickAllFiles() }.padding(horizontal = 12.dp, vertical = 8.dp))
+                Text(
+                    "All",
+                    style = SuiType.labelSm,
+                    color = c.textSub,
+                    modifier = Modifier.clip(SuiShape.pill).clickable { vm.pickAllFiles() }.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
             } else if (!atRoot) {
                 BarIcon(Icons.Outlined.CreateNewFolder, "New folder", enabled = !busy) { newFolder = true }
             }
@@ -109,9 +121,13 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
             }
         }
         s.filesError?.let {
-            Text(it, style = SuiType.bodySm, color = c.errorDark,
+            Text(
+                it,
+                style = SuiType.bodySm,
+                color = c.errorDark,
                 modifier = Modifier.padding(horizontal = SuiSpace.page, vertical = 8.dp).fillMaxWidth()
-                    .clip(SuiShape.row).background(c.errorLighter).padding(SuiSpace.inner))
+                    .clip(SuiShape.row).background(c.errorLighter).padding(SuiSpace.inner),
+            )
         }
         s.filesNote?.let { note ->
             Row(
@@ -131,7 +147,9 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
                 entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.textSoft, trackColor = c.tile)
                 entries.isEmpty() -> Text(
                     if (atRoot) "No folders yet. Add one in a chat." else "Empty folder",
-                    style = SuiType.body, color = c.textSoft, modifier = Modifier.align(Alignment.Center),
+                    style = SuiType.body,
+                    color = c.textSoft,
+                    modifier = Modifier.align(Alignment.Center),
                 )
                 else -> LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(entries, key = { it.path }) { e ->
@@ -151,7 +169,13 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
                         ) {
                             when {
                                 atRoot -> IconTile(
-                                    if (s.places.firstOrNull { it.name == e.name }?.type == "smb") Icons.Outlined.Dns else Icons.Outlined.PhoneAndroid,
+                                    if (s.places.firstOrNull { it.name == e.name }?.type ==
+                                        "smb"
+                                    ) {
+                                        Icons.Outlined.Dns
+                                    } else {
+                                        Icons.Outlined.PhoneAndroid
+                                    },
                                     size = 44.dp,
                                 )
                                 e.isDir -> IconTile(Icons.Outlined.Folder, c.brandDark, c.brandLighter, size = 44.dp)
@@ -160,12 +184,20 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
                             Spacer(Modifier.width(SuiSpace.inner))
                             Column(Modifier.weight(1f)) {
                                 Text(e.name, style = SuiType.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(metaFor(e, atRoot, s), style = SuiType.bodySm, color = c.textSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    metaFor(e, atRoot, s),
+                                    style = SuiType.bodySm,
+                                    color = c.textSoft,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                             if (!atRoot) {
                                 Spacer(Modifier.width(SuiSpace.inner))
                                 Box(
-                                    Modifier.size(SuiSpace.tap).clip(CircleShape).clickable(onClickLabel = if (on) "Unpick" else "Pick") { vm.toggleFilePick(e.path) },
+                                    Modifier.size(SuiSpace.tap).clip(CircleShape).clickable(onClickLabel = if (on) "Unpick" else "Pick") {
+                                        vm.toggleFilePick(e.path)
+                                    },
                                     contentAlignment = Alignment.Center,
                                 ) { RoundTick(on) }
                             }
@@ -181,16 +213,29 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
                 PillButton("Cancel", vm::cancelClip)
                 PillButton(
                     if (atRoot) "Open a folder" else "Move ${s.filesClip.size} here",
-                    vm::pasteHere, Modifier.weight(1f), icon = Icons.Outlined.DriveFileMove, primary = true, enabled = !atRoot && !busy,
+                    vm::pasteHere,
+                    Modifier.weight(1f),
+                    icon = Icons.Outlined.DriveFileMove,
+                    primary = true,
+                    enabled = !atRoot && !busy,
                 )
             }
         } else if (picking) {
             Row(Modifier.fillMaxWidth().padding(SuiSpace.pad), horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                 PillButton("Move", vm::cutPicked, Modifier.weight(1f), icon = Icons.Outlined.DriveFileMove, enabled = !busy)
                 if (s.filesPicked.size == 1) {
-                    PillButton("Rename", { rename = s.filesPicked.first() }, Modifier.weight(1f), icon = Icons.Outlined.Edit, enabled = !busy)
+                    PillButton("Rename", {
+                        rename = s.filesPicked.first()
+                    }, Modifier.weight(1f), icon = Icons.Outlined.Edit, enabled = !busy)
                 }
-                PillButton("Bin", vm::binPickedFiles, Modifier.weight(1f), icon = Icons.Outlined.DeleteOutline, danger = true, enabled = !busy)
+                PillButton(
+                    "Bin",
+                    vm::binPickedFiles,
+                    Modifier.weight(1f),
+                    icon = Icons.Outlined.DeleteOutline,
+                    danger = true,
+                    enabled = !busy,
+                )
             }
         }
     }
@@ -211,9 +256,16 @@ private fun metaFor(e: FileEntry, atRoot: Boolean, s: UiState): String = when {
     }
     e.isDir -> "Folder"
     else -> {
-        val date = if (e.modifiedMillis > 0) " · " + DateUtils.getRelativeTimeSpanString(
-            e.modifiedMillis, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE,
-        ) else ""
+        val date = if (e.modifiedMillis > 0) {
+            " · " + DateUtils.getRelativeTimeSpanString(
+                e.modifiedMillis,
+                System.currentTimeMillis(),
+                DateUtils.DAY_IN_MILLIS,
+                DateUtils.FORMAT_ABBREV_RELATIVE,
+            )
+        } else {
+            ""
+        }
         fileSize(e.sizeBytes) + date
     }
 }
@@ -246,13 +298,28 @@ private fun NameDialog(title: String, start: String, action: String, onClose: ()
         title = { Text(title, style = SuiType.title, color = c.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it; problem = null }, singleLine = true,
-                    shape = SuiShape.control, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        problem = null
+                    },
+                    singleLine = true,
+                    shape = SuiShape.control,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 problem?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
             }
         },
         confirmButton = {
-            PillButton(action, { problem = onSave(name); if (problem == null) onClose() }, primary = true, small = true, enabled = name.isNotBlank())
+            PillButton(action, {
+                problem = onSave(name)
+                if (problem ==
+                    null
+                ) {
+                    onClose()
+                }
+            }, primary = true, small = true, enabled = name.isNotBlank())
         },
         dismissButton = { PillButton("Cancel", onClose, small = true) },
     )

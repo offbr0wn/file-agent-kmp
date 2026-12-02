@@ -36,7 +36,9 @@ fun makeStore(app: Application, hosted: HostedAccount): Store = PlayStore(app, h
  * Only then is it acknowledged (Plus) or used up (top-up), so nothing is lost if the app closes:
  * Google refunds purchases that are never acknowledged.
  */
-private class PlayStore(app: Application, private val hosted: HostedAccount) : Store, PurchasesUpdatedListener {
+private class PlayStore(app: Application, private val hosted: HostedAccount) :
+    Store,
+    PurchasesUpdatedListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val connecting = Mutex()
     private val _prices = MutableStateFlow<Map<Product, String>>(emptyMap())
@@ -106,13 +108,23 @@ private class PlayStore(app: Application, private val hosted: HostedAccount) : S
         }
         if (sub) {
             hosted.lastPlayToken = p.purchaseToken
-            if (!p.isAcknowledged) client.acknowledgePurchase(
-                AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build(),
-            ) { }
+            if (!p.isAcknowledged) {
+                client.acknowledgePurchase(
+                    AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build(),
+                ) { }
+            }
         } else {
             client.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { _, _ -> }
         }
-        onChange(if (quiet) null else if (sub) "Plus is on. Thank you!" else "Top-up added. Thank you!")
+        onChange(
+            if (quiet) {
+                null
+            } else if (sub) {
+                "Plus is on. Thank you!"
+            } else {
+                "Top-up added. Thank you!"
+            },
+        )
     }
 
     private suspend fun connect(): Boolean = connecting.withLock {

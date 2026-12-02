@@ -33,9 +33,13 @@ class FakeFs(files: List<String>, dirs: List<String> = emptyList()) : FileSystem
     }
     override fun info(path: String) = list(parentOf(path)).firstOrNull { it.path == path }
     override fun exists(path: String) = path in fileSet || path in dirSet
-    override fun mkdirs(path: String) { dirSet += path }
+    override fun mkdirs(path: String) {
+        dirSet += path
+    }
     override fun move(from: String, to: String) {
-        check(!exists(to)); check(fileSet.remove(from)); fileSet += to
+        check(!exists(to))
+        check(fileSet.remove(from))
+        fileSet += to
     }
 }
 
@@ -54,14 +58,16 @@ class FileAgentTest {
     @Test
     fun plansThenExecutesThenUndoes() = runTest {
         val fs = FakeFs(listOf("Download/cv.pdf", "Download/cat.jpg"))
-        val llm = ScriptedLlm(listOf(
-            listOf("list_dir" to mapOf("path" to "Download")),
+        val llm = ScriptedLlm(
             listOf(
-                "propose_mkdir" to mapOf("path" to "Download/Docs"),
-                "propose_move" to mapOf("from" to "Download/cv.pdf", "to" to "Download/Docs/cv.pdf"),
+                listOf("list_dir" to mapOf("path" to "Download")),
+                listOf(
+                    "propose_mkdir" to mapOf("path" to "Download/Docs"),
+                    "propose_move" to mapOf("from" to "Download/cv.pdf", "to" to "Download/Docs/cv.pdf"),
+                ),
+                listOf("finish" to mapOf("summary" to "Moved CV")),
             ),
-            listOf("finish" to mapOf("summary" to "Moved CV")),
-        ))
+        )
         val plan = FileAgent(llm, fs).plan("tidy downloads")
         assertEquals(2, plan.actions.size)
         assertEquals("Moved CV", plan.summary)
@@ -77,10 +83,12 @@ class FileAgentTest {
     @Test
     fun plansMissingFolderForAMove() = runTest {
         val fs = FakeFs(listOf("Download/a.pdf"))
-        val llm = ScriptedLlm(listOf(
-            listOf("propose_move" to mapOf("from" to "Download/a.pdf", "to" to "Download/New/Deep/a.pdf")),
-            listOf("finish" to mapOf("summary" to "x")),
-        ))
+        val llm = ScriptedLlm(
+            listOf(
+                listOf("propose_move" to mapOf("from" to "Download/a.pdf", "to" to "Download/New/Deep/a.pdf")),
+                listOf("finish" to mapOf("summary" to "x")),
+            ),
+        )
         val actions = FileAgent(llm, fs).plan("x").actions
         assertEquals(2, actions.size)
         assertTrue(actions.first() is dev.fileagent.agent.PlannedAction.Mkdir)
@@ -89,10 +97,12 @@ class FileAgentTest {
     @Test
     fun rejectsMoveIntoMissingPlace() = runTest {
         val fs = FakeFs(listOf("Download/a.pdf"))
-        val llm = ScriptedLlm(listOf(
-            listOf("propose_move" to mapOf("from" to "Download/a.pdf", "to" to "Nope/a.pdf")),
-            listOf("finish" to mapOf("summary" to "x")),
-        ))
+        val llm = ScriptedLlm(
+            listOf(
+                listOf("propose_move" to mapOf("from" to "Download/a.pdf", "to" to "Nope/a.pdf")),
+                listOf("finish" to mapOf("summary" to "x")),
+            ),
+        )
         assertTrue(FileAgent(llm, fs).plan("x").actions.isEmpty())
     }
 
@@ -109,14 +119,16 @@ class FileAgentTest {
     fun chatSurvivesSaveAndRestore() = runTest {
         val fs = FakeFs(listOf("Download/cv.pdf"))
         val remembered = mutableListOf<String>()
-        val llm = ScriptedLlm(listOf(
+        val llm = ScriptedLlm(
             listOf(
-                "remember" to mapOf("fact" to "CVs go in Docs"),
-                "propose_mkdir" to mapOf("path" to "Download/Docs"),
-                "propose_move" to mapOf("from" to "Download/cv.pdf", "to" to "Download/Docs/cv.pdf"),
+                listOf(
+                    "remember" to mapOf("fact" to "CVs go in Docs"),
+                    "propose_mkdir" to mapOf("path" to "Download/Docs"),
+                    "propose_move" to mapOf("from" to "Download/cv.pdf", "to" to "Download/Docs/cv.pdf"),
+                ),
+                listOf("finish" to mapOf("summary" to "Moved CV")),
             ),
-            listOf("finish" to mapOf("summary" to "Moved CV")),
-        ))
+        )
         val agent = FileAgent(llm, fs, onRemember = { remembered += it })
         val session = agent.newSession("tidy")
         agent.run(session)
@@ -132,13 +144,17 @@ class FileAgentTest {
     @Test
     fun savedChatsLeaveOutPictureData() {
         val big = "A".repeat(50_000)
-        val msg = JsonObject(mapOf(
-            "role" to JsonPrimitive("user"),
-            "content" to JsonArray(listOf(
-                JsonObject(mapOf("type" to JsonPrimitive("image"), "source" to JsonObject(mapOf("data" to JsonPrimitive(big))))),
-                JsonObject(mapOf("type" to JsonPrimitive("text"), "text" to JsonPrimitive("sort these"))),
-            )),
-        ))
+        val msg = JsonObject(
+            mapOf(
+                "role" to JsonPrimitive("user"),
+                "content" to JsonArray(
+                    listOf(
+                        JsonObject(mapOf("type" to JsonPrimitive("image"), "source" to JsonObject(mapOf("data" to JsonPrimitive(big))))),
+                        JsonObject(mapOf("type" to JsonPrimitive("text"), "text" to JsonPrimitive("sort these"))),
+                    ),
+                ),
+            ),
+        )
         val out = FileAgent.withoutPictureData(msg).toString()
         assertTrue(!out.contains(big), "picture data should be gone")
         assertTrue(out.contains("A picture the user sent earlier"))
@@ -151,10 +167,12 @@ class FileAgentTest {
     @Test
     fun deleteGoesToBinAndUndoBringsItBack() = runTest {
         val fs = FakeFs(listOf("Download/old.apk", "Download/keep.pdf"))
-        val llm = ScriptedLlm(listOf(
-            listOf("propose_delete" to mapOf("path" to "Download/old.apk", "reason" to "duplicate")),
-            listOf("finish" to mapOf("summary" to "Bin one APK")),
-        ))
+        val llm = ScriptedLlm(
+            listOf(
+                listOf("propose_delete" to mapOf("path" to "Download/old.apk", "reason" to "duplicate")),
+                listOf("finish" to mapOf("summary" to "Bin one APK")),
+            ),
+        )
         val plan = FileAgent(llm, fs).plan("delete old apks")
         assertEquals(listOf(PlannedAction.Delete("Download/old.apk", "duplicate")), plan.actions)
 

@@ -39,11 +39,7 @@ class AnthropicClient(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    override suspend fun complete(
-        system: String,
-        messages: List<JsonObject>,
-        tools: List<ToolSpec>,
-    ): AssistantTurn {
+    override suspend fun complete(system: String, messages: List<JsonObject>, tools: List<ToolSpec>): AssistantTurn {
         val body = buildJsonObject {
             put("model", model)
             put("max_tokens", maxTokens)

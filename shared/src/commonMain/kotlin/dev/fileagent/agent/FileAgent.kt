@@ -13,7 +13,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -21,6 +20,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Looks inside photos, videos and music for the AI. The app provides it (Android media tools).
@@ -28,6 +28,7 @@ import kotlinx.serialization.json.putJsonObject
 interface MediaInspector {
     /** Details like size in pixels, length, frame rate, camera, date taken. Null if not a media file. */
     suspend fun details(path: String): String?
+
     /** Pictures of the file: the photo itself, or a few frames from across a video. Empty if it can't. */
     suspend fun look(path: String): List<FileAgent.ImageInput>
 }
@@ -99,8 +100,7 @@ class FileAgent(
     fun newSession(request: String, images: List<ImageInput> = emptyList()): Session =
         Session(request).also { it.messages += userContent(request, images) }
 
-    suspend fun plan(request: String, onEvent: (AgentEvent) -> Unit = {}): Plan =
-        run(newSession(request), onEvent)
+    suspend fun plan(request: String, onEvent: (AgentEvent) -> Unit = {}): Plan = run(newSession(request), onEvent)
 
     /**
      * Ask about (or change) the current plan in the same conversation.
@@ -116,7 +116,8 @@ class FileAgent(
             session,
             "New message from the user (the current plan has ${session.actions.size} changes): $question\n" +
                 "Reply briefly. If the question is about files (what's in them, their size in pixels, length), " +
-                "use list_dir, file_details or look_at first, never answer from memory. If they want file changes, use the tools (unpropose to remove planned " +
+                "use list_dir, file_details or look_at first, never answer from memory. " +
+                "If they want file changes, use the tools (unpropose to remove planned " +
                 "changes, propose_mkdir / propose_move to add them), then call finish with a one-line summary.",
             images,
         )
@@ -168,7 +169,10 @@ class FileAgent(
             val results = turn.toolCalls.map { call ->
                 val (output, isError) = runCatching {
                     when (call.name) {
-                        "look_at" -> lookAt(call, onEvent).let { (text, blocks) -> pictures[call.id] = blocks; text }
+                        "look_at" -> lookAt(call, onEvent).let { (text, blocks) ->
+                            pictures[call.id] = blocks
+                            text
+                        }
                         "file_details" -> fileDetails(call, onEvent)
                         else -> runTool(call, actions, onEvent)
                     }
@@ -188,10 +192,16 @@ class FileAgent(
                             put("type", "tool_result")
                             put("tool_use_id", id)
                             val blocks = pictures[id].orEmpty()
-                            if (blocks.isEmpty()) put("content", res.first)
-                            else putJsonArray("content") {
-                                addJsonObject { put("type", "text"); put("text", res.first) }
-                                blocks.forEach { add(it) }
+                            if (blocks.isEmpty()) {
+                                put("content", res.first)
+                            } else {
+                                putJsonArray("content") {
+                                    addJsonObject {
+                                        put("type", "text")
+                                        put("text", res.first)
+                                    }
+                                    blocks.forEach { add(it) }
+                                }
                             }
                             if (res.second) put("is_error", true)
                         }
@@ -238,9 +248,22 @@ class FileAgent(
         val parts = mutableListOf<String>()
         for (path in paths) {
             val e = fs.info(path)
-            if (e == null) { parts += "$path: not found"; continue }
-            val basic = "$path\nsize: ${readableSize(e.sizeBytes)} (${e.sizeBytes} bytes)\nmodified: ${readableTime(e.modifiedMillis)}\ntype: ${e.extension.ifBlank { "none" }}"
-            val more = try { media?.details(path) } catch (c: CancellationException) { throw c } catch (t: Throwable) { null }
+            if (e == null) {
+                parts += "$path: not found"
+                continue
+            }
+            val basic = "$path\nsize: ${readableSize(
+                e.sizeBytes,
+            )} (${e.sizeBytes} bytes)\nmodified: ${readableTime(e.modifiedMillis)}\ntype: ${e.extension.ifBlank {
+                "none"
+            }}"
+            val more = try {
+                media?.details(path)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                null
+            }
             parts += if (more.isNullOrBlank()) basic else "$basic\n$more"
         }
         return parts.joinToString("\n\n")
@@ -258,10 +281,22 @@ class FileAgent(
         val blocks = mutableListOf<JsonObject>()
         val notes = mutableListOf<String>()
         for (path in paths) {
-            val pics = try { media.look(path) } catch (c: CancellationException) { throw c } catch (t: Throwable) { emptyList() }
+            val pics = try {
+                media.look(path)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                emptyList()
+            }
                 .take(MAX_FRAMES)
-            if (pics.isEmpty()) { notes += "$path: can't look inside this file"; continue }
-            if (blocks.size + pics.size > MAX_PICTURES) { notes += "$path: skipped, too many pictures at once"; continue }
+            if (pics.isEmpty()) {
+                notes += "$path: can't look inside this file"
+                continue
+            }
+            if (blocks.size + pics.size > MAX_PICTURES) {
+                notes += "$path: skipped, too many pictures at once"
+                continue
+            }
             blocks += buildJsonObject {
                 put("type", "text")
                 put("text", if (pics.size == 1) "$path:" else "$path (${pics.size} frames from start to end):")
@@ -288,27 +323,40 @@ class FileAgent(
         }
     }
 
-    private fun runTool(
-        call: ToolCall,
-        actions: MutableList<PlannedAction>,
-        onEvent: (AgentEvent) -> Unit,
-    ): String = when (call.name) {
+    private fun runTool(call: ToolCall, actions: MutableList<PlannedAction>, onEvent: (AgentEvent) -> Unit): String = when (call.name) {
         "list_dir" -> {
             val path = call.str("path").orEmpty()
             onEvent(AgentEvent.ToolUsed("list_dir", path.ifBlank { "/" }))
             val entries = fs.list(path).sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
             val shown = entries.take(maxListing).joinToString("\n") {
-                if (it.isDir) "[dir]  ${it.path}"
-                else "[file] ${it.path}  ${readableSize(it.sizeBytes)}  modified ${readableTime(it.modifiedMillis)}"
+                if (it.isDir) {
+                    "[dir]  ${it.path}"
+                } else {
+                    "[file] ${it.path}  ${readableSize(it.sizeBytes)}  modified ${readableTime(it.modifiedMillis)}"
+                }
             }
             val more = entries.size - maxListing
-            if (entries.isEmpty()) "(empty)" else if (more > 0) "$shown\n...and $more more" else shown
+            if (entries.isEmpty()) {
+                "(empty)"
+            } else if (more > 0) {
+                "$shown\n...and $more more"
+            } else {
+                shown
+            }
         }
 
         "file_info" -> {
             val path = call.req("path")
             onEvent(AgentEvent.ToolUsed("file_info", path))
-            fs.info(path)?.let { "${it.path}\n${if (it.isDir) "folder" else "file, ${readableSize(it.sizeBytes)}"}\nmodified ${readableTime(it.modifiedMillis)}" }
+            fs.info(path)?.let {
+                "${it.path}\n${if (it.isDir) {
+                    "folder"
+                } else {
+                    "file, ${readableSize(
+                        it.sizeBytes,
+                    )}"
+                }}\nmodified ${readableTime(it.modifiedMillis)}"
+            }
                 ?: error("Not found: $path")
         }
 
@@ -317,7 +365,8 @@ class FileAgent(
             val planned = plannedDestinations(actions)
             require(!fs.exists(path) && path !in planned) { "Already exists or already planned: $path" }
             PlannedAction.Mkdir(path, call.str("reason").orEmpty()).also {
-                actions += it; onEvent(AgentEvent.Proposed(it))
+                actions += it
+                onEvent(AgentEvent.Proposed(it))
             }
             "Planned folder $path"
         }
@@ -338,11 +387,13 @@ class FileAgent(
             require(to.contains('/') && fs.exists(place)) { "No place called $place. Call list_dir with \"\" to see places." }
             if (parent.contains('/') && !fs.exists(parent) && parent !in planned) {
                 PlannedAction.Mkdir(parent, "Folder for moved files").also {
-                    actions += it; onEvent(AgentEvent.Proposed(it))
+                    actions += it
+                    onEvent(AgentEvent.Proposed(it))
                 }
             }
             PlannedAction.Move(from, to, call.str("reason").orEmpty()).also {
-                actions += it; onEvent(AgentEvent.Proposed(it))
+                actions += it
+                onEvent(AgentEvent.Proposed(it))
             }
             "Planned move $from -> $to"
         }
@@ -357,7 +408,8 @@ class FileAgent(
                 "Already planned: $path"
             }
             PlannedAction.Delete(path, call.str("reason").orEmpty()).also {
-                actions += it; onEvent(AgentEvent.Proposed(it))
+                actions += it
+                onEvent(AgentEvent.Proposed(it))
             }
             "Planned delete $path (goes to the bin, can be undone)"
         }
@@ -401,18 +453,16 @@ class FileAgent(
         else -> error("Unknown tool ${call.name}")
     }
 
-    private fun plannedDestinations(actions: List<PlannedAction>): Set<String> =
-        actions.mapNotNull {
-            when (it) {
-                is PlannedAction.Move -> it.to
-                is PlannedAction.Mkdir -> it.path
-                is PlannedAction.Delete -> null
-            }
-        }.toSet()
+    private fun plannedDestinations(actions: List<PlannedAction>): Set<String> = actions.mapNotNull {
+        when (it) {
+            is PlannedAction.Move -> it.to
+            is PlannedAction.Mkdir -> it.path
+            is PlannedAction.Delete -> null
+        }
+    }.toSet()
 
     private fun ToolCall.str(key: String) = input[key]?.jsonPrimitive?.contentOrNull
-    private fun ToolCall.req(key: String) =
-        str(key)?.takeIf { it.isNotBlank() } ?: error("Missing '$key'")
+    private fun ToolCall.req(key: String) = str(key)?.takeIf { it.isNotBlank() } ?: error("Missing '$key'")
 
     companion object {
         private val snapshotJson = Json { ignoreUnknownKeys = true }
@@ -434,14 +484,19 @@ class FileAgent(
                 type(b) == "image" || (type(b) == "tool_result" && ((b as JsonObject)["content"] as? JsonArray)?.let(::hasPictures) == true)
             }
             if (!hasPictures(content)) return m
-            fun strip(a: JsonArray, note: String): JsonArray = JsonArray(a.map { b ->
-                when {
-                    type(b) == "image" -> buildJsonObject { put("type", "text"); put("text", note) }
-                    type(b) == "tool_result" && (b as JsonObject)["content"] is JsonArray ->
-                        JsonObject(b + ("content" to strip(b["content"] as JsonArray, "[A picture looked at earlier]")))
-                    else -> b
-                }
-            })
+            fun strip(a: JsonArray, note: String): JsonArray = JsonArray(
+                a.map { b ->
+                    when {
+                        type(b) == "image" -> buildJsonObject {
+                            put("type", "text")
+                            put("text", note)
+                        }
+                        type(b) == "tool_result" && (b as JsonObject)["content"] is JsonArray ->
+                            JsonObject(b + ("content" to strip(b["content"] as JsonArray, "[A picture looked at earlier]")))
+                        else -> b
+                    }
+                },
+            )
             return JsonObject(m + ("content" to strip(content, "[A picture the user sent earlier]")))
         }
 
@@ -468,19 +523,25 @@ class FileAgent(
         }
 
         /** A user message: plain text, or pictures followed by the text. */
-        private fun userContent(text: String, images: List<ImageInput>) =
-            if (images.isEmpty()) userText(text) else buildJsonObject {
+        private fun userContent(text: String, images: List<ImageInput>) = if (images.isEmpty()) {
+            userText(text)
+        } else {
+            buildJsonObject {
                 put("role", "user")
                 put("content", JsonArray(images.map { imageBlock(it) } + textBlock(text)))
             }
+        }
 
         private fun imageBlock(img: ImageInput) = buildJsonObject {
             put("type", "image")
-            put("source", buildJsonObject {
-                put("type", "base64")
-                put("media_type", img.mediaType)
-                put("data", img.base64)
-            })
+            put(
+                "source",
+                buildJsonObject {
+                    put("type", "base64")
+                    put("media_type", img.mediaType)
+                    put("data", img.base64)
+                },
+            )
         }
 
         /** Adds user text (and pictures), merging into the last user message so roles keep alternating. */
@@ -508,7 +569,6 @@ class FileAgent(
             put("type", "text")
             put("text", text)
         }
-
 
         val SYSTEM_PROMPT = """
             You are a careful file organiser running on an Android phone, used like a chat assistant.
@@ -553,16 +613,18 @@ class FileAgent(
         const val NUDGE = "Please use the tools now: call list_dir on the relevant folder, " +
             "then propose_mkdir / propose_move for the changes, then finish."
 
-        private fun schema(vararg props: Pair<String, String>, required: List<String>) =
-            buildJsonObject {
-                put("type", "object")
-                putJsonObject("properties") {
-                    props.forEach { (name, desc) ->
-                        putJsonObject(name) { put("type", "string"); put("description", desc) }
+        private fun schema(vararg props: Pair<String, String>, required: List<String>) = buildJsonObject {
+            put("type", "object")
+            putJsonObject("properties") {
+                props.forEach { (name, desc) ->
+                    putJsonObject(name) {
+                        put("type", "string")
+                        put("description", desc)
                     }
                 }
-                putJsonArray("required") { required.forEach { add(JsonPrimitive(it)) } }
             }
+            putJsonArray("required") { required.forEach { add(JsonPrimitive(it)) } }
+        }
 
         private const val MAX_SHOWN = 60
         private const val MAX_LOOK = 6
@@ -570,21 +632,47 @@ class FileAgent(
         private const val MAX_PICTURES = 16
 
         val TOOLS = listOf(
-            ToolSpec("list_dir", "List files and folders in a directory. Use \"\" for the root.",
-                schema("path" to "Relative directory path", required = emptyList())),
-            ToolSpec("file_info", "Get size and modified time for one path.",
-                schema("path" to "Relative path", required = listOf("path"))),
-            ToolSpec("propose_mkdir", "Plan creating a folder. Not executed until the user approves.",
-                schema("path" to "Folder to create", "reason" to "Why", required = listOf("path"))),
-            ToolSpec("propose_move", "Plan moving or renaming a file or folder, also between places (phone to NAS). Missing destination folders are created for you. Not executed until approved.",
-                schema("from" to "Current path", "to" to "New full path", "reason" to "Why",
-                    required = listOf("from", "to"))),
-            ToolSpec("propose_delete", "Plan deleting a file or folder (moved to the bin, can be undone). Not executed until approved.",
-                schema("path" to "Path to delete", "reason" to "Why, a few words", required = listOf("path"))),
-            ToolSpec("unpropose", "Remove planned changes for a path (matches a move's from/to or a planned folder).",
-                schema("path" to "Path used in the planned change", required = listOf("path"))),
-            ToolSpec("remember", "Save a short fact for future chats. Use only when the user asks you to remember something or states a lasting preference.",
-                schema("fact" to "The fact, one short sentence", required = listOf("fact"))),
+            ToolSpec(
+                "list_dir",
+                "List files and folders in a directory. Use \"\" for the root.",
+                schema("path" to "Relative directory path", required = emptyList()),
+            ),
+            ToolSpec(
+                "file_info",
+                "Get size and modified time for one path.",
+                schema("path" to "Relative path", required = listOf("path")),
+            ),
+            ToolSpec(
+                "propose_mkdir",
+                "Plan creating a folder. Not executed until the user approves.",
+                schema("path" to "Folder to create", "reason" to "Why", required = listOf("path")),
+            ),
+            ToolSpec(
+                "propose_move",
+                "Plan moving or renaming a file or folder, also between places (phone to NAS). " +
+                    "Missing destination folders are created for you. Not executed until approved.",
+                schema(
+                    "from" to "Current path",
+                    "to" to "New full path",
+                    "reason" to "Why",
+                    required = listOf("from", "to"),
+                ),
+            ),
+            ToolSpec(
+                "propose_delete",
+                "Plan deleting a file or folder (moved to the bin, can be undone). Not executed until approved.",
+                schema("path" to "Path to delete", "reason" to "Why, a few words", required = listOf("path")),
+            ),
+            ToolSpec(
+                "unpropose",
+                "Remove planned changes for a path (matches a move's from/to or a planned folder).",
+                schema("path" to "Path used in the planned change", required = listOf("path")),
+            ),
+            ToolSpec(
+                "remember",
+                "Save a short fact for future chats. Use only when the user asks you to remember something or states a lasting preference.",
+                schema("fact" to "The fact, one short sentence", required = listOf("fact")),
+            ),
             ToolSpec(
                 "show_files",
                 "Show files to the user as pictures in the chat (photo and video thumbnails, app icons). They can open " +
@@ -624,7 +712,8 @@ class FileAgent(
             ),
             ToolSpec(
                 "file_details",
-                "Details of photos, videos and music: size in pixels, length, frame rate, format, camera, date taken, plus file size and date. Up to 10 files.",
+                "Details of photos, videos and music: size in pixels, length, frame rate, format, camera, date taken, " +
+                    "plus file size and date. Up to 10 files.",
                 buildJsonObject {
                     put("type", "object")
                     putJsonObject("properties") {
@@ -637,8 +726,11 @@ class FileAgent(
                     putJsonArray("required") { add(JsonPrimitive("paths")) }
                 },
             ),
-            ToolSpec("finish", "Finish planning.",
-                schema("summary" to "Under 8 simple words, e.g. Photos and PDFs into folders", required = listOf("summary"))),
+            ToolSpec(
+                "finish",
+                "Finish planning.",
+                schema("summary" to "Under 8 simple words, e.g. Photos and PDFs into folders", required = listOf("summary")),
+            ),
         )
     }
 }

@@ -5,9 +5,9 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import com.hierynomus.mserref.NtStatus
 import com.hierynomus.mssmb2.SMBApiException
-import dev.fileagent.fs.Smb
 import com.rapid7.client.dcerpc.mssrvs.ServerService
 import com.rapid7.client.dcerpc.transport.SMBTransportFactories
+import dev.fileagent.fs.Smb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,7 +15,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -47,14 +46,23 @@ class NasScanner(private val context: Context) {
         if (scope != null) return
         val s = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scope = it }
         _found.value = emptyList()
-        announced.clear(); probed.clear(); showProbed = false
+        announced.clear()
+        probed.clear()
+        showProbed = false
         router = gateway()
         _scanning.value = true
         startNsd(s)
         s.launch { probeSubnet() }
         // Give announcements a few seconds before falling back to the port scan.
-        s.launch { delay(4_000); showProbed = true; publish() }
-        s.launch { delay(12_000); _scanning.value = false }
+        s.launch {
+            delay(4_000)
+            showProbed = true
+            publish()
+        }
+        s.launch {
+            delay(12_000)
+            _scanning.value = false
+        }
     }
 
     fun stop() {
@@ -70,7 +78,9 @@ class NasScanner(private val context: Context) {
     // Drives that announce themselves as file servers (mDNS), and hosts that only have the SMB port open.
     private val announced = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val probed = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     @Volatile private var router: String? = null
+
     @Volatile private var showProbed = false
 
     /**
@@ -79,7 +89,13 @@ class NasScanner(private val context: Context) {
      * only a fallback, and the router is never shown.
      */
     private fun publish() {
-        val pick = if (announced.isNotEmpty()) announced else if (showProbed) probed else emptyMap()
+        val pick = if (announced.isNotEmpty()) {
+            announced
+        } else if (showProbed) {
+            probed
+        } else {
+            emptyMap()
+        }
         _found.value = pick.filterKeys { it != router }.map { (host, name) -> FoundNas(name, host) }.sortedBy { it.name.lowercase() }
     }
 
@@ -108,14 +124,17 @@ class NasScanner(private val context: Context) {
     private suspend fun resolve(manager: NsdManager, info: NsdServiceInfo) {
         val host = withTimeoutOrNull(5_000) {
             kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
-                manager.resolveService(info, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
-                        if (cont.isActive) cont.resume(null) {}
-                    }
-                    override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
-                        if (cont.isActive) cont.resume(ipv4Of(serviceInfo)) {}
-                    }
-                })
+                manager.resolveService(
+                    info,
+                    object : NsdManager.ResolveListener {
+                        override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                            if (cont.isActive) cont.resume(null) {}
+                        }
+                        override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
+                            if (cont.isActive) cont.resume(ipv4Of(serviceInfo)) {}
+                        }
+                    },
+                )
             }
         } ?: return
         add(info.serviceName, host)
@@ -137,20 +156,24 @@ class NasScanner(private val context: Context) {
             scope!!.launch {
                 if (ip == mine || ip == router) return@launch
                 val open = runCatching {
-                    Socket().use { it.connect(InetSocketAddress(ip, 445), 250); true }
+                    Socket().use {
+                        it.connect(InetSocketAddress(ip, 445), 250)
+                        true
+                    }
                 }.getOrDefault(false)
-                if (open) { probed[ip] = netbiosName(ip) ?: ip; publish() }
+                if (open) {
+                    probed[ip] = netbiosName(ip) ?: ip
+                    publish()
+                }
             }
         }
         jobs.forEach { it.join() }
     }
 
     /** The device's own name (NetBIOS, like SHASHANK-NAS); falls back to reverse DNS. */
-    private fun netbiosName(ip: String): String? =
-        nbstat(ip) ?: runCatching {
-            InetAddress.getByName(ip).canonicalHostName.takeIf { it != ip }?.substringBefore('.')
-        }.getOrNull()
-
+    private fun netbiosName(ip: String): String? = nbstat(ip) ?: runCatching {
+        InetAddress.getByName(ip).canonicalHostName.takeIf { it != ip }?.substringBefore('.')
+    }.getOrNull()
 
     /** The router's address, so it can be left out. */
     private fun gateway(): String? = runCatching {
@@ -218,36 +241,43 @@ class NasScanner(private val context: Context) {
     }
 }
 
-    /** NetBIOS "node status" query on UDP 137: the same way Windows and file apps learn a device's name. */
+/** NetBIOS "node status" query on UDP 137: the same way Windows and file apps learn a device's name. */
 internal fun nbstat(ip: String): String? = runCatching {
-        val q = java.io.ByteArrayOutputStream().apply {
-            write(byteArrayOf(0x13, 0x37, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0))
-            write(0x20)
-            // "*" padded to 16 bytes, each half-byte written as 'A' + value.
-            val nm = ByteArray(16).also { it[0] = '*'.code.toByte() }
-            nm.forEach { b -> val v = b.toInt() and 0xff; write('A'.code + (v shr 4)); write('A'.code + (v and 0xf)) }
-            write(0)
-            write(byteArrayOf(0, 0x21, 0, 1))
-        }.toByteArray()
-        java.net.DatagramSocket().use { sock ->
-            sock.soTimeout = 700
-            sock.send(java.net.DatagramPacket(q, q.size, InetAddress.getByName(ip), 137))
-            val buf = ByteArray(1024)
-            val pkt = java.net.DatagramPacket(buf, buf.size)
-            sock.receive(pkt)
-            val count = buf[56].toInt() and 0xff
-            (0 until count).map { 57 + it * 18 }.firstNotNullOfOrNull { off ->
-                if (off + 18 > pkt.length) return@firstNotNullOfOrNull null
-                val suffix = buf[off + 15].toInt() and 0xff
-                val group = (buf[off + 16].toInt() and 0x80) != 0
-                if (suffix == 0 && !group) String(buf, off, 15, Charsets.US_ASCII).trim() else null
-            }?.takeIf { it.isNotBlank() }
+    val q = java.io.ByteArrayOutputStream().apply {
+        write(byteArrayOf(0x13, 0x37, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0))
+        write(0x20)
+        // "*" padded to 16 bytes, each half-byte written as 'A' + value.
+        val nm = ByteArray(16).also { it[0] = '*'.code.toByte() }
+        nm.forEach { b ->
+            val v = b.toInt() and 0xff
+            write('A'.code + (v shr 4))
+            write('A'.code + (v and 0xf))
         }
-    }.getOrNull()
+        write(0)
+        write(byteArrayOf(0, 0x21, 0, 1))
+    }.toByteArray()
+    java.net.DatagramSocket().use { sock ->
+        sock.soTimeout = 700
+        sock.send(java.net.DatagramPacket(q, q.size, InetAddress.getByName(ip), 137))
+        val buf = ByteArray(1024)
+        val pkt = java.net.DatagramPacket(buf, buf.size)
+        sock.receive(pkt)
+        val count = buf[56].toInt() and 0xff
+        (0 until count).map { 57 + it * 18 }.firstNotNullOfOrNull { off ->
+            if (off + 18 > pkt.length) return@firstNotNullOfOrNull null
+            val suffix = buf[off + 15].toInt() and 0xff
+            val group = (buf[off + 16].toInt() and 0x80) != 0
+            if (suffix == 0 && !group) String(buf, off, 15, Charsets.US_ASCII).trim() else null
+        }?.takeIf { it.isNotBlank() }
+    }
+}.getOrNull()
 
 /** True when something answers on the file-sharing port: the NAS is on and on this network. */
 internal fun nasReachable(host: String): Boolean = runCatching {
-    Socket().use { it.connect(InetSocketAddress(host, 445), 700); true }
+    Socket().use {
+        it.connect(InetSocketAddress(host, 445), 700)
+        true
+    }
 }.getOrDefault(false)
 
 /** The name the NAS gives itself during sign-in, read loosely so library changes can't break the build. */

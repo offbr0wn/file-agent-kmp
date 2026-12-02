@@ -1,0 +1,19 @@
+# Code style for Kotlin, checked by ktlint on every pull request.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+
+[*.{kt,kts}]
+# IntelliJ style: the closest to how this code is already written.
+ktlint_code_style = intellij_idea
+max_line_length = 140
+# Compose screens are functions named like classes (AgentScreen, SettingRow).
+ktlint_function_naming_ignore_when_annotated_with = Composable
+
+[*.{yml,yaml,json,toml}]
+indent_size = 2

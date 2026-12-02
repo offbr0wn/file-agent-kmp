@@ -1,32 +1,14 @@
 package dev.fileagent.app.ui
 
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import android.net.Uri
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import dev.fileagent.app.R
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import android.speech.tts.TextToSpeech
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,11 +17,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -59,39 +44,43 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
@@ -102,6 +91,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -114,6 +104,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -122,10 +113,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -141,6 +140,7 @@ import dev.fileagent.app.ChatItem
 import dev.fileagent.app.FoundNas
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.Provider
+import dev.fileagent.app.R
 import dev.fileagent.app.UiState
 import kotlinx.coroutines.launch
 
@@ -199,8 +199,11 @@ private fun SignInPage(vm: AgentViewModel, s: UiState, reason: String) {
         Modifier.fillMaxSize().background(c.page).safeDrawingPadding().padding(horizontal = SuiSpace.page + 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Image(painterResource(R.drawable.ic_logo), contentDescription = "File Agent logo",
-            modifier = Modifier.size(80.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF161616)))
+        Image(
+            painterResource(R.drawable.ic_logo),
+            contentDescription = "File Agent logo",
+            modifier = Modifier.size(80.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF161616)),
+        )
         Spacer(Modifier.height(SuiSpace.section))
         Text("Sign in", style = SuiType.display, color = c.text)
         Spacer(Modifier.height(8.dp))
@@ -209,15 +212,23 @@ private fun SignInPage(vm: AgentViewModel, s: UiState, reason: String) {
         GateLine(Icons.Outlined.AutoAwesome, "Plus and top-ups")
         GateLine(Icons.Outlined.CloudUpload, "Back up your chats")
         GateLine(Icons.Outlined.PhoneAndroid, "Keep them on any phone")
-        GateLine(Icons.Outlined.Lock, if (vm.usesEmailSignIn) "No password. We don't keep your email" else "No email or name kept on our server")
+        GateLine(
+            Icons.Outlined.Lock,
+            if (vm.usesEmailSignIn) "No password. We don't keep your email" else "No email or name kept on our server",
+        )
         Spacer(Modifier.height(SuiSpace.section + 8.dp))
         // Play version: Google first, with email as a fallback (also how app reviewers sign in).
         var useEmail by remember { mutableStateOf(vm.usesEmailSignIn) }
-        if (useEmail) EmailSignIn(vm, s) else {
+        if (useEmail) {
+            EmailSignIn(vm, s)
+        } else {
             PillButton(
                 if (s.signingIn) "Signing in…" else "Continue with Google",
-                { activity?.let { vm.signIn(it) } }, Modifier.fillMaxWidth(),
-                primary = true, icon = Icons.Outlined.AccountCircle, enabled = !s.signingIn && activity != null,
+                { activity?.let { vm.signIn(it) } },
+                Modifier.fillMaxWidth(),
+                primary = true,
+                icon = Icons.Outlined.AccountCircle,
+                enabled = !s.signingIn && activity != null,
             )
             Spacer(Modifier.height(8.dp))
             PillButton("Use email instead", { useEmail = true }, Modifier.fillMaxWidth())
@@ -240,8 +251,11 @@ private fun EmailSignIn(vm: AgentViewModel, s: UiState) {
     var email by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = c.primary, unfocusedBorderColor = c.stroke,
-        focusedTextColor = c.text, unfocusedTextColor = c.text, cursorColor = c.primary,
+        focusedBorderColor = c.primary,
+        unfocusedBorderColor = c.stroke,
+        focusedTextColor = c.text,
+        unfocusedTextColor = c.text,
+        cursorColor = c.primary,
     )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (s.codeSentTo == null) {
@@ -251,21 +265,37 @@ private fun EmailSignIn(vm: AgentViewModel, s: UiState) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { vm.emailStart(email) }),
             )
-            PillButton(if (s.signingIn) "Sending…" else "Email me a code", { vm.emailStart(email) }, Modifier.fillMaxWidth(),
-                primary = true, enabled = !s.signingIn && "@" in email)
+            PillButton(
+                if (s.signingIn) "Sending…" else "Email me a code",
+                { vm.emailStart(email) },
+                Modifier.fillMaxWidth(),
+                primary = true,
+                enabled = !s.signingIn && "@" in email,
+            )
         } else {
             Text("We sent a 6-digit code to ${s.codeSentTo}", style = SuiType.body, color = c.textSub)
             OutlinedTextField(
-                code, { v -> code = v.filter { it.isDigit() }.take(6); if (code.length == 6) vm.emailVerify(code) },
+                code, { v ->
+                    code = v.filter { it.isDigit() }.take(6)
+                    if (code.length == 6) vm.emailVerify(code)
+                },
                 Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("Code") }, shape = SuiShape.row, colors = fieldColors,
                 textStyle = SuiType.title.copy(letterSpacing = 6.sp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { vm.emailVerify(code) }),
             )
-            PillButton(if (s.signingIn) "Checking…" else "Sign in", { vm.emailVerify(code) }, Modifier.fillMaxWidth(),
-                primary = true, enabled = !s.signingIn && code.length == 6)
-            PillButton("Send a new code", { code = ""; vm.emailStart(s.codeSentTo) }, Modifier.fillMaxWidth(), small = true, enabled = !s.signingIn)
+            PillButton(
+                if (s.signingIn) "Checking…" else "Sign in",
+                { vm.emailVerify(code) },
+                Modifier.fillMaxWidth(),
+                primary = true,
+                enabled = !s.signingIn && code.length == 6,
+            )
+            PillButton("Send a new code", {
+                code = ""
+                vm.emailStart(s.codeSentTo)
+            }, Modifier.fillMaxWidth(), small = true, enabled = !s.signingIn)
         }
     }
 }
@@ -280,7 +310,7 @@ private fun Gate(onGrant: () -> Unit) = BoldAccess(granted = false, onGrant = on
  * at the bottom with progress, one dark button and an optional quiet second button.
  */
 @Composable
-private fun BoldStep(
+internal fun BoldStep(
     title: String,
     accent: String,
     sub: String,
@@ -303,15 +333,26 @@ private fun BoldStep(
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Row(Modifier.fillMaxWidth().height(SuiSpace.tap), verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) Box(Modifier.offset(x = (-12).dp).size(SuiSpace.tap).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack),
-                    contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ArrowBack, "Back", tint = c.text) }
+                if (onBack !=
+                    null
+                ) {
+                    Box(
+                        Modifier.offset(
+                            x = (-12).dp,
+                        ).size(SuiSpace.tap).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.ArrowBack, "Back", tint = c.text) }
+                }
                 Spacer(Modifier.weight(1f))
                 if (step != null) Text("$step of $total", style = SuiType.sub, color = c.textSoft)
             }
             Text(
                 androidx.compose.ui.text.buildAnnotatedString {
-                    append(title); append("\n")
-                    pushStyle(androidx.compose.ui.text.SpanStyle(color = c.primary)); append(accent); pop()
+                    append(title)
+                    append("\n")
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = c.primary))
+                    append(accent)
+                    pop()
                 },
                 style = TextStyle(fontSize = 42.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp),
                 color = c.text,
@@ -325,31 +366,60 @@ private fun BoldStep(
                 .navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (step != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(total) { i -> Box(Modifier.weight(1f).height(5.dp).clip(SuiShape.pill).background(if (i < step) ink else ink.copy(alpha = 0.18f))) }
+            if (step != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(total) { i ->
+                        Box(
+                            Modifier.weight(1f).height(5.dp).clip(SuiShape.pill).background(
+                                if (i <
+                                    step
+                                ) {
+                                    ink
+                                } else {
+                                    ink.copy(alpha = 0.18f)
+                                },
+                            ),
+                        )
+                    }
+                }
             }
             panel()
             Row(
                 Modifier.fillMaxWidth().height(58.dp).clip(SuiShape.pill).background(if (enabled) ink else ink.copy(alpha = 0.35f))
                     .clickable(enabled = enabled, onClickLabel = button, onClick = onButton),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(button, style = SuiType.label.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
                 Spacer(Modifier.width(10.dp))
                 Icon(Icons.Outlined.ArrowForward, null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
-            if (alt != null) Box(Modifier.fillMaxWidth().height(40.dp).clip(SuiShape.pill).clickable(onClick = alt.second), contentAlignment = Alignment.Center) {
-                Text(alt.first, style = SuiType.labelSm, color = ink)
+            if (alt !=
+                null
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height(40.dp).clip(SuiShape.pill).clickable(onClick = alt.second),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(alt.first, style = SuiType.labelSm, color = ink)
+                }
             }
-            if (note != null) Text(note, style = SuiType.bodySm, color = ink.copy(alpha = 0.8f),
-                modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (note != null) {
+                Text(
+                    note,
+                    style = SuiType.bodySm,
+                    color = ink.copy(alpha = 0.8f),
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
         }
     }
 }
 
 /** "Allow file access": the 3 steps in the orange panel. */
 @Composable
-private fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Unit)? = null, step: Int? = null) {
+internal fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Unit)? = null, step: Int? = null) {
     val c = LocalSui.current
     val ink = Color(0xFF161616)
     BoldStep(
@@ -360,9 +430,33 @@ private fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Uni
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf("Allow access", "Ask me to tidy", "Approve the plan").forEachIndexed { i, label ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(28.dp).clip(CircleShape).background(if (i == 0) ink else ink.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                            if (i == 0 && granted) Icon(Icons.Outlined.Check, null, tint = c.primary, modifier = Modifier.size(16.dp))
-                            else Text("${i + 1}", style = SuiType.sub.copy(fontWeight = FontWeight.Bold), color = if (i == 0) c.primary else ink)
+                        Box(
+                            Modifier.size(28.dp).clip(CircleShape).background(
+                                if (i ==
+                                    0
+                                ) {
+                                    ink
+                                } else {
+                                    ink.copy(alpha = 0.15f)
+                                },
+                            ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (i == 0 && granted) {
+                                Icon(Icons.Outlined.Check, null, tint = c.primary, modifier = Modifier.size(16.dp))
+                            } else {
+                                Text(
+                                    "${i + 1}",
+                                    style = SuiType.sub.copy(fontWeight = FontWeight.Bold),
+                                    color = if (i ==
+                                        0
+                                    ) {
+                                        c.primary
+                                    } else {
+                                        ink
+                                    },
+                                )
+                            }
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(label, style = SuiType.label, color = ink)
@@ -371,8 +465,11 @@ private fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Uni
             }
         },
     ) {
-        Image(painterResource(R.drawable.ic_logo), contentDescription = null,
-            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(ink))
+        Image(
+            painterResource(R.drawable.ic_logo),
+            contentDescription = null,
+            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(ink),
+        )
     }
 }
 
@@ -435,11 +532,23 @@ private fun ChatShell(vm: AgentViewModel, s: UiState) {
             ) {
                 Sidebar(
                     s,
-                    onNew = { vm.newChat(); close() },
-                    onOpen = { vm.openChat(it); close() },
+                    onNew = {
+                        vm.newChat()
+                        close()
+                    },
+                    onOpen = {
+                        vm.openChat(it)
+                        close()
+                    },
                     onDelete = vm::deleteChat,
-                    onFiles = { vm.showFiles(true); close() },
-                    onSettings = { vm.showSettings(true); close() },
+                    onFiles = {
+                        vm.showFiles(true)
+                        close()
+                    },
+                    onSettings = {
+                        vm.showSettings(true)
+                        close()
+                    },
                 )
             }
         },
@@ -452,12 +561,16 @@ private fun ChatShell(vm: AgentViewModel, s: UiState) {
                 newEnabled = !s.busy && s.items.isNotEmpty(),
                 usage = if (s.provider == dev.fileagent.app.Provider.Hosted && s.hosted.signedUp) {
                     { UsagePill(s) { vm.openUsage() } }
-                } else null,
+                } else {
+                    null
+                },
             )
             Box(Modifier.weight(1f)) {
                 if (s.items.isEmpty() && !s.busy) {
                     Home(vm, s, onSend = { send(it, emptyList()) }, onQuick = ::quick, onFolders = { showFolders = true })
-                } else Thread(vm, s, speak)
+                } else {
+                    Thread(vm, s, speak)
+                }
             }
             Composer(
                 s = s,
@@ -487,8 +600,11 @@ private fun Sidebar(
 
     Column(Modifier.fillMaxHeight().safeDrawingPadding().padding(horizontal = SuiSpace.inner, vertical = 8.dp)) {
         Row(Modifier.padding(SuiSpace.inner), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.ic_logo), contentDescription = null,
-                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF161616)))
+            Image(
+                painterResource(R.drawable.ic_logo),
+                contentDescription = null,
+                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF161616)),
+            )
             Spacer(Modifier.width(SuiSpace.inner))
             Text("File Agent", style = SuiType.title, color = c.text)
         }
@@ -498,8 +614,15 @@ private fun Sidebar(
         Text("Recents", style = SuiType.sub, color = c.textSoft, modifier = Modifier.padding(horizontal = SuiSpace.inner))
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.weight(1f)) {
-            if (s.chats.isEmpty()) item {
-                Text("Your chats will show up here.", style = SuiType.bodySm, color = c.textSoft, modifier = Modifier.padding(SuiSpace.inner))
+            if (s.chats.isEmpty()) {
+                item {
+                    Text(
+                        "Your chats will show up here.",
+                        style = SuiType.bodySm,
+                        color = c.textSoft,
+                        modifier = Modifier.padding(SuiSpace.inner),
+                    )
+                }
             }
             items(s.chats, key = { it.id }) { chat ->
                 val active = chat.id == s.chatId
@@ -507,7 +630,7 @@ private fun Sidebar(
                     Modifier.fillMaxWidth().clip(SuiShape.row)
                         .background(if (active) c.sidebarItem else Color.Transparent)
                         .combinedClickable(enabled = !s.busy, onClick = { onOpen(chat.id) }, onLongClick = { confirm = chat.id })
-                        .padding(horizontal = SuiSpace.inner, vertical = 10.dp)
+                        .padding(horizontal = SuiSpace.inner, vertical = 10.dp),
                 ) {
                     Text(chat.title, style = SuiType.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(DateUtils.getRelativeTimeSpanString(chat.updated).toString(), style = SuiType.bodySm, color = c.textSoft)
@@ -524,7 +647,12 @@ private fun Sidebar(
             containerColor = c.card,
             title = { Text("Delete this chat?", style = SuiType.title, color = c.text) },
             text = { Text("Its messages are removed. Files are not touched.", style = SuiType.body, color = c.textSub) },
-            confirmButton = { PillButton("Delete", { onDelete(id); confirm = null }, primary = true, small = true) },
+            confirmButton = {
+                PillButton("Delete", {
+                    onDelete(id)
+                    confirm = null
+                }, primary = true, small = true)
+            },
             dismissButton = { PillButton("Cancel", { confirm = null }, small = true) },
         )
     }
@@ -560,8 +688,13 @@ private fun TopBar(title: String, onMenu: () -> Unit, onNew: () -> Unit, newEnab
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(Icons.Outlined.Menu, "Open chats", onClick = onMenu)
         Text(
-            title, style = SuiType.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            title,
+            style = SuiType.label,
+            color = c.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
         usage?.invoke()
         IconButton(Icons.Outlined.Edit, "New chat", enabled = newEnabled, onClick = onNew)
@@ -589,7 +722,10 @@ private fun UsagePill(s: UiState, onClick: () -> Unit) {
     }
     Row(
         Modifier.clip(SuiShape.pill).background(bg).clickable(onClick = onClick)
-            .semantics { contentDescription = if (left <= 0) "No File Agent AI messages left. Get more." else "$left File Agent AI messages left" }
+            .semantics {
+                contentDescription =
+                    if (left <= 0) "No File Agent AI messages left. Get more." else "$left File Agent AI messages left"
+            }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -623,7 +759,18 @@ private fun Home(vm: AgentViewModel, s: UiState, onSend: (String) -> Unit, onQui
                 Modifier.clip(SuiShape.pill).background(c.card).clickable(onClick = onFolders).padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(if (cfg?.type == "smb") Icons.Outlined.Dns else Icons.Outlined.Folder, null, tint = c.primary, modifier = Modifier.size(18.dp))
+                Icon(
+                    if (cfg?.type ==
+                        "smb"
+                    ) {
+                        Icons.Outlined.Dns
+                    } else {
+                        Icons.Outlined.Folder
+                    },
+                    null,
+                    tint = c.primary,
+                    modifier = Modifier.size(18.dp),
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(place ?: "Pick a folder", style = SuiType.labelSm, color = c.text)
                 Spacer(Modifier.width(4.dp))
@@ -636,7 +783,11 @@ private fun Home(vm: AgentViewModel, s: UiState, onSend: (String) -> Unit, onQui
         // The one big action: sort this folder now, free, no AI.
         OrangePanel {
             Text("Free, no AI needed", style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold), color = Ink.copy(alpha = 0.75f))
-            Text("Sort ${place ?: "a folder"}\nin one tap.", style = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp), color = Ink)
+            Text(
+                "Sort ${place ?: "a folder"}\nin one tap.",
+                style = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
+                color = Ink,
+            )
             InkButton("Quick sort", onQuick)
         }
 
@@ -644,17 +795,35 @@ private fun Home(vm: AgentViewModel, s: UiState, onSend: (String) -> Unit, onQui
         Column {
             SectionLabel("Quick tidy")
             ListCard {
-                ListRow("Old installers", "Older copies of apps", leading = { IconTile(iconForExtension("apk"), c.successDark, c.successLighter) },
+                ListRow(
+                    "Old installers",
+                    "Older copies of apps",
+                    leading = {
+                        IconTile(iconForExtension("apk"), c.successDark, c.successLighter)
+                    },
                     onClick = { onSend("Find old or duplicate APK installers I can delete") },
-                    trailing = { PillButton("Review", { onSend("Find old or duplicate APK installers I can delete") }, small = true) })
+                    trailing = { PillButton("Review", { onSend("Find old or duplicate APK installers I can delete") }, small = true) },
+                )
                 ListDivider()
-                ListRow("Duplicates", "Same file saved twice", leading = { IconTile(Icons.Outlined.ContentCopy, c.brandDark, c.brandLighter) },
+                ListRow(
+                    "Duplicates",
+                    "Same file saved twice",
+                    leading = {
+                        IconTile(Icons.Outlined.ContentCopy, c.brandDark, c.brandLighter)
+                    },
                     onClick = { onSend("Find duplicate files") },
-                    trailing = { PillButton("Review", { onSend("Find duplicate files") }, small = true) })
+                    trailing = { PillButton("Review", { onSend("Find duplicate files") }, small = true) },
+                )
                 ListDivider()
-                ListRow("Big files", "What takes up the most space", leading = { IconTile(Icons.Outlined.Search, c.infoDark, c.infoLighter) },
+                ListRow(
+                    "Big files",
+                    "What takes up the most space",
+                    leading = {
+                        IconTile(Icons.Outlined.Search, c.infoDark, c.infoLighter)
+                    },
                     onClick = { onSend("What's taking up the most space?") },
-                    trailing = { PillButton("Review", { onSend("What's taking up the most space?") }, small = true) })
+                    trailing = { PillButton("Review", { onSend("What's taking up the most space?") }, small = true) },
+                )
             }
         }
 
@@ -668,11 +837,18 @@ private fun Home(vm: AgentViewModel, s: UiState, onSend: (String) -> Unit, onQui
                         CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
                     }
                 }
-                if (nas.isNotEmpty()) ListCard {
-                    nas.forEachIndexed { i, f ->
-                        if (i > 0) ListDivider()
-                        ListRow(f.name, f.host, leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
-                            onClick = { connect = f }, trailing = { PillButton("Connect", { connect = f }, small = true) })
+                if (nas.isNotEmpty()) {
+                    ListCard {
+                        nas.forEachIndexed { i, f ->
+                            if (i > 0) ListDivider()
+                            ListRow(
+                                f.name,
+                                f.host,
+                                leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
+                                onClick = { connect = f },
+                                trailing = { PillButton("Connect", { connect = f }, small = true) },
+                            )
+                        }
                     }
                 }
             }
@@ -711,11 +887,19 @@ private fun Thread(vm: AgentViewModel, s: UiState, speak: ((String) -> Unit)?) {
         // One reply per turn: the AI's texts between two user messages are shown together, once.
         val replyAt = HashMap<Int, String>()
         run {
-            var parts = mutableListOf<String>(); var last = -1
-            fun flush() { if (last >= 0) replyAt[last] = parts.joinToString("\n\n"); parts = mutableListOf(); last = -1 }
+            var parts = mutableListOf<String>()
+            var last = -1
+            fun flush() {
+                if (last >= 0) replyAt[last] = parts.joinToString("\n\n")
+                parts = mutableListOf()
+                last = -1
+            }
             s.items.forEachIndexed { i, it ->
                 when (it.kind) {
-                    "assistant" -> if (it.text.isNotBlank()) { parts += it.text.trim(); last = i }
+                    "assistant" -> if (it.text.isNotBlank()) {
+                        parts += it.text.trim()
+                        last = i
+                    }
                     "user", "plan", "files", "error" -> flush()
                 }
             }
@@ -727,14 +911,28 @@ private fun Thread(vm: AgentViewModel, s: UiState, speak: ((String) -> Unit)?) {
                 "assistant" -> replyAt[index]?.let { text -> item { AssistantText(text, speak, onReport = vm::reportReply) } }
                 "activity" -> item { Steps(item) }
                 "error" -> item { ErrorRow(item.text, onNewChat = vm::newChat, onGetMessages = { vm.openUsage() }) }
-                "files" -> item { FilesGrid(vm, item.text, item.images, item.picked.toSet(), enabled = !s.busy) { vm.setPicked(index, it.toList()) } }
+                "files" -> item {
+                    FilesGrid(vm, item.text, item.images, item.picked.toSet(), enabled = !s.busy) { vm.setPicked(index, it.toList()) }
+                }
                 "note" -> item {
                     val canEmpty = "in bin" in item.text && index == lastBinNote && !binEmptiedAfter
                     NoteRow(item.text, onEmptyBin = if (canEmpty) ({ vm.emptyBin() }) else null)
                 }
                 "plan" -> if (index == pendingIndex && openPlan != null) {
-                    item { PlanCard(vm, openPlan, s.selected, enabled = !s.busy && s.applying == null, applying = s.applying, expanded = expanded, onExpand = { expanded = !expanded }) }
-                } else item { PlanClosed(item) }
+                    item {
+                        PlanCard(
+                            vm,
+                            openPlan,
+                            s.selected,
+                            enabled = !s.busy && s.applying == null,
+                            applying = s.applying,
+                            expanded = expanded,
+                            onExpand = { expanded = !expanded },
+                        )
+                    }
+                } else {
+                    item { PlanClosed(item) }
+                }
             }
         }
         if (s.busy && s.items.lastOrNull()?.kind != "assistant") item { Thinking() }
@@ -742,7 +940,7 @@ private fun Thread(vm: AgentViewModel, s: UiState, speak: ((String) -> Unit)?) {
 }
 
 @Composable
-private fun UserBubble(text: String, images: List<String> = emptyList()) {
+internal fun UserBubble(text: String, images: List<String> = emptyList()) {
     val c = LocalSui.current
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (images.isNotEmpty()) {
@@ -751,7 +949,11 @@ private fun UserBubble(text: String, images: List<String> = emptyList()) {
             }
         }
         if (text.isNotBlank()) {
-            Box(Modifier.widthIn(max = 300.dp).clip(SuiShape.bubble).background(c.tile).padding(horizontal = SuiSpace.pad, vertical = SuiSpace.inner)) {
+            Box(
+                Modifier.widthIn(
+                    max = 300.dp,
+                ).clip(SuiShape.bubble).background(c.tile).padding(horizontal = SuiSpace.pad, vertical = SuiSpace.inner),
+            ) {
                 Text(text, style = SuiType.body, color = c.text)
             }
         }
@@ -783,7 +985,9 @@ private fun PickedThumb(uri: Uri, onRemove: () -> Unit) {
     }
     Box(Modifier.size(64.dp)) {
         Box(Modifier.fillMaxSize().clip(SuiShape.row).background(c.tile), contentAlignment = Alignment.Center) {
-            bmp?.let { Image(it, contentDescription = "Picked picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            bmp?.let {
+                Image(it, contentDescription = "Picked picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
                 ?: Icon(Icons.Outlined.Image, null, tint = c.textSoft)
         }
         Box(
@@ -795,25 +999,39 @@ private fun PickedThumb(uri: Uri, onRemove: () -> Unit) {
 }
 
 @Composable
-private fun AssistantText(text: String, speak: ((String) -> Unit)?, onReport: ((String, (Boolean) -> Unit) -> Unit)? = null) {
+internal fun AssistantText(text: String, speak: ((String) -> Unit)?, onReport: ((String, (Boolean) -> Unit) -> Unit)? = null) {
     val c = LocalSui.current
     val ctx = LocalContext.current
     var reported by remember(text) { mutableStateOf(false) }
     var ask by remember { mutableStateOf(false) }
-    if (ask) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { ask = false },
-        containerColor = c.card,
-        title = { Text("Report this reply?", style = SuiType.title, color = c.text) },
-        text = { Text("Send it to File Agent if it's wrong, rude or unsafe. Only the reply's text is sent.", style = SuiType.body, color = c.textSub) },
-        confirmButton = { PillButton("Report", {
-            ask = false
-            onReport?.invoke(plainText(text)) { ok ->
-                reported = ok
-                android.widget.Toast.makeText(ctx, if (ok) "Thanks. We'll check it." else "Couldn't send. Try again.", android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }, primary = true, small = true) },
-        dismissButton = { PillButton("Cancel", { ask = false }, small = true) },
-    )
+    if (ask) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { ask = false },
+            containerColor = c.card,
+            title = { Text("Report this reply?", style = SuiType.title, color = c.text) },
+            text = {
+                Text(
+                    "Send it to File Agent if it's wrong, rude or unsafe. Only the reply's text is sent.",
+                    style = SuiType.body,
+                    color = c.textSub,
+                )
+            },
+            confirmButton = {
+                PillButton("Report", {
+                    ask = false
+                    onReport?.invoke(plainText(text)) { ok ->
+                        reported = ok
+                        android.widget.Toast.makeText(
+                            ctx,
+                            if (ok) "Thanks. We'll check it." else "Couldn't send. Try again.",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }, primary = true, small = true)
+            },
+            dismissButton = { PillButton("Cancel", { ask = false }, small = true) },
+        )
+    }
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     Column(Modifier.fillMaxWidth()) {
         RichText(text)
@@ -830,10 +1048,21 @@ private fun AssistantText(text: String, speak: ((String) -> Unit)?, onReport: ((
                 },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Outlined.ContentCopy, "Copy", tint = c.textSoft, modifier = Modifier.size(18.dp)) }
-            if (onReport != null) Box(
-                Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(enabled = !reported, onClickLabel = "Report reply") { ask = true },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.Flag, if (reported) "Reported" else "Report reply", tint = if (reported) c.primary else c.textSoft, modifier = Modifier.size(18.dp)) }
+            if (onReport != null) {
+                Box(
+                    Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(enabled = !reported, onClickLabel = "Report reply") {
+                        ask = true
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.Flag,
+                        if (reported) "Reported" else "Report reply",
+                        tint = if (reported) c.primary else c.textSoft,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -846,7 +1075,7 @@ private fun plainText(text: String) = text.replace("**", "").replace("`", "")
  * hanging indent, and **bold** words. Anything else shows as plain text.
  */
 @Composable
-private fun RichText(text: String) {
+internal fun RichText(text: String) {
     val c = LocalSui.current
     val blocks = text.trim().split(Regex("\n\\s*\n"))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -854,7 +1083,9 @@ private fun RichText(text: String) {
             val lines = block.lines().filter { it.isNotBlank() }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 lines.forEach { raw ->
-                    val line = raw.trim().removePrefix("#").removePrefix("#").removePrefix("#").trim().let { if (raw.trim().startsWith("#")) "**$it**" else it }
+                    val line = raw.trim().removePrefix("#").removePrefix("#").removePrefix("#").trim().let {
+                        if (raw.trim().startsWith("#")) "**$it**" else it
+                    }
                     val bullet = Regex("^[-*•]\\s+(.*)").find(line)
                     val number = Regex("^(\\d+)[.)]\\s+(.*)").find(line)
                     when {
@@ -886,10 +1117,12 @@ private fun boldMarks(s: String, color: androidx.compose.ui.graphics.Color) = an
         val bold = m.groups[1]?.value
         if (bold != null) {
             pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = color))
-            append(bold); pop()
+            append(bold)
+            pop()
         } else {
             pushStyle(androidx.compose.ui.text.SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
-            append(m.groups[2]!!.value); pop()
+            append(m.groups[2]!!.value)
+            pop()
         }
         i = m.range.last + 1
     }
@@ -902,7 +1135,12 @@ private fun rememberSpeaker(): ((String) -> Unit)? {
     val ctx = LocalContext.current
     var ready by remember { mutableStateOf(false) }
     val tts = remember { TextToSpeech(ctx.applicationContext) { ready = it == TextToSpeech.SUCCESS } }
-    DisposableEffect(Unit) { onDispose { tts.stop(); tts.shutdown() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            tts.stop()
+            tts.shutdown()
+        }
+    }
     return if (ready) { text -> tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "reply") } else null
 }
 
@@ -938,12 +1176,30 @@ private fun Steps(item: ChatItem) {
                 else -> Icon(Icons.Outlined.Check, null, tint = c.textSoft, modifier = Modifier.size(16.dp))
             }
             Spacer(Modifier.width(8.dp))
-            Text(label, style = SuiType.bodySm, color = c.textSoft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (lines.isNotEmpty()) Icon(if (open) Icons.Outlined.ExpandMore else Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft, modifier = Modifier.size(18.dp))
+            Text(
+                label,
+                style = SuiType.bodySm,
+                color = c.textSoft,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (lines.isNotEmpty()) {
+                Icon(
+                    if (open) Icons.Outlined.ExpandMore else Icons.Outlined.KeyboardArrowRight,
+                    null,
+                    tint = c.textSoft,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
         if (open) {
             Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth().clip(SuiShape.row).background(c.tile).heightIn(max = 240.dp).verticalScroll(rememberScrollState()).padding(SuiSpace.inner)) {
+            Box(
+                Modifier.fillMaxWidth().clip(
+                    SuiShape.row,
+                ).background(c.tile).heightIn(max = 240.dp).verticalScroll(rememberScrollState()).padding(SuiSpace.inner),
+            ) {
                 Column(Modifier.horizontalScroll(rememberScrollState())) {
                     lines.takeLast(60).forEach { Text(it, style = SuiType.mono, color = c.textSub) }
                 }
@@ -979,34 +1235,71 @@ private fun FilesGrid(
     ) {
         Row(Modifier.padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title.ifBlank { "${paths.size} files" }, style = SuiType.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (picked.isEmpty()) "Tap to open. Tick to pick." else "${picked.size} picked. Ask me to move them.", style = SuiType.bodySm, color = c.textSoft)
+                Text(
+                    title.ifBlank {
+                        "${paths.size} files"
+                    },
+                    style = SuiType.label,
+                    color = c.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    if (picked.isEmpty()) "Tap to open. Tick to pick." else "${picked.size} picked. Ask me to move them.",
+                    style = SuiType.bodySm,
+                    color = c.textSoft,
+                )
             }
-            Text(if (picked.size == paths.size) "None" else "All", style = SuiType.labelSm, color = c.textSub,
+            Text(
+                if (picked.size == paths.size) "None" else "All",
+                style = SuiType.labelSm,
+                color = c.textSub,
                 modifier = Modifier.clip(SuiShape.pill).clickable(enabled = enabled) {
                     pick(if (picked.size == paths.size) emptySet() else paths.toSet())
-                }.padding(horizontal = 8.dp, vertical = 4.dp))
+                }.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
         }
         shown.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { path ->
-                    FileCell(vm, path, on = path in picked, modifier = Modifier.weight(1f),
+                    FileCell(
+                        vm,
+                        path,
+                        on = path in picked,
+                        modifier = Modifier.weight(1f),
                         onOpen = { vm.viewFile(path) },
-                        onTick = { if (enabled) pick(if (path in picked) picked - path else picked + path) })
+                        onTick = { if (enabled) pick(if (path in picked) picked - path else picked + path) },
+                    )
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         if (paths.size > 12) {
-            Text(if (all) "Show fewer" else "Show all ${paths.size}", style = SuiType.labelSm, color = c.textSub, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().clip(SuiShape.pill).clickable { all = !all }.padding(vertical = SuiSpace.inner))
+            Text(
+                if (all) "Show fewer" else "Show all ${paths.size}",
+                style = SuiType.labelSm,
+                color = c.textSub,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clip(SuiShape.pill).clickable { all = !all }.padding(vertical = SuiSpace.inner),
+            )
         }
-        if (picked.isNotEmpty()) Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.primary).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("${picked.size} picked", style = SuiType.label.copy(fontWeight = FontWeight.ExtraBold), color = Ink, modifier = Modifier.weight(1f))
-            InkButton("Move to bin", { vm.binPicked(paths.filter { it in picked }) }, Modifier.width(170.dp), enabled = enabled, arrow = false)
+        if (picked.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().clip(
+                    RoundedCornerShape(24.dp),
+                ).background(c.primary).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "${picked.size} picked",
+                    style = SuiType.label.copy(fontWeight = FontWeight.ExtraBold),
+                    color = Ink,
+                    modifier = Modifier.weight(1f),
+                )
+                InkButton("Move to bin", {
+                    vm.binPicked(paths.filter { it in picked })
+                }, Modifier.width(170.dp), enabled = enabled, arrow = false)
+            }
         }
     }
 }
@@ -1031,14 +1324,21 @@ private fun FileCell(vm: AgentViewModel, path: String, on: Boolean, modifier: Mo
             contentAlignment = Alignment.Center,
         ) {
             val img = bmp
-            if (img != null) Image(img, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else Icon(iconForExtension(ext), null, tint = c.textSoft, modifier = Modifier.size(32.dp))
-            if (video) Box(
-                Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.PlayArrow, "Play", tint = Color.White, modifier = Modifier.size(22.dp)) }
+            if (img != null) {
+                Image(img, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Icon(iconForExtension(ext), null, tint = c.textSoft, modifier = Modifier.size(32.dp))
+            }
+            if (video) {
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.PlayArrow, "Play", tint = Color.White, modifier = Modifier.size(22.dp)) }
+            }
             Box(
-                Modifier.align(Alignment.TopEnd).size(SuiSpace.tapSm).clickable(onClickLabel = if (on) "Unpick" else "Pick", onClick = onTick),
+                Modifier.align(
+                    Alignment.TopEnd,
+                ).size(SuiSpace.tapSm).clickable(onClickLabel = if (on) "Unpick" else "Pick", onClick = onTick),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.clip(CircleShape).background(if (on) Color.Transparent else Color.Black.copy(alpha = 0.35f))) { RoundTick(on) }
@@ -1049,12 +1349,16 @@ private fun FileCell(vm: AgentViewModel, path: String, on: Boolean, modifier: Mo
 }
 
 @Composable
-private fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> Unit = {}) {
+internal fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> Unit = {}) {
     val c = LocalSui.current
     // Out of messages: the orange panel, not an error.
     if ("no AI messages left" in text) {
         OrangePanel {
-            Text("Out of\nmessages.", style = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp), color = Ink)
+            Text(
+                "Out of\nmessages.",
+                style = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
+                color = Ink,
+            )
             Text("Get Plus or a top-up to keep chatting. Quick sort still works for free.", style = SuiType.body, color = Ink)
             InkButton("Get Plus or top up", onGetMessages)
         }
@@ -1069,15 +1373,26 @@ private fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> U
             Icon(Icons.Outlined.Close, null, tint = c.errorDark, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(SuiSpace.inner))
             Text("Stopped", style = SuiType.label, color = c.errorDark, modifier = Modifier.weight(1f))
-            Text(if (open) "Hide" else "Details", style = SuiType.labelSm, color = c.errorDark,
-                modifier = Modifier.clip(SuiShape.pill).clickable { open = !open }.padding(horizontal = 8.dp, vertical = 4.dp))
+            Text(
+                if (open) "Hide" else "Details",
+                style = SuiType.labelSm,
+                color = c.errorDark,
+                modifier = Modifier.clip(SuiShape.pill).clickable { open = !open }.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
         }
         // Full message, selectable so it can be copied.
-        if (open) androidx.compose.foundation.text.selection.SelectionContainer {
-            Text(text, style = SuiType.bodySm, color = c.errorDark)
+        if (open) {
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(text, style = SuiType.bodySm, color = c.errorDark)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-            Text("Send again to retry, or", style = SuiType.bodySm, color = c.errorDark, modifier = Modifier.align(Alignment.CenterVertically))
+            Text(
+                "Send again to retry, or",
+                style = SuiType.bodySm,
+                color = c.errorDark,
+                modifier = Modifier.align(Alignment.CenterVertically),
+            )
             PillButton("New chat", onNewChat, small = true, icon = Icons.Outlined.Edit)
         }
     }
@@ -1085,7 +1400,7 @@ private fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> U
 
 /** Status after Apply / Discard / Undo, with the "Delete for good" card when files are in the bin. */
 @Composable
-private fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null) {
+internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null) {
     val c = LocalSui.current
     var confirm by remember { mutableStateOf(false) }
     val (icon, tint) = when {
@@ -1097,17 +1412,25 @@ private fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null) {
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            Row(Modifier.clip(SuiShape.pill).background(c.tile).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.clip(SuiShape.pill).background(c.tile).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(text.removeSuffix("."), style = SuiType.labelSm, color = c.textSub)
             }
         }
         if (onEmptyBin != null) {
-            Column(Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+            Column(
+                Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).padding(SuiSpace.pad),
+                verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
+            ) {
                 Text("Space you can free", style = SuiType.label, color = c.text)
                 Text("The bin clears itself in 7 days. Or free it now.", style = SuiType.bodySm, color = c.textSoft)
-                PillButton("Delete for good", { confirm = true }, Modifier.fillMaxWidth(), icon = Icons.Outlined.DeleteOutline, danger = true)
+                PillButton("Delete for good", {
+                    confirm = true
+                }, Modifier.fillMaxWidth(), icon = Icons.Outlined.DeleteOutline, danger = true)
             }
         }
     }
@@ -1117,7 +1440,12 @@ private fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null) {
             containerColor = c.card,
             title = { Text("Delete for good?", style = SuiType.title, color = c.text) },
             text = { Text("Empties the bin. You can't undo this.", style = SuiType.body, color = c.textSub) },
-            confirmButton = { PillButton("Delete", { onEmptyBin(); confirm = false }, primary = true, small = true) },
+            confirmButton = {
+                PillButton("Delete", {
+                    onEmptyBin()
+                    confirm = false
+                }, primary = true, small = true)
+            },
             dismissButton = { PillButton("Cancel", { confirm = false }, small = true) },
         )
     }
@@ -1143,7 +1471,15 @@ private fun PlannedAction.destination(): String? = when (this) {
  * and a tick. One big button that says exactly what will happen.
  */
 @Composable
-private fun PlanCard(vm: AgentViewModel, plan: Plan, selected: Set<Int>, enabled: Boolean, applying: String?, expanded: Boolean, onExpand: () -> Unit) {
+private fun PlanCard(
+    vm: AgentViewModel,
+    plan: Plan,
+    selected: Set<Int>,
+    enabled: Boolean,
+    applying: String?,
+    expanded: Boolean,
+    onExpand: () -> Unit,
+) {
     val c = LocalSui.current
     val files = plan.actions.withIndex().filter { it.value !is PlannedAction.Mkdir }
     // A plan with only new folders still shows them, so the card is never "0 of 0".
@@ -1166,23 +1502,53 @@ private fun PlanCard(vm: AgentViewModel, plan: Plan, selected: Set<Int>, enabled
     Column(Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card)) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionLabel("The plan")
-            BoldHeadline("${rows.size} $noun,", when {
-                foldersOnly -> "ready to make."
-                deletes > 0 && moves == 0 -> "to the bin."
-                places > 1 -> "$places folders."
-                else -> "1 folder."
-            }, size = 30)
+            BoldHeadline(
+                "${rows.size} $noun,",
+                when {
+                    foldersOnly -> "ready to make."
+                    deletes > 0 && moves == 0 -> "to the bin."
+                    places > 1 -> "$places folders."
+                    else -> "1 folder."
+                },
+                size = 30,
+            )
         }
         Column {
             ListRow(
                 "$ticked of ${rows.size} picked",
-                when { foldersOnly -> "New"; deletes > 0 && moves == 0 -> "Go to the bin, undo any time"; else -> "Will move" },
-                leading = { IconTile(if (deletes > 0) Icons.Outlined.DeleteOutline else Icons.Outlined.FolderOpen, if (deletes > 0) c.errorDark else c.textSub, if (deletes > 0) c.errorLighter else c.tile) },
+                when {
+                    foldersOnly -> "New"
+                    deletes > 0 && moves == 0 -> "Go to the bin, undo any time"
+                    else -> "Will move"
+                },
+                leading = {
+                    IconTile(
+                        if (deletes >
+                            0
+                        ) {
+                            Icons.Outlined.DeleteOutline
+                        } else {
+                            Icons.Outlined.FolderOpen
+                        },
+                        if (deletes >
+                            0
+                        ) {
+                            c.errorDark
+                        } else {
+                            c.textSub
+                        },
+                        if (deletes > 0) c.errorLighter else c.tile,
+                    )
+                },
                 trailing = {
-                    Text(if (ticked == rows.size) "None" else "All", style = SuiType.labelSm, color = c.textSub,
+                    Text(
+                        if (ticked == rows.size) "None" else "All",
+                        style = SuiType.labelSm,
+                        color = c.textSub,
                         modifier = Modifier.clip(SuiShape.pill).clickable(enabled = enabled) {
                             vm.toggleGroup(rows.map { it.index })
-                        }.padding(horizontal = 8.dp, vertical = 4.dp))
+                        }.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
                 },
             )
             shown.forEach { (i, a) ->
@@ -1194,16 +1560,23 @@ private fun PlanCard(vm: AgentViewModel, plan: Plan, selected: Set<Int>, enabled
                     is PlannedAction.Move -> a.destination()?.let { "To $it" } ?: ""
                     is PlannedAction.Mkdir -> "New folder in ${parentName(path)}"
                 }
-                ListRow(name, meta, leading = {
-                    if (a is PlannedAction.Mkdir) IconTile(Icons.Outlined.Folder) else FileTile(name, vm.localFileFor(path))
-                },
-                    onClick = if (enabled) ({ vm.toggle(i) }) else null, trailing = { RoundTick(i in selected) })
+                ListRow(
+                    name,
+                    meta,
+                    leading = {
+                        if (a is PlannedAction.Mkdir) IconTile(Icons.Outlined.Folder) else FileTile(name, vm.localFileFor(path))
+                    },
+                    onClick = if (enabled) ({ vm.toggle(i) }) else null,
+                    trailing = { RoundTick(i in selected) },
+                )
             }
             if (rows.size > 4) {
                 ListDivider(inset = 0.dp)
                 Text(
                     if (expanded) "Show fewer" else "Show ${rows.size - 4} more",
-                    style = SuiType.labelSm, color = c.textSub, textAlign = TextAlign.Center,
+                    style = SuiType.labelSm,
+                    color = c.textSub,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().clickable(onClick = onExpand).padding(vertical = SuiSpace.inner + 2.dp),
                 )
             }
@@ -1212,11 +1585,25 @@ private fun PlanCard(vm: AgentViewModel, plan: Plan, selected: Set<Int>, enabled
             if (applying != null) {
                 // Big videos to a NAS take a while: show it is working.
                 Text(applying, style = SuiType.label, color = Ink)
-                LinearProgressIndicator(Modifier.fillMaxWidth().height(5.dp).clip(SuiShape.pill), color = Ink, trackColor = Ink.copy(alpha = 0.18f))
+                LinearProgressIndicator(
+                    Modifier.fillMaxWidth().height(5.dp).clip(SuiShape.pill),
+                    color = Ink,
+                    trackColor = Ink.copy(alpha = 0.18f),
+                )
                 Text("Keep the app open until it's done.", style = SuiType.bodySm, color = Ink.copy(alpha = 0.8f))
             } else {
-                InkButton(if (ticked == rows.size || ticked == 0) verb else "$verb ($ticked)", vm::applyPlan, enabled = enabled && ticked > 0,
-                    icon = if (deletes > 0) Icons.Outlined.DeleteOutline else null)
+                InkButton(
+                    if (ticked == rows.size ||
+                        ticked == 0
+                    ) {
+                        verb
+                    } else {
+                        "$verb ($ticked)"
+                    },
+                    vm::applyPlan,
+                    enabled = enabled && ticked > 0,
+                    icon = if (deletes > 0) Icons.Outlined.DeleteOutline else null,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InkTextButton("Not now", vm::discardPlan)
                     Spacer(Modifier.weight(1f))
@@ -1230,9 +1617,25 @@ private fun PlanCard(vm: AgentViewModel, plan: Plan, selected: Set<Int>, enabled
 @Composable
 private fun PlanClosed(item: ChatItem) {
     val c = LocalSui.current
-    val label = when (item.status) { "applied" -> "Applied"; "discarded" -> "Discarded"; else -> "Pending" }
-    Row(Modifier.fillMaxWidth().clip(SuiShape.card).border(1.dp, c.stroke, SuiShape.card).padding(SuiSpace.pad), verticalAlignment = Alignment.CenterVertically) {
-        Text(item.text.ifBlank { "Plan" }, style = SuiType.bodySm, color = c.textSub, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    val label = when (item.status) {
+        "applied" -> "Applied"
+        "discarded" -> "Discarded"
+        else -> "Pending"
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(SuiShape.card).border(1.dp, c.stroke, SuiShape.card).padding(SuiSpace.pad),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            item.text.ifBlank {
+                "Plan"
+            },
+            style = SuiType.bodySm,
+            color = c.textSub,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         Spacer(Modifier.width(SuiSpace.inner))
         Text(label, style = SuiType.labelSm, color = if (item.status == "applied") c.successDark else c.textSoft)
     }
@@ -1261,7 +1664,10 @@ private fun Composer(
     fun send() {
         if (!ready) return
         onSend(text, images)
-        if (s.chatPlaces.isNotEmpty() && s.hasApiKey) { text = ""; images = emptyList() }
+        if (s.chatPlaces.isNotEmpty() && s.hasApiKey) {
+            text = ""
+            images = emptyList()
+        }
     }
     val chipLabel = when {
         s.chatPlaces.isEmpty() -> "Choose folders"
@@ -1278,25 +1684,49 @@ private fun Composer(
             ) {
                 Icon(Icons.Outlined.Image, null, tint = c.brandDark, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("${s.modelName} can't see pictures", style = SuiType.labelSm, color = c.brandDark,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(
+                    "${s.modelName} can't see pictures",
+                    style = SuiType.labelSm,
+                    color = c.brandDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 Spacer(Modifier.width(8.dp))
                 PillButton("Switch", onSwitchModel, small = true)
             }
         }
         Column(
             Modifier.fillMaxWidth().clip(shape).background(c.card).border(1.dp, c.stroke, shape)
-                .padding(start = SuiSpace.page, end = 8.dp, top = SuiSpace.pad, bottom = 8.dp)
+                .padding(start = SuiSpace.page, end = 8.dp, top = SuiSpace.pad, bottom = 8.dp),
         ) {
             if (images.isNotEmpty()) {
-                Row(Modifier.padding(bottom = SuiSpace.inner).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.padding(bottom = SuiSpace.inner).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     images.forEach { u -> PickedThumb(u) { images = images - u } }
                 }
             }
             Box(Modifier.fillMaxWidth().padding(end = 8.dp)) {
-                if (text.isEmpty()) Text(if (images.isNotEmpty()) "Ask about the picture" else placeholder, style = SuiType.body, color = c.textSoft)
-                BasicTextField(value = text, onValueChange = { text = it }, enabled = enabled, textStyle = SuiType.body.copy(color = c.text),
-                    cursorBrush = SolidColor(c.text), maxLines = 6, modifier = Modifier.fillMaxWidth())
+                if (text.isEmpty()) {
+                    Text(
+                        if (images.isNotEmpty()) "Ask about the picture" else placeholder,
+                        style = SuiType.body,
+                        color = c.textSoft,
+                    )
+                }
+                BasicTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                    },
+                    enabled = enabled,
+                    textStyle = SuiType.body.copy(color = c.text),
+                    cursorBrush = SolidColor(c.text),
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             Spacer(Modifier.height(SuiSpace.inner))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1312,9 +1742,21 @@ private fun Composer(
                         .clickable(enabled = enabled, onClick = onFolders).padding(start = 12.dp, end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Outlined.Folder, null, tint = if (s.chatPlaces.isEmpty()) c.brand else c.textSub, modifier = Modifier.size(16.dp))
+                    Icon(
+                        Icons.Outlined.Folder,
+                        null,
+                        tint = if (s.chatPlaces.isEmpty()) c.brand else c.textSub,
+                        modifier = Modifier.size(16.dp),
+                    )
                     Spacer(Modifier.width(8.dp))
-                    Text(chipLabel, style = SuiType.labelSm, color = c.textSub, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
+                    Text(
+                        chipLabel,
+                        style = SuiType.labelSm,
+                        color = c.textSub,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 150.dp),
+                    )
                     Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSoft, modifier = Modifier.size(16.dp))
                 }
                 Spacer(Modifier.weight(1f))
@@ -1322,7 +1764,9 @@ private fun Composer(
                     Modifier.size(SuiSpace.tapSm).clip(CircleShape).background(if (ready) c.primary else c.tile)
                         .clickable(enabled = ready, onClickLabel = "Send", onClick = ::send),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.ArrowUpward, "Send", tint = if (ready) c.onStrong else c.textSoft, modifier = Modifier.size(20.dp)) }
+                ) {
+                    Icon(Icons.Outlined.ArrowUpward, "Send", tint = if (ready) c.onStrong else c.textSoft, modifier = Modifier.size(20.dp))
+                }
             }
         }
     }
@@ -1366,48 +1810,78 @@ private fun FoldersSheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                     fun offline(p: PlaceConfig) = p.type == "smb" && p.host in s.nasOffline
                     val shownPlaces = s.places.filter { !offline(it) || it.name in s.chatPlaces }
                     val hidden = s.places.size - shownPlaces.size
-                    if (shownPlaces.isNotEmpty()) Column {
-                        SectionLabel("Saved")
-                        shownPlaces.forEachIndexed { i, p ->
-                            if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
-                            val on = p.name in s.chatPlaces
-                            PlainRow(p.name, if (offline(p)) "Offline. Not on this network." else p.description,
-                                leading = { IconTile(if (p.type == "smb") Icons.Outlined.Dns else Icons.Outlined.PhoneAndroid) },
-                                onClick = { vm.toggleChatPlace(p.name) }, trailing = { RoundTick(on) })
+                    if (shownPlaces.isNotEmpty()) {
+                        Column {
+                            SectionLabel("Saved")
+                            shownPlaces.forEachIndexed { i, p ->
+                                if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
+                                val on = p.name in s.chatPlaces
+                                PlainRow(
+                                    p.name,
+                                    if (offline(p)) "Offline. Not on this network." else p.description,
+                                    leading = { IconTile(if (p.type == "smb") Icons.Outlined.Dns else Icons.Outlined.PhoneAndroid) },
+                                    onClick = { vm.toggleChatPlace(p.name) },
+                                    trailing = { RoundTick(on) },
+                                )
+                            }
                         }
                     }
                     if (hidden > 0) {
-                        Text("$hidden NAS ${if (hidden == 1) "folder" else "folders"} hidden. They show when you're on that Wi-Fi.",
-                            style = SuiType.bodySm, color = c.textSoft)
+                        Text(
+                            "$hidden NAS ${if (hidden == 1) "folder" else "folders"} hidden. They show when you're on that Wi-Fi.",
+                            style = SuiType.bodySm,
+                            color = c.textSoft,
+                        )
                     }
-                    if (nas.isNotEmpty() || s.nasScanning) Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner)) {
-                            Text("On your Wi-Fi", style = SuiType.sub, color = c.textSoft)
-                            if (s.nasScanning) { Spacer(Modifier.width(8.dp)); CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp) }
-                        }
-                        nas.forEachIndexed { i, f ->
-                            if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
-                            PlainRow(f.name, f.host, leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
-                                onClick = { connect = f }, trailing = { PillButton("Connect", { connect = f }, small = true) })
+                    if (nas.isNotEmpty() || s.nasScanning) {
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner),
+                            ) {
+                                Text("On your Wi-Fi", style = SuiType.sub, color = c.textSoft)
+                                if (s.nasScanning) {
+                                    Spacer(Modifier.width(8.dp))
+                                    CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
+                                }
+                            }
+                            nas.forEachIndexed { i, f ->
+                                if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
+                                PlainRow(
+                                    f.name,
+                                    f.host,
+                                    leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
+                                    onClick = { connect = f },
+                                    trailing = { PillButton("Connect", { connect = f }, small = true) },
+                                )
+                            }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                         PillButton("Phone folder", { page = "phone" }, icon = Icons.Outlined.Add)
                         PillButton("NAS", { page = "nas" }, icon = Icons.Outlined.Dns)
                     }
-                    PillButton("Done · ${s.chatPlaces.size} ${if (s.chatPlaces.size == 1) "folder" else "folders"}", onClose, Modifier.fillMaxWidth(), primary = true)
+                    PillButton(
+                        "Done · ${s.chatPlaces.size} ${if (s.chatPlaces.size == 1) "folder" else "folders"}",
+                        onClose,
+                        Modifier.fillMaxWidth(),
+                        primary = true,
+                    )
                 }
             }
         }
     }
 
     connect?.let { f ->
-        NasConnectSheet(vm, s, f.name, f.host, onClose = { connect = null; if (f.host.isNotEmpty()) page = "list" })
+        NasConnectSheet(vm, s, f.name, f.host, onClose = {
+            connect = null
+            if (f.host.isNotEmpty()) page = "list"
+        })
     }
 }
 
 @Composable
-private fun SheetHeader(title: String, sub: String? = null, onBack: () -> Unit) {
+internal fun SheetHeader(title: String, sub: String? = null, onBack: () -> Unit) {
     val c = LocalSui.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(Icons.Outlined.ArrowBack, "Back", onClick = onBack)
@@ -1421,7 +1895,13 @@ private fun SheetHeader(title: String, sub: String? = null, onBack: () -> Unit) 
 
 /** A list row with no card around it (inside sheets). */
 @Composable
-private fun PlainRow(title: String, meta: String?, leading: @Composable () -> Unit, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+private fun PlainRow(
+    title: String,
+    meta: String?,
+    leading: @Composable () -> Unit,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit = {},
+) {
     val c = LocalSui.current
     var m = Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).clip(SuiShape.row)
     if (onClick != null) m = m.clickable(onClick = onClick)
@@ -1430,7 +1910,15 @@ private fun PlainRow(title: String, meta: String?, leading: @Composable () -> Un
         Spacer(Modifier.width(SuiSpace.inner))
         Column(Modifier.weight(1f)) {
             Text(title, style = SuiType.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!meta.isNullOrBlank()) Text(meta, style = SuiType.bodySm, color = c.textSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!meta.isNullOrBlank()) {
+                Text(
+                    meta,
+                    style = SuiType.bodySm,
+                    color = c.textSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Spacer(Modifier.width(SuiSpace.inner))
         trailing()
@@ -1446,8 +1934,13 @@ private fun NasScanList(s: UiState, nas: List<FoundNas>, onPick: (FoundNas) -> U
             SectionLabel(if (nas.isEmpty() && !s.nasScanning) "Nothing found" else "Found")
             nas.forEachIndexed { i, f ->
                 if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
-                PlainRow(f.name, "${f.host} · file sharing", leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
-                    onClick = { onPick(f) }, trailing = { Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft) })
+                PlainRow(
+                    f.name,
+                    "${f.host} · file sharing",
+                    leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
+                    onClick = { onPick(f) },
+                    trailing = { Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft) },
+                )
             }
         }
         Text("Not listed? Check it's on the same Wi-Fi, or type its address.", style = SuiType.bodySm, color = c.textSoft)
@@ -1476,11 +1969,18 @@ private fun NasConnectSheet(vm: AgentViewModel, s: UiState, foundName: String, f
     LaunchedEffect(shares) { if (shares?.size == 1) picked = shares.toSet() }
 
     // Changing the login means signing in again.
-    fun edited() { if (signedIn || s.nasError != null) vm.clearShares(); picked = emptySet(); error = null }
+    fun edited() {
+        if (signedIn || s.nasError != null) vm.clearShares()
+        picked = emptySet()
+        error = null
+    }
 
     fun save() {
         val chosen = if (picked.isNotEmpty()) picked.toList() else listOf(manualShare.trim()).filter { it.isNotBlank() }
-        if (chosen.isEmpty()) { error = "Pick a share"; return }
+        if (chosen.isEmpty()) {
+            error = "Pick a share"
+            return
+        }
         // The NAS's own name (like SHASHANK-NAS), never a bare address when we can help it.
         val isAddress = name.trim().all { it.isDigit() || it == '.' }
         val server = s.nasServerName ?: name.trim().takeIf { !isAddress && it != "NAS" }.orEmpty()
@@ -1488,7 +1988,18 @@ private fun NasConnectSheet(vm: AgentViewModel, s: UiState, foundName: String, f
             // Folders are called by their share name. Add the NAS name only if that name is taken.
             val clash = s.places.any { it.name == share && !(it.type == "smb" && it.host == host.trim() && it.share == share) }
             val placeName = if (clash) "${server.ifBlank { host.trim() }} $share" else share
-            error = vm.addPlace(PlaceConfig(name = placeName, type = "smb", host = host.trim(), share = share, user = user.trim(), password = password, server = server))
+            error =
+                vm.addPlace(
+                    PlaceConfig(
+                        name = placeName,
+                        type = "smb",
+                        host = host.trim(),
+                        share = share,
+                        user = user.trim(),
+                        password = password,
+                        server = server,
+                    ),
+                )
             if (error != null) return
         }
         onClose()
@@ -1504,10 +2015,19 @@ private fun NasConnectSheet(vm: AgentViewModel, s: UiState, foundName: String, f
             Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                 if (foundHost.isBlank()) {
                     Field(name, { name = it }, "Name")
-                    Field(host, { host = it; edited() }, "Address, e.g. 192.168.1.20")
+                    Field(host, {
+                        host = it
+                        edited()
+                    }, "Address, e.g. 192.168.1.20")
                 }
-                Field(user, { user = it; edited() }, "Username")
-                Field(password, { password = it; edited() }, "Password", secret = true)
+                Field(user, {
+                    user = it
+                    edited()
+                }, "Username")
+                Field(password, {
+                    password = it
+                    edited()
+                }, "Password", secret = true)
                 Text("Blank username signs in as guest.", style = SuiType.bodySm, color = c.textSoft)
             }
 
@@ -1534,13 +2054,20 @@ private fun NasConnectSheet(vm: AgentViewModel, s: UiState, foundName: String, f
                         Text("Type the share name.", style = SuiType.bodySm, color = c.textSoft)
                         Field(manualShare, { manualShare = it }, "Share name, e.g. Photos")
                     }
-                } else Column {
-                    SectionLabel("Pick shares")
-                    shares.forEachIndexed { i, sh ->
-                        if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
-                        val on = sh in picked
-                        PlainRow(sh, null, leading = { IconTile(Icons.Outlined.Folder) },
-                            onClick = { picked = if (on) picked - sh else picked + sh }, trailing = { RoundTick(on) })
+                } else {
+                    Column {
+                        SectionLabel("Pick shares")
+                        shares.forEachIndexed { i, sh ->
+                            if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
+                            val on = sh in picked
+                            PlainRow(
+                                sh,
+                                null,
+                                leading = { IconTile(Icons.Outlined.Folder) },
+                                onClick = { picked = if (on) picked - sh else picked + sh },
+                                trailing = { RoundTick(on) },
+                            )
+                        }
                     }
                 }
             }
@@ -1550,11 +2077,19 @@ private fun NasConnectSheet(vm: AgentViewModel, s: UiState, foundName: String, f
                 PillButton(
                     if (s.nasSigningIn) "Signing in" else "Sign in",
                     { vm.loadShares(host.trim(), user.trim(), password) },
-                    Modifier.fillMaxWidth(), primary = true, enabled = host.isNotBlank() && !s.nasSigningIn,
+                    Modifier.fillMaxWidth(),
+                    primary = true,
+                    enabled = host.isNotBlank() && !s.nasSigningIn,
                 )
                 if (s.nasSigningIn) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.brand, trackColor = c.tile)
             } else {
-                val n = if (picked.isNotEmpty()) picked.size else if (manualShare.isNotBlank()) 1 else 0
+                val n = if (picked.isNotEmpty()) {
+                    picked.size
+                } else if (manualShare.isNotBlank()) {
+                    1
+                } else {
+                    0
+                }
                 PillButton(if (n > 1) "Connect $n shares" else "Connect", ::save, Modifier.fillMaxWidth(), primary = true, enabled = n > 0)
             }
         }
@@ -1562,9 +2097,20 @@ private fun NasConnectSheet(vm: AgentViewModel, s: UiState, foundName: String, f
 }
 
 @Composable
-private fun Field(value: String, onChange: (String) -> Unit, label: String, secret: Boolean = false, modifier: Modifier = Modifier.fillMaxWidth()) {
+private fun Field(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    secret: Boolean = false,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+) {
     OutlinedTextField(
-        value = value, onValueChange = onChange, singleLine = true, label = { Text(label) }, shape = SuiShape.control, modifier = modifier,
+        value = value,
+        onValueChange = onChange,
+        singleLine = true,
+        label = { Text(label) },
+        shape = SuiShape.control,
+        modifier = modifier,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
     )
 }
@@ -1575,21 +2121,36 @@ private fun PhoneFolderPicker(vm: AgentViewModel, onAdded: () -> Unit) {
     var custom by remember { mutableStateOf("") }
     val folders = remember { vm.phoneFolders() }
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-        PlainRow("Whole phone", "All folders. App data stays blocked.", leading = { IconTile(Icons.Outlined.PhoneAndroid) },
-            onClick = { vm.addPlace(PlaceConfig(name = "Phone", type = "local", localPath = "")); onAdded() },
-            trailing = { Icon(Icons.Outlined.Add, null, tint = c.textSoft) })
+        PlainRow(
+            "Whole phone",
+            "All folders. App data stays blocked.",
+            leading = { IconTile(Icons.Outlined.PhoneAndroid) },
+            onClick = {
+                vm.addPlace(PlaceConfig(name = "Phone", type = "local", localPath = ""))
+                onAdded()
+            },
+            trailing = { Icon(Icons.Outlined.Add, null, tint = c.textSoft) },
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Field(custom, { custom = it }, "Nested folder, e.g. DCIM/Camera", modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
             PillButton("Add", {
                 val path = custom.trim().trim('/')
-                vm.addPlace(PlaceConfig(name = path.substringAfterLast('/'), type = "local", localPath = path)); onAdded()
+                vm.addPlace(PlaceConfig(name = path.substringAfterLast('/'), type = "local", localPath = path))
+                onAdded()
             }, small = true, enabled = custom.isNotBlank())
         }
         folders.forEach { folder ->
-            PlainRow(folder, null, leading = { IconTile(Icons.Outlined.Folder) },
-                onClick = { vm.addPlace(PlaceConfig(name = folder, type = "local", localPath = folder)); onAdded() },
-                trailing = { Icon(Icons.Outlined.Add, null, tint = c.textSoft) })
+            PlainRow(
+                folder,
+                null,
+                leading = { IconTile(Icons.Outlined.Folder) },
+                onClick = {
+                    vm.addPlace(PlaceConfig(name = folder, type = "local", localPath = folder))
+                    onAdded()
+                },
+                trailing = { Icon(Icons.Outlined.Add, null, tint = c.textSoft) },
+            )
         }
     }
 }
@@ -1600,7 +2161,10 @@ private fun PhoneFolderPicker(vm: AgentViewModel, onAdded: () -> Unit) {
 private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
     val c = LocalSui.current
     // Load plan, messages left and payment links, so Get Plus is ready to tap.
-    LaunchedEffect(Unit) { vm.refreshHosted(); vm.syncStore() }
+    LaunchedEffect(Unit) {
+        vm.refreshHosted()
+        vm.syncStore()
+    }
     var showKey by remember { mutableStateOf(false) }
     var showFolders by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
@@ -1621,13 +2185,34 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
         ) {
             BoldHeadline("Settings", "", size = 40)
             // Your plan, front and centre.
-            if (s.provider == Provider.Hosted && s.hosted.signedUp) OrangePanel {
-                Text("YOUR PLAN", style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp), color = Ink.copy(alpha = 0.7f))
-                Text(if (s.hosted.plan == "plus") "Plus · ${s.hosted.left} left" else "${s.hosted.left} messages left",
-                    style = TextStyle(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp), color = Ink)
-                InkButton(if (s.hosted.plan == "plus") "Manage" else "Get Plus or top up", {
-                    if (s.hosted.plan == "plus" && s.hosted.canManage && activity != null) vm.manageSubscription(activity) else vm.openUsage()
-                }, arrow = s.hosted.plan != "plus")
+            if (s.provider == Provider.Hosted && s.hosted.signedUp) {
+                OrangePanel {
+                    Text(
+                        "YOUR PLAN",
+                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+                        color = Ink.copy(alpha = 0.7f),
+                    )
+                    Text(
+                        if (s.hosted.plan == "plus") "Plus · ${s.hosted.left} left" else "${s.hosted.left} messages left",
+                        style = TextStyle(
+                            fontSize = 26.sp,
+                            lineHeight = 30.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.5).sp,
+                        ),
+                        color = Ink,
+                    )
+                    InkButton(if (s.hosted.plan == "plus") "Manage" else "Get Plus or top up", {
+                        if (s.hosted.plan == "plus" &&
+                            s.hosted.canManage &&
+                            activity != null
+                        ) {
+                            vm.manageSubscription(activity)
+                        } else {
+                            vm.openUsage()
+                        }
+                    }, arrow = s.hosted.plan != "plus")
+                }
             }
             Column {
                 SectionLabel("AI (optional)")
@@ -1639,27 +2224,64 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
                     if (s.provider == Provider.Hosted) {
                         SettingRow("Messages left", if (s.hosted.signedUp) "${s.hosted.left}" else "") { showKey = true }
                     } else if (s.provider == Provider.Local) {
-                        SettingRow("Model file", when (s.localModel.status) { "ready" -> "Ready"; "downloading" -> "${s.localModel.percent}%"; else -> "Not downloaded" }) { showKey = true }
-                    } else SettingRow("API key", if (s.hasApiKey) "Saved" else "Not set") { showKey = true }
+                        SettingRow(
+                            "Model file",
+                            when (s.localModel.status) {
+                                "ready" -> "Ready"
+                                "downloading" -> "${s.localModel.percent}%"
+                                else -> "Not downloaded"
+                            },
+                        ) {
+                            showKey =
+                                true
+                        }
+                    } else {
+                        SettingRow("API key", if (s.hasApiKey) "Saved" else "Not set") { showKey = true }
+                    }
                 }
-                Text("Needed for chat. Quick sort works without it.", style = SuiType.bodySm, color = c.textSoft, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+                Text(
+                    "Needed for chat. Quick sort works without it.",
+                    style = SuiType.bodySm,
+                    color = c.textSoft,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                )
             }
             Column {
                 SectionLabel("Look and feel")
                 ListCard {
                     Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                         Text("Theme", style = SuiType.body, color = c.text)
-                        Segmented(listOf("system", "light", "dark"), s.theme, { it.replaceFirstChar { ch -> ch.uppercase() } }) { vm.setTheme(it) }
+                        Segmented(listOf("system", "light", "dark"), s.theme, {
+                            it.replaceFirstChar { ch -> ch.uppercase() }
+                        }) { vm.setTheme(it) }
                     }
                     ListDivider(inset = SuiSpace.pad)
                     Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                         Text("Text size", style = SuiType.body, color = c.text)
-                        Segmented(listOf(1f, 1.15f, 1.3f), s.textScale, { if (it < 1.1f) "A" else if (it < 1.2f) "A+" else "A++" }) { vm.setTextScale(it) }
+                        Segmented(listOf(1f, 1.15f, 1.3f), s.textScale, {
+                            if (it <
+                                1.1f
+                            ) {
+                                "A"
+                            } else if (it < 1.2f) {
+                                "A+"
+                            } else {
+                                "A++"
+                            }
+                        }) { vm.setTextScale(it) }
                     }
                     ListDivider(inset = SuiSpace.pad)
                     Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                         Text("AI replies", style = SuiType.body, color = c.text)
-                        Segmented(listOf("short", "detailed"), s.replyStyle, { if (it == "short") "Short and simple" else "More detail" }) { vm.setReplyStyle(it) }
+                        Segmented(listOf("short", "detailed"), s.replyStyle, {
+                            if (it ==
+                                "short"
+                            ) {
+                                "Short and simple"
+                            } else {
+                                "More detail"
+                            }
+                        }) { vm.setReplyStyle(it) }
                     }
                 }
             }
@@ -1668,7 +2290,19 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
                 ListCard {
                     SettingRow("Folders", "${s.places.size}") { showFolders = true }
                     ListDivider(inset = SuiSpace.pad)
-                    SettingRow("Bin", if (s.bin == null) "" else if (files == 0) "Empty" else "$files files · ${sizeLabel(bytes)}", chevron = false)
+                    SettingRow(
+                        "Bin",
+                        if (s.bin ==
+                            null
+                        ) {
+                            ""
+                        } else if (files == 0) {
+                            "Empty"
+                        } else {
+                            "$files files · ${sizeLabel(bytes)}"
+                        },
+                        chevron = false,
+                    )
                     ListDivider(inset = SuiSpace.pad)
                     SettingRow("Clear bin after", "7 days", chevron = false)
                     ListDivider(inset = SuiSpace.pad)
@@ -1695,10 +2329,14 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
                         ListDivider(inset = SuiSpace.pad)
                         SettingRow("Sign out", "", chevron = false) { activity?.let { vm.signOut(it) } }
                     } else {
-                        SettingRow(if (vm.usesEmailSignIn) "Sign in with email" else "Sign in with Google", "For Plus and backup") { vm.askSignIn() }
+                        SettingRow(if (vm.usesEmailSignIn) "Sign in with email" else "Sign in with Google", "For Plus and backup") {
+                            vm.askSignIn()
+                        }
                     }
                 }
-                s.payNote?.let { Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
+                s.payNote?.let {
+                    Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+                }
             }
             Column {
                 SectionLabel("Backup")
@@ -1712,33 +2350,52 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
                 Text(
                     "Deletes your File Agent AI account, messages left and cloud backup. Chats on this phone stay. " +
                         "You can also do this at file-agent.shashank201011.workers.dev/delete",
-                    style = SuiType.bodySm, color = c.textSoft, modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                    style = SuiType.bodySm,
+                    color = c.textSoft,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
                 )
-                s.deleteNote?.let { Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 4.dp)) }
+                s.deleteNote?.let {
+                    Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+                }
             }
             Column {
                 SectionLabel("Automation")
                 ListCard {
-                    Row(Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Column(Modifier.weight(1f)) {
                             Text("Daily auto-sort", style = SuiType.body, color = c.text)
                             Text("Sorts new Downloads once a day.", style = SuiType.bodySm, color = c.textSoft)
                         }
-                        Switch(checked = s.autoSort, onCheckedChange = vm::setAutoSort, colors = SwitchDefaults.colors(
-                            checkedTrackColor = c.brand, checkedThumbColor = Color.White, checkedBorderColor = c.brand,
-                            uncheckedTrackColor = c.tile, uncheckedThumbColor = c.textSoft, uncheckedBorderColor = c.stroke))
+                        Switch(
+                            checked = s.autoSort,
+                            onCheckedChange = vm::setAutoSort,
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = c.brand,
+                                checkedThumbColor = Color.White,
+                                checkedBorderColor = c.brand,
+                                uncheckedTrackColor = c.tile,
+                                uncheckedThumbColor = c.textSoft,
+                                uncheckedBorderColor = c.stroke,
+                            ),
+                        )
                     }
                 }
             }
             Column {
                 SectionLabel("App")
-                if (s.update != null) UpdateCard(vm, s)
-                else ListCard {
-                    SettingRow("Version", s.appVersion, chevron = false)
-                    // The Play version is updated by Google Play, so it has no update button.
-                    if (dev.fileagent.app.BuildConfig.SELF_UPDATE) {
-                        ListDivider(inset = SuiSpace.pad)
-                        SettingRow("Check for updates", s.updateStatus.orEmpty(), enabled = !s.updateBusy) { vm.checkUpdate() }
+                if (s.update != null) {
+                    UpdateCard(vm, s)
+                } else {
+                    ListCard {
+                        SettingRow("Version", s.appVersion, chevron = false)
+                        // The Play version is updated by Google Play, so it has no update button.
+                        if (dev.fileagent.app.BuildConfig.SELF_UPDATE) {
+                            ListDivider(inset = SuiSpace.pad)
+                            SettingRow("Check for updates", s.updateStatus.orEmpty(), enabled = !s.updateBusy) { vm.checkUpdate() }
+                        }
                     }
                 }
             }
@@ -1758,9 +2415,25 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
             onDismissRequest = { confirmBackupOff = false },
             containerColor = c.card,
             title = { Text("Turn off cloud backup?", style = SuiType.title, color = c.text) },
-            text = { Text("Keep what's already in the cloud, or delete it too. Chats on this phone stay either way.", style = SuiType.body, color = c.textSub) },
-            confirmButton = { PillButton("Delete cloud copy", { vm.backupOff(deleteCloud = true); confirmBackupOff = false }, danger = true, small = true) },
-            dismissButton = { PillButton("Keep it", { vm.backupOff(deleteCloud = false); confirmBackupOff = false }, primary = true, small = true) },
+            text = {
+                Text(
+                    "Keep what's already in the cloud, or delete it too. Chats on this phone stay either way.",
+                    style = SuiType.body,
+                    color = c.textSub,
+                )
+            },
+            confirmButton = {
+                PillButton("Delete cloud copy", {
+                    vm.backupOff(deleteCloud = true)
+                    confirmBackupOff = false
+                }, danger = true, small = true)
+            },
+            dismissButton = {
+                PillButton("Keep it", {
+                    vm.backupOff(deleteCloud = false)
+                    confirmBackupOff = false
+                }, primary = true, small = true)
+            },
         )
     }
     if (confirmDelete) {
@@ -1772,10 +2445,16 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
                 Text(
                     "This deletes your File Agent AI account, messages left and cloud backup straight away. It can't be undone. " +
                         "Chats on this phone stay. A Google Play subscription is cancelled in the Play Store.",
-                    style = SuiType.body, color = c.textSub,
+                    style = SuiType.body,
+                    color = c.textSub,
                 )
             },
-            confirmButton = { PillButton("Delete", { vm.deleteMyData(); confirmDelete = false }, danger = true, small = true) },
+            confirmButton = {
+                PillButton("Delete", {
+                    vm.deleteMyData()
+                    confirmDelete = false
+                }, danger = true, small = true)
+            },
             dismissButton = { PillButton("Cancel", { confirmDelete = false }, primary = true, small = true) },
         )
     }
@@ -1785,7 +2464,12 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
             containerColor = c.card,
             title = { Text("Empty the bin?", style = SuiType.title, color = c.text) },
             text = { Text("Files in the bin go for good. This can't be undone.", style = SuiType.body, color = c.textSub) },
-            confirmButton = { PillButton("Empty", { vm.emptyBin(); confirmBin = false }, primary = true, small = true) },
+            confirmButton = {
+                PillButton("Empty", {
+                    vm.emptyBin()
+                    confirmBin = false
+                }, primary = true, small = true)
+            },
             dismissButton = { PillButton("Cancel", { confirmBin = false }, small = true) },
         )
     }
@@ -1801,13 +2485,18 @@ private fun BackupCard(vm: AgentViewModel, s: UiState, activity: android.app.Act
     ListCard {
         Column(Modifier.fillMaxWidth().padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Phone backup", style = SuiType.body, color = c.text)
-            Text("Your chats are in your Google backup, locked with your screen lock. Keys and passwords are left out.", style = SuiType.bodySm, color = c.textSoft)
+            Text(
+                "Your chats are in your Google backup, locked with your screen lock. Keys and passwords are left out.",
+                style = SuiType.bodySm,
+                color = c.textSoft,
+            )
             ListDivider()
             Text("Cloud backup" + if (!plus && !b.on) " · Plus" else "", style = SuiType.body, color = c.text)
             if (!b.on) {
                 Text(
                     "Chats and pictures, encrypted and kept with your account. Sign in on a new phone and they come back.",
-                    style = SuiType.bodySm, color = c.textSoft,
+                    style = SuiType.bodySm,
+                    color = c.textSoft,
                 )
                 val label = when {
                     !signedIn -> "Sign in to back up"
@@ -1823,14 +2512,23 @@ private fun BackupCard(vm: AgentViewModel, s: UiState, activity: android.app.Act
                             else -> activity?.let { vm.buy(it, dev.fileagent.app.Product.Plus) }
                         }
                     },
-                    Modifier.fillMaxWidth(), primary = true, enabled = !b.busy,
+                    Modifier.fillMaxWidth(),
+                    primary = true,
+                    enabled = !b.busy,
                 )
             } else {
-                val last = if (b.lastSync == 0L) "Not yet" else android.text.format.DateUtils.getRelativeTimeSpanString(b.lastSync).toString()
+                val last = if (b.lastSync ==
+                    0L
+                ) {
+                    "Not yet"
+                } else {
+                    android.text.format.DateUtils.getRelativeTimeSpanString(b.lastSync).toString()
+                }
                 Text(
                     (if (b.busy) "Backing up…" else "Last backup: $last") +
                         (if (b.quota > 0) " · ${sizeLabel(b.used)} of ${sizeLabel(b.quota)}" else ""),
-                    style = SuiType.bodySm, color = c.textSub,
+                    style = SuiType.bodySm,
+                    color = c.textSub,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PillButton("Back up now", { vm.backupNow() }, Modifier.weight(1f), enabled = !b.busy, small = true)
@@ -1844,14 +2542,24 @@ private fun BackupCard(vm: AgentViewModel, s: UiState, activity: android.app.Act
 }
 
 @Composable
-private fun SettingRow(label: String, value: String, chevron: Boolean = true, color: Color? = null, enabled: Boolean = true, onClick: (() -> Unit)? = null) {
+internal fun SettingRow(
+    label: String,
+    value: String,
+    chevron: Boolean = true,
+    color: Color? = null,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+) {
     val c = LocalSui.current
     var m = Modifier.fillMaxWidth().heightIn(min = SuiSpace.row)
     if (onClick != null) m = m.clickable(enabled = enabled, onClick = onClick)
     Row(m.padding(horizontal = SuiSpace.pad), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = SuiType.body, color = if (!enabled) c.textSoft else color ?: c.text, modifier = Modifier.weight(1f))
         Text(value, style = SuiType.bodySm.copy(fontSize = 15.sp), color = c.textSoft)
-        if (chevron) { Spacer(Modifier.width(4.dp)); Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft, modifier = Modifier.size(20.dp)) }
+        if (chevron) {
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
@@ -1862,9 +2570,17 @@ private fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, o
         options.forEach { o ->
             val on = o == selected
             Box(
-                Modifier.weight(1f).clip(SuiShape.control).background(if (on) c.page else Color.Transparent).clickable { onPick(o) }.padding(vertical = 10.dp),
+                Modifier.weight(1f).clip(SuiShape.control).background(if (on) c.page else Color.Transparent).clickable {
+                    onPick(o)
+                }.padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(label(o), style = SuiType.labelSm.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium), color = if (on) c.text else c.textSub) }
+            ) {
+                Text(
+                    label(o),
+                    style = SuiType.labelSm.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium),
+                    color = if (on) c.text else c.textSub,
+                )
+            }
         }
     }
 }
@@ -1886,7 +2602,10 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
     // Ask the provider for its models: on open, and once a new key looks complete.
     LaunchedEffect(provider) { if (hasKey) vm.refreshModels(provider) }
     LaunchedEffect(provider, key) {
-        if (key.trim().length >= 20) { kotlinx.coroutines.delay(700); vm.refreshModels(provider, key.trim()) }
+        if (key.trim().length >= 20) {
+            kotlinx.coroutines.delay(700)
+            vm.refreshModels(provider, key.trim())
+        }
     }
 
     // Swiping the sheet away still keeps a key that was typed in.
@@ -1907,11 +2626,20 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
             // Three ways to get AI: ours (paid), your own key, or on the phone.
             Column {
                 AiChoice(Icons.Outlined.AutoAwesome, "File Agent AI", "No setup. Monthly plan or top-ups.", provider == Provider.Hosted) {
-                    provider = Provider.Hosted; vm.refreshHosted(create = true)
+                    provider = Provider.Hosted
+                    vm.refreshHosted(create = true)
                 }
                 ListDivider(inset = 40.dp + SuiSpace.inner)
-                AiChoice(Icons.Outlined.Key, "Your own key", "Claude or DeepSeek. You pay them.", provider == Provider.Claude || provider == Provider.DeepSeek) {
-                    if (provider != Provider.Claude && provider != Provider.DeepSeek) { provider = vm.ownKeyProvider(); key = "" }
+                AiChoice(
+                    Icons.Outlined.Key,
+                    "Your own key",
+                    "Claude or DeepSeek. You pay them.",
+                    provider == Provider.Claude || provider == Provider.DeepSeek,
+                ) {
+                    if (provider != Provider.Claude && provider != Provider.DeepSeek) {
+                        provider = vm.ownKeyProvider()
+                        key = ""
+                    }
                 }
                 ListDivider(inset = 40.dp + SuiSpace.inner)
                 AiChoice(Icons.Outlined.PhoneAndroid, "On phone", "Free and private. Big download.", provider == Provider.Local) {
@@ -1922,60 +2650,113 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                 HostedPanel(vm, s)
                 PillButton(
                     "Use File Agent AI",
-                    { vm.setModel(provider, model); vm.saveKey(provider, ""); onClose() },
-                    Modifier.fillMaxWidth(), primary = true, enabled = s.hosted.signedUp,
+                    {
+                        vm.setModel(provider, model)
+                        vm.saveKey(provider, "")
+                        onClose()
+                    },
+                    Modifier.fillMaxWidth(),
+                    primary = true,
+                    enabled = s.hosted.signedUp,
                 )
             } else if (provider == Provider.Local) {
                 LocalAiPanel(vm, s)
                 PillButton(
                     "Use on-phone AI",
-                    { vm.setModel(provider, model); vm.saveKey(provider, ""); onClose() },
-                    Modifier.fillMaxWidth(), primary = true, enabled = s.localModel.status == "ready",
+                    {
+                        vm.setModel(provider, model)
+                        vm.saveKey(provider, "")
+                        onClose()
+                    },
+                    Modifier.fillMaxWidth(),
+                    primary = true,
+                    enabled = s.localModel.status == "ready",
                 )
             } else {
-            Segmented(listOf(Provider.Claude, Provider.DeepSeek), provider, { it.label }) {
-                vm.keepKey(provider, key) // switching tabs keeps what was typed
-                provider = it; key = ""
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val ending = vm.keyEnding(provider)
-                Field(key, { key = it }, if (hasKey) "Key saved${if (ending.isNotEmpty()) " (…$ending)" else ""}. Paste to replace." else "${provider.label} API key", secret = true)
-                Text("Get a key at ${provider.keySite}", style = SuiType.bodySm, color = c.textSoft)
-            }
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner)) {
-                    Text("Model", style = SuiType.sub, color = c.textSoft)
-                    if (s.modelsLoading) {
-                        Spacer(Modifier.width(8.dp))
-                        CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
+                Segmented(listOf(Provider.Claude, Provider.DeepSeek), provider, { it.label }) {
+                    vm.keepKey(provider, key) // switching tabs keeps what was typed
+                    provider = it
+                    key = ""
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val ending = vm.keyEnding(provider)
+                    val keyLabel = if (hasKey) {
+                        "Key saved${if (ending.isNotEmpty()) " (…$ending)" else ""}. Paste to replace."
+                    } else {
+                        "${provider.label} API key"
+                    }
+                    Field(key, { key = it }, keyLabel, secret = true)
+                    Text("Get a key at ${provider.keySite}", style = SuiType.bodySm, color = c.textSoft)
+                }
+                Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner),
+                    ) {
+                        Text("Model", style = SuiType.sub, color = c.textSoft)
+                        if (s.modelsLoading) {
+                            Spacer(Modifier.width(8.dp))
+                            CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
+                        }
+                    }
+                    if (!hasKey && key.isBlank()) {
+                        Text(
+                            "Add your key to see every model.",
+                            style = SuiType.bodySm,
+                            color = c.textSoft,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+                        )
+                    }
+                    models.forEachIndexed { i, m ->
+                        if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
+                        PlainRow(
+                            m.name,
+                            when (m.vision) {
+                                true -> "Sees pictures"
+                                false -> "Text only"
+                                null -> null
+                            },
+                            leading = { IconTile(if (m.vision == true) Icons.Outlined.Image else Icons.Outlined.ChatBubbleOutline) },
+                            onClick = { model = m.id },
+                            trailing = { RoundTick(m.id == model) },
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (showOther) {
+                        Field(
+                            if (models.any {
+                                    it.id == model && it in fetched
+                                }
+                            ) {
+                                ""
+                            } else {
+                                model
+                            },
+                            { if (it.isNotBlank()) model = it.trim() },
+                            "Model id",
+                        )
+                    } else {
+                        Text(
+                            "Other model",
+                            style = SuiType.labelSm,
+                            color = c.textSub,
+                            modifier = Modifier.clip(SuiShape.pill).clickable {
+                                showOther = true
+                            }.padding(horizontal = 4.dp, vertical = 8.dp),
+                        )
                     }
                 }
-                if (!hasKey && key.isBlank()) {
-                    Text("Add your key to see every model.", style = SuiType.bodySm, color = c.textSoft, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-                }
-                models.forEachIndexed { i, m ->
-                    if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
-                    PlainRow(
-                        m.name,
-                        when (m.vision) { true -> "Sees pictures"; false -> "Text only"; null -> null },
-                        leading = { IconTile(if (m.vision == true) Icons.Outlined.Image else Icons.Outlined.ChatBubbleOutline) },
-                        onClick = { model = m.id },
-                        trailing = { RoundTick(m.id == model) },
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                if (showOther) {
-                    Field(if (models.any { it.id == model && it in fetched }) "" else model, { if (it.isNotBlank()) model = it.trim() }, "Model id")
-                } else {
-                    Text("Other model", style = SuiType.labelSm, color = c.textSub,
-                        modifier = Modifier.clip(SuiShape.pill).clickable { showOther = true }.padding(horizontal = 4.dp, vertical = 8.dp))
-                }
-            }
-            PillButton(
-                if (key.isBlank() && hasKey) "Use ${provider.label}" else "Save",
-                { vm.setModel(provider, model); vm.saveKey(provider, key); onClose() },
-                Modifier.fillMaxWidth(), primary = true, enabled = key.isNotBlank() || hasKey,
-            )
+                PillButton(
+                    if (key.isBlank() && hasKey) "Use ${provider.label}" else "Save",
+                    {
+                        vm.setModel(provider, model)
+                        vm.saveKey(provider, key)
+                        onClose()
+                    },
+                    Modifier.fillMaxWidth(),
+                    primary = true,
+                    enabled = key.isNotBlank() || hasKey,
+                )
             }
         }
     }
@@ -1995,7 +2776,11 @@ private fun MemorySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Memory", style = SuiType.title, color = c.text)
-                Text("Facts File Agent keeps across chats. Say \"remember that\" in a chat to add one.", style = SuiType.bodySm, color = c.textSoft)
+                Text(
+                    "Facts File Agent keeps across chats. Say \"remember that\" in a chat to add one.",
+                    style = SuiType.bodySm,
+                    color = c.textSoft,
+                )
             }
             Column {
                 if (s.memory.isEmpty()) Text("Nothing saved yet.", style = SuiType.bodySm, color = c.textSoft)
@@ -2010,7 +2795,10 @@ private fun MemorySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Field(fact, { fact = it }, "Add a fact", modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
-                PillButton("Add", { vm.addMemory(fact); fact = "" }, small = true, enabled = fact.isNotBlank())
+                PillButton("Add", {
+                    vm.addMemory(fact)
+                    fact = ""
+                }, small = true, enabled = fact.isNotBlank())
             }
         }
     }
@@ -2025,7 +2813,7 @@ private fun sizeLabel(bytes: Long): String = when {
 
 /** Shown once after a crash, so the reason can be screenshotted or copied. */
 @Composable
-private fun CrashNote(text: String, onClose: () -> Unit) {
+internal fun CrashNote(text: String, onClose: () -> Unit) {
     val c = LocalSui.current
     val ctx = LocalContext.current
     AlertDialog(
@@ -2035,7 +2823,11 @@ private fun CrashNote(text: String, onClose: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Send this to get it fixed.", style = SuiType.bodySm, color = c.textSub)
-                Box(Modifier.heightIn(max = 220.dp).clip(SuiShape.row).background(c.tile).verticalScroll(rememberScrollState()).padding(SuiSpace.inner)) {
+                Box(
+                    Modifier.heightIn(
+                        max = 220.dp,
+                    ).clip(SuiShape.row).background(c.tile).verticalScroll(rememberScrollState()).padding(SuiSpace.inner),
+                ) {
                     Text(text.lines().take(14).joinToString("\n"), style = SuiType.mono, color = c.textSub)
                 }
             }
@@ -2065,15 +2857,31 @@ private fun Welcome(vm: AgentViewModel, s: UiState, hasAccess: Boolean, onGrantA
 
     when (step) {
         0 -> BoldStep(
-            "Your files,", "finally tidy.", "File Agent sorts your phone and NAS with AI. You say yes to every change.",
-            button = "Get started", onButton = { step++ }, step = 1, note = "Takes about a minute.",
+            "Your files,",
+            "finally tidy.",
+            "File Agent sorts your phone and NAS with AI. You say yes to every change.",
+            button = "Get started",
+            onButton = { step++ },
+            step = 1,
+            note = "Takes about a minute.",
         ) {
-            Image(painterResource(R.drawable.ic_logo), contentDescription = "File Agent logo",
-                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF161616)))
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Image(
+                painterResource(R.drawable.ic_logo),
+                contentDescription = "File Agent logo",
+                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF161616)),
+            )
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 listOf("Sort in one tap", "Ask in plain words", "Undo anything", "Works with your NAS").forEach {
-                    Text(it, style = SuiType.sub, color = c.textSub, modifier = Modifier.clip(SuiShape.pill).background(c.card)
-                        .border(1.dp, c.stroke, SuiShape.pill).padding(horizontal = 14.dp, vertical = 8.dp))
+                    Text(
+                        it,
+                        style = SuiType.sub,
+                        color = c.textSub,
+                        modifier = Modifier.clip(SuiShape.pill).background(c.card)
+                            .border(1.dp, c.stroke, SuiShape.pill).padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
                 }
             }
         }
@@ -2082,25 +2890,51 @@ private fun Welcome(vm: AgentViewModel, s: UiState, hasAccess: Boolean, onGrantA
             val folders = remember(hasAccess) { vm.phoneFolders() }
             val picked = s.places.count { it.type == "local" }
             BoldStep(
-                "Where should", "I look?", "I only open the folders you tick.",
-                button = when (picked) { 0 -> "Pick a folder"; 1 -> "Use 1 folder"; else -> "Use $picked folders" },
-                onButton = { step++ }, enabled = picked > 0, step = 3, onBack = back,
+                "Where should",
+                "I look?",
+                "I only open the folders you tick.",
+                button = when (picked) {
+                    0 -> "Pick a folder"
+                    1 -> "Use 1 folder"
+                    else -> "Use $picked folders"
+                },
+                onButton = { step++ },
+                enabled = picked > 0,
+                step = 3,
+                onBack = back,
             ) {
                 Column(Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card)) {
-                    if (folders.isEmpty()) Text("No folders found yet.", style = SuiType.bodySm, color = c.textSoft, modifier = Modifier.padding(SuiSpace.pad))
+                    if (folders.isEmpty()) {
+                        Text(
+                            "No folders found yet.",
+                            style = SuiType.bodySm,
+                            color = c.textSoft,
+                            modifier = Modifier.padding(SuiSpace.pad),
+                        )
+                    }
                     folders.forEachIndexed { i, folder ->
                         if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
                         val on = s.places.any { it.type == "local" && it.localPath == folder }
-                        PlainRow(folder, null, leading = { IconTile(Icons.Outlined.Folder) },
-                            onClick = { vm.togglePhoneFolder(folder) }, trailing = { RoundTick(on) })
+                        PlainRow(
+                            folder,
+                            null,
+                            leading = { IconTile(Icons.Outlined.Folder) },
+                            onClick = { vm.togglePhoneFolder(folder) },
+                            trailing = { RoundTick(on) },
+                        )
                     }
                 }
                 Text("Have a NAS? Add it later from any chat.", style = SuiType.bodySm, color = c.textSoft)
             }
         }
         3 -> BoldStep(
-            "Make it", "yours.", "Change these any time in Settings.",
-            button = "Next", onButton = { step++ }, step = 4, onBack = back,
+            "Make it",
+            "yours.",
+            "Change these any time in Settings.",
+            button = "Next",
+            onButton = { step++ },
+            step = 4,
+            onBack = back,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Theme", style = SuiType.label, color = c.text)
@@ -2108,23 +2942,56 @@ private fun Welcome(vm: AgentViewModel, s: UiState, hasAccess: Boolean, onGrantA
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Text size", style = SuiType.label, color = c.text)
-                Segmented(listOf(1f, 1.15f, 1.3f), s.textScale, { if (it < 1.1f) "A" else if (it < 1.2f) "A+" else "A++" }) { vm.setTextScale(it) }
+                Segmented(listOf(1f, 1.15f, 1.3f), s.textScale, {
+                    if (it <
+                        1.1f
+                    ) {
+                        "A"
+                    } else if (it < 1.2f) {
+                        "A+"
+                    } else {
+                        "A++"
+                    }
+                }) { vm.setTextScale(it) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("AI replies", style = SuiType.label, color = c.text)
-                Segmented(listOf("short", "detailed"), s.replyStyle, { if (it == "short") "Short and simple" else "More detail" }) { vm.setReplyStyle(it) }
+                Segmented(listOf("short", "detailed"), s.replyStyle, {
+                    if (it ==
+                        "short"
+                    ) {
+                        "Short and simple"
+                    } else {
+                        "More detail"
+                    }
+                }) { vm.setReplyStyle(it) }
             }
         }
         else -> {
             val hosted = s.provider == Provider.Hosted
             val own = s.provider == Provider.Claude || s.provider == Provider.DeepSeek
             BoldStep(
-                "Pick your", "AI.", "Quick tidy works without it. To chat, pick one.",
-                button = "Start tidying", onButton = vm::finishOnboarding, step = 5, onBack = back,
+                "Pick your",
+                "AI.",
+                "Quick tidy works without it. To chat, pick one.",
+                button = "Start tidying",
+                onButton = vm::finishOnboarding,
+                step = 5,
+                onBack = back,
                 alt = if (s.hasApiKey) null else "Skip for now" to vm::finishOnboarding,
             ) {
                 AiChoice("File Agent AI", "25 free messages, then Plus", hosted) { vm.saveKey(Provider.Hosted, "") }
-                AiChoice("Your own key", if (own && s.hasApiKey) "${s.provider.label} key saved" else "Claude or DeepSeek", own) { showKey = true }
+                AiChoice(
+                    "Your own key",
+                    if (own &&
+                        s.hasApiKey
+                    ) {
+                        "${s.provider.label} key saved"
+                    } else {
+                        "Claude or DeepSeek"
+                    },
+                    own,
+                ) { showKey = true }
                 AiChoice("On this phone", "Free and private, slower", s.provider == Provider.Local) { showKey = true }
             }
         }
@@ -2152,7 +3019,7 @@ private fun AiChoice(title: String, sub: String, on: Boolean, onClick: () -> Uni
 }
 
 @Composable
-private fun WelcomeTitle(title: String, sub: String) {
+internal fun WelcomeTitle(title: String, sub: String) {
     val c = LocalSui.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = SuiType.display, color = c.text)
@@ -2178,7 +3045,13 @@ private fun UpdateCard(vm: AgentViewModel, s: UiState) {
         val firstLine = info.notes.lineSequence().firstOrNull { it.isNotBlank() }
         if (firstLine != null) Text(firstLine, style = SuiType.bodySm, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         s.updateStatus?.let { Text(it, style = SuiType.labelSm, color = c.textSub) }
-        if (s.updateBusy) LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(SuiShape.pill), color = c.brand, trackColor = c.tile)
+        if (s.updateBusy) {
+            LinearProgressIndicator(
+                Modifier.fillMaxWidth().height(4.dp).clip(SuiShape.pill),
+                color = c.brand,
+                trackColor = c.tile,
+            )
+        }
         PillButton("Update", vm::installUpdate, Modifier.fillMaxWidth(), primary = true, enabled = !s.updateBusy)
     }
 }
@@ -2196,30 +3069,55 @@ private fun LocalAiPanel(vm: AgentViewModel, s: UiState) {
             GateLine(Icons.Outlined.Bolt, "Best for simple jobs. Slower than cloud AI.")
         }
         if (s.ramGb in 1..5) {
-            Text("This phone has ${s.ramGb} GB of memory. The AI may be slow or may not run.", style = SuiType.bodySm, color = c.errorDark,
-                modifier = Modifier.fillMaxWidth().clip(SuiShape.row).background(c.errorLighter).padding(SuiSpace.inner))
+            Text(
+                "This phone has ${s.ramGb} GB of memory. The AI may be slow or may not run.",
+                style = SuiType.bodySm,
+                color = c.errorDark,
+                modifier = Modifier.fillMaxWidth().clip(SuiShape.row).background(c.errorLighter).padding(SuiSpace.inner),
+            )
         }
         when (m.status) {
             "ready" -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Check, null, tint = c.successDark, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Downloaded and ready", style = SuiType.label, color = c.successDark, modifier = Modifier.weight(1f))
-                Text("Delete", style = SuiType.labelSm, color = c.errorDark,
-                    modifier = Modifier.clip(SuiShape.pill).clickable { vm.removeLocalModel() }.padding(horizontal = 12.dp, vertical = 8.dp))
+                Text(
+                    "Delete",
+                    style = SuiType.labelSm,
+                    color = c.errorDark,
+                    modifier = Modifier.clip(SuiShape.pill).clickable {
+                        vm.removeLocalModel()
+                    }.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
             }
             "downloading" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(m.note ?: "Downloading ${m.percent}%", style = SuiType.label, color = c.text, modifier = Modifier.weight(1f))
-                    Text("Cancel", style = SuiType.labelSm, color = c.textSub,
-                        modifier = Modifier.clip(SuiShape.pill).clickable { vm.removeLocalModel() }.padding(horizontal = 12.dp, vertical = 8.dp))
+                    Text(
+                        "Cancel",
+                        style = SuiType.labelSm,
+                        color = c.textSub,
+                        modifier = Modifier.clip(SuiShape.pill).clickable {
+                            vm.removeLocalModel()
+                        }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
                 }
-                LinearProgressIndicator(progress = m.percent / 100f, modifier = Modifier.fillMaxWidth().height(6.dp).clip(SuiShape.pill), color = c.brand, trackColor = c.tile)
+                LinearProgressIndicator(
+                    progress = m.percent / 100f,
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(SuiShape.pill),
+                    color = c.brand,
+                    trackColor = c.tile,
+                )
                 Text("You can leave the app. It keeps going.", style = SuiType.bodySm, color = c.textSoft)
             }
             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 (problem ?: m.note)?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
-                PillButton(if (m.status == "failed") "Try again" else "Download · 2.6 GB", { problem = vm.downloadLocalModel() },
-                    Modifier.fillMaxWidth(), icon = Icons.Outlined.Download)
+                PillButton(
+                    if (m.status == "failed") "Try again" else "Download · 2.6 GB",
+                    { problem = vm.downloadLocalModel() },
+                    Modifier.fillMaxWidth(),
+                    icon = Icons.Outlined.Download,
+                )
                 Text("One time only. Use Wi-Fi.", style = SuiType.bodySm, color = c.textSoft)
             }
         }
@@ -2230,8 +3128,13 @@ private fun LocalAiPanel(vm: AgentViewModel, s: UiState) {
 @Composable
 private fun AiChoice(icon: ImageVector, title: String, meta: String, on: Boolean, onClick: () -> Unit) {
     val c = LocalSui.current
-    PlainRow(title, meta, leading = { IconTile(icon, if (on) c.brand else null, if (on) c.brandLighter else null) },
-        onClick = onClick, trailing = { RoundTick(on) })
+    PlainRow(
+        title,
+        meta,
+        leading = { IconTile(icon, if (on) c.brand else null, if (on) c.brandLighter else null) },
+        onClick = onClick,
+        trailing = { RoundTick(on) },
+    )
 }
 
 /** File Agent AI: messages left, the plan and top-up, and the account backup. */
@@ -2246,11 +3149,20 @@ private fun HostedPanel(vm: AgentViewModel, s: UiState) {
     // Coming back from the payment page: load the new balance.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
-        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.refreshHosted() }
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e ==
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME
+            ) {
+                vm.refreshHosted()
+            }
+        }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
-    LaunchedEffect(Unit) { vm.refreshHosted(create = true); vm.syncStore() }
+    LaunchedEffect(Unit) {
+        vm.refreshHosted(create = true)
+        vm.syncStore()
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
         when {
@@ -2278,23 +3190,39 @@ private fun HostedPanel(vm: AgentViewModel, s: UiState) {
             // Not signed in: the buttons open sign-in first (buying needs an account).
             val canPlus = (!h.signedIn || vm.store.ready(dev.fileagent.app.Product.Plus, h)) && activity != null
             val canTop = (!h.signedIn || vm.store.ready(dev.fileagent.app.Product.TopUp, h)) && activity != null
-            if (h.plan != "plus") OrangePanel {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("Plus", style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold), color = Ink, modifier = Modifier.weight(1f))
-                    Text(prices[dev.fileagent.app.Product.Plus]?.let { "$it /month" } ?: "", style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.ExtraBold), color = Ink)
-                }
-                listOf("${h.planMessages} messages every month", "Cloud backup of your chats", "Cancel any time").forEach {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Check, null, tint = Ink, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(10.dp))
-                        Text(it, style = SuiType.label, color = Ink)
+            if (h.plan != "plus") {
+                OrangePanel {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            "Plus",
+                            style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold),
+                            color = Ink,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            prices[dev.fileagent.app.Product.Plus]?.let {
+                                "$it /month"
+                            } ?: "",
+                            style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.ExtraBold),
+                            color = Ink,
+                        )
                     }
+                    listOf("${h.planMessages} messages every month", "Cloud backup of your chats", "Cancel any time").forEach {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Check, null, tint = Ink, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(it, style = SuiType.label, color = Ink)
+                        }
+                    }
+                    InkButton("Get Plus", { activity?.let { vm.buy(it, dev.fileagent.app.Product.Plus) } }, enabled = canPlus)
                 }
-                InkButton("Get Plus", { activity?.let { vm.buy(it, dev.fileagent.app.Product.Plus) } }, enabled = canPlus)
             }
             PillButton(
                 prices[dev.fileagent.app.Product.TopUp]?.let { "Top up · $it for ${h.packMessages}" } ?: "Top up ${h.packMessages}",
-                { activity?.let { vm.buy(it, dev.fileagent.app.Product.TopUp) } }, Modifier.fillMaxWidth(),
-                enabled = canTop)
+                { activity?.let { vm.buy(it, dev.fileagent.app.Product.TopUp) } },
+                Modifier.fillMaxWidth(),
+                enabled = canTop,
+            )
             Text("Top-ups never expire. One message can take a few AI steps; it counts as one.", style = SuiType.bodySm, color = c.textSoft)
             if (!canPlus && !canTop) Text("Payments open soon.", style = SuiType.bodySm, color = c.textSoft)
             s.payNote?.let { Text(it, style = SuiType.bodySm, color = c.textSub) }
@@ -2310,10 +3238,20 @@ private fun HostedPanel(vm: AgentViewModel, s: UiState) {
             }
             Text("Save your account key. You need it to keep your plan after a reinstall.", style = SuiType.bodySm, color = c.textSoft)
             if (restore) {
-                Field(restoreKey, { restoreKey = it; problem = null }, "Paste account key", secret = true)
+                Field(restoreKey, {
+                    restoreKey = it
+                    problem = null
+                }, "Paste account key", secret = true)
                 problem?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
-                PillButton("Restore account", { problem = vm.restoreHosted(restoreKey); if (problem == null) restore = false },
-                    Modifier.fillMaxWidth(), enabled = restoreKey.isNotBlank())
+                PillButton(
+                    "Restore account",
+                    {
+                        problem = vm.restoreHosted(restoreKey)
+                        if (problem == null) restore = false
+                    },
+                    Modifier.fillMaxWidth(),
+                    enabled = restoreKey.isNotBlank(),
+                )
             }
         }
     }

@@ -44,8 +44,11 @@ internal class NasMediaSource(private val reader: dev.fileagent.fs.RandomReader)
         return if (n <= 0) -1 else n
     }
     override fun getSize(): Long = reader.size
+
     @Synchronized
-    override fun close() { runCatching { reader.close() } }
+    override fun close() {
+        runCatching { reader.close() }
+    }
 }
 
 fun fileKind(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
@@ -54,7 +57,8 @@ fun fileKind(name: String): String = when (name.substringAfterLast('.', "").lowe
     "mp3", "m4a", "wav", "ogg", "flac", "aac", "opus" -> "audio"
     "pdf" -> "pdf"
     "txt", "md", "json", "csv", "log", "xml", "yml", "yaml", "kt", "kts", "java", "py", "js", "ts", "html", "css",
-    "ini", "conf", "srt", "sh", "toml", "gradle", "properties" -> "text"
+    "ini", "conf", "srt", "sh", "toml", "gradle", "properties",
+    -> "text"
     else -> "other"
 }
 
@@ -162,6 +166,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = AppGraph.get(app)
     private val runner = graph.runner
     private val updater = Updater(app)
+
     /** Executes plans on the saved places (same paths the AI used). */
     private fun executor() = PlanExecutor(graph.placesFs())
 
@@ -180,7 +185,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             onboarded = graph.onboarded,
             replyStyle = graph.replyStyle,
             theme = graph.theme,
-        )
+        ),
     )
     val state: StateFlow<UiState> = _state
 
@@ -241,9 +246,12 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch {
                 val fresh = runCatching { graph.hosted.refresh() }.getOrNull()
                 if (fresh != null) _state.update { it.copy(hosted = fresh) }
-                if (fresh != null && fresh.left > 0) sendNow(text, images)
-                else _state.update {
-                    it.copy(usageSheet = true, payNote = "You've used all your messages. Get Plus or a top-up to keep chatting.")
+                if (fresh != null && fresh.left > 0) {
+                    sendNow(text, images)
+                } else {
+                    _state.update {
+                        it.copy(usageSheet = true, payNote = "You've used all your messages. Get Plus or a top-up to keep chatting.")
+                    }
                 }
             }
             return
@@ -252,7 +260,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun sendNow(text: String, images: List<android.net.Uri>) {
-        if (images.isEmpty()) { AgentService.send(getApplication(), text); return }
+        if (images.isEmpty()) {
+            AgentService.send(getApplication(), text)
+            return
+        }
         viewModelScope.launch {
             val paths = withContext(Dispatchers.IO) { images.mapNotNull { savePicture(it) } }
             AgentService.send(getApplication(), text, paths)
@@ -348,7 +359,13 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(signingIn = true, signInError = null) }
         viewModelScope.launch {
             val r = runCatching { graph.hosted.emailStart(email) }
-            _state.update { it.copy(signingIn = false, signInError = r.exceptionOrNull()?.message, codeSentTo = if (r.isSuccess) email.trim() else it.codeSentTo) }
+            _state.update {
+                it.copy(
+                    signingIn = false,
+                    signInError = r.exceptionOrNull()?.message,
+                    codeSentTo = if (r.isSuccess) email.trim() else it.codeSentTo,
+                )
+            }
         }
     }
 
@@ -401,7 +418,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     /** "Delete my data": the account, messages left and cloud backup. Chats on the phone stay. */
     fun deleteMyData() = viewModelScope.launch {
         val r = runCatching { graph.hosted.deleteEverything() }
-        if (r.isSuccess) { graph.backup.forget(); runCatching { graph.hosted.ensure() } }
+        if (r.isSuccess) {
+            graph.backup.forget()
+            runCatching { graph.hosted.ensure() }
+        }
         _state.update {
             it.copy(
                 hosted = if (r.isSuccess) HostedState() else it.hosted,
@@ -416,9 +436,17 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     /** Starts buying Plus or a top-up. */
     fun buy(activity: android.app.Activity, product: Product) {
         // Purchases belong to a Google-linked account, so they're never lost with a phone.
-        if (!_state.value.hosted.signedIn) return askSignIn(
-            if (product == Product.Plus) "Sign in to get Plus. It stays with you on any phone." else "Sign in to top up. Your messages stay with you on any phone.",
-        )
+        if (!_state.value.hosted.signedIn) {
+            return askSignIn(
+                if (product ==
+                    Product.Plus
+                ) {
+                    "Sign in to get Plus. It stays with you on any phone."
+                } else {
+                    "Sign in to top up. Your messages stay with you on any phone."
+                },
+            )
+        }
         viewModelScope.launch {
             val note = store.buy(activity, product, _state.value.hosted)
             _state.update { it.copy(payNote = note) }
@@ -435,7 +463,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = runCatching { graph.hosted.stripePortal() }
             r.onSuccess { url ->
-                runCatching { activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                runCatching {
+                    activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                }
             }
             r.onFailure { e -> _state.update { it.copy(payNote = e.message) } }
         }
@@ -531,7 +561,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 updater.install(apk)
             }
             _state.update {
-                it.copy(updateBusy = false, updateStatus = r.exceptionOrNull()?.let { e -> e.message ?: "Update failed" } ?: "Tap Install when Android asks")
+                it.copy(
+                    updateBusy = false,
+                    updateStatus =
+                    r.exceptionOrNull()?.let { e -> e.message ?: "Update failed" } ?: "Tap Install when Android asks",
+                )
             }
         }
     }
@@ -554,8 +588,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     /** Ticks or unticks a phone folder in the first-run guide. */
     fun togglePhoneFolder(folder: String) {
         val existing = _state.value.places.firstOrNull { it.type == "local" && it.localPath == folder }
-        if (existing != null) removePlace(existing.name)
-        else addPlace(PlaceConfig(name = folder.substringAfterLast('/'), type = "local", localPath = folder))
+        if (existing != null) {
+            removePlace(existing.name)
+        } else {
+            addPlace(PlaceConfig(name = folder.substringAfterLast('/'), type = "local", localPath = folder))
+        }
     }
 
     fun setTextScale(v: Float) {
@@ -690,7 +727,18 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = NasScanner.listShares(host, user, password)
             _state.update {
-                it.copy(nasSigningIn = false, nasError = r.error, nasShares = if (r.error == null) r.shares else null, nasServerName = r.serverName)
+                it.copy(
+                    nasSigningIn = false,
+                    nasError = r.error,
+                    nasShares = if (r.error ==
+                        null
+                    ) {
+                        r.shares
+                    } else {
+                        null
+                    },
+                    nasServerName = r.serverName,
+                )
             }
         }
     }
@@ -699,15 +747,23 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showFiles(open: Boolean) {
         _state.update { it.copy(showFiles = open, filesPicked = emptySet(), filesNote = null) }
-        if (open) { checkNas(); browse(_state.value.filesPath) }
+        if (open) {
+            checkNas()
+            browse(_state.value.filesPath)
+        }
     }
 
     /** Opens [path] in the file manager. "" lists the places. */
     fun browse(path: String, keepNote: Boolean = false) {
         val p = path.trim('/')
         _state.update {
-            it.copy(filesPath = p, filesEntries = null, filesError = null, filesPicked = emptySet(),
-                filesNote = if (keepNote) it.filesNote else null)
+            it.copy(
+                filesPath = p,
+                filesEntries = null,
+                filesError = null,
+                filesPicked = emptySet(),
+                filesNote = if (keepNote) it.filesNote else null,
+            )
         }
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
@@ -718,8 +774,15 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             _state.update {
-                if (it.filesPath != p) it
-                else it.copy(filesEntries = r.getOrDefault(emptyList()), filesError = r.exceptionOrNull()?.let { e -> e.message ?: "Can't open this folder" } ?: it.filesError)
+                if (it.filesPath != p) {
+                    it
+                } else {
+                    it.copy(
+                        filesEntries = r.getOrDefault(emptyList()),
+                        filesError =
+                        r.exceptionOrNull()?.let { e -> e.message ?: "Can't open this folder" } ?: it.filesError,
+                    )
+                }
             }
         }
     }
@@ -803,8 +866,15 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             val why = result.failures.firstOrNull()?.second?.take(90)
             _state.update {
                 it.copy(
-                    undo = undo, filesBusy = null,
-                    filesNote = if (done > 0) (if (total == 1) doneWord.replaceFirstChar { c -> c.uppercase() } else "$done $doneWord") else null,
+                    undo = undo,
+                    filesBusy = null,
+                    filesNote = if (done >
+                        0
+                    ) {
+                        (if (total == 1) doneWord.replaceFirstChar { c -> c.uppercase() } else "$done $doneWord")
+                    } else {
+                        null
+                    },
                     filesError = why?.let { w -> "${result.failures.size} failed: $w" },
                 )
             }
@@ -898,11 +968,17 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             }
             _state.update { st ->
                 val v = st.viewer
-                if (v == null || v.path != path) st
-                else st.copy(viewer = v.copy(
-                    file = r.getOrNull(), loading = null,
-                    error = r.exceptionOrNull()?.let { it.message ?: "Can't open this file" },
-                ))
+                if (v == null || v.path != path) {
+                    st
+                } else {
+                    st.copy(
+                        viewer = v.copy(
+                            file = r.getOrNull(),
+                            loading = null,
+                            error = r.exceptionOrNull()?.let { it.message ?: "Can't open this file" },
+                        ),
+                    )
+                }
             }
         }
     }
@@ -918,8 +994,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A stream for playing a NAS file. Call off the main thread. */
-    fun mediaSource(path: String): android.media.MediaDataSource? =
-        graph.placesFs().openRandom(path)?.let { NasMediaSource(it) }
+    fun mediaSource(path: String): android.media.MediaDataSource? = graph.placesFs().openRandom(path)?.let { NasMediaSource(it) }
 
     /** Hands a file to another app (gallery, player, PDF reader). */
     fun openWith(file: java.io.File): Boolean {
@@ -931,7 +1006,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             val view = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, type)
                 .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             app.startActivity(
-                android.content.Intent.createChooser(view, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                android.content.Intent.createChooser(view, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
             )
             true
         }.getOrDefault(false)
@@ -949,11 +1024,18 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val up = withContext(Dispatchers.IO) { hosts.associateWith { nasReachable(it) } }
             _state.update { it.copy(nasOffline = up.filterValues { ok -> !ok }.keys) }
-            val unnamed = _state.value.places.filter { it.type == "smb" && it.server.isBlank() && up[it.host] == true }.map { it.host }.distinct()
+            val unnamed = _state.value.places.filter {
+                it.type == "smb" && it.server.isBlank() && up[it.host] == true
+            }.map { it.host }.distinct()
             if (unnamed.isNotEmpty()) {
                 val names = withContext(Dispatchers.IO) { unnamed.associateWith { nbstat(it) } }
                 if (names.values.any { it != null }) {
-                    savePlaces(_state.value.places.map { p -> names[p.host]?.takeIf { p.type == "smb" && p.server.isBlank() }?.let { p.copy(server = it) } ?: p })
+                    savePlaces(
+                        _state.value.places.map { p ->
+                            names[p.host]?.takeIf { p.type == "smb" && p.server.isBlank() }?.let { p.copy(server = it) }
+                                ?: p
+                        },
+                    )
                 }
             }
         }
@@ -967,7 +1049,12 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             var bytes = 0L
             fun walk(b: dev.fileagent.fs.RootBackend, path: String) {
                 b.list(path).forEach { e ->
-                    if (e.isDir) walk(b, e.path) else { files++; bytes += e.sizeBytes }
+                    if (e.isDir) {
+                        walk(b, e.path)
+                    } else {
+                        files++
+                        bytes += e.sizeBytes
+                    }
                 }
             }
             graph.loadPlaces().forEach { p ->

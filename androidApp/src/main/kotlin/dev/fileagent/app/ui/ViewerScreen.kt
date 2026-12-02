@@ -84,15 +84,24 @@ fun ViewerScreen(vm: AgentViewModel, v: Viewing) {
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(Icons.Outlined.Close, "Close") { vm.closeViewer() }
-            Text(v.name, style = SuiType.label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            Text(
+                v.name,
+                style = SuiType.label,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
             v.file?.let { f -> RoundIcon(Icons.Outlined.OpenInNew, "Open in another app") { vm.openWith(f) } }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val file = v.file
             when {
                 v.error != null -> Text(v.error, style = SuiType.body, color = Color.White, modifier = Modifier.padding(SuiSpace.section))
-                v.loading != null -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                v.loading != null -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
+                ) {
                     CircularProgressIndicator(color = c.brand)
                     Text(v.loading, style = SuiType.label, color = Color.White)
                 }
@@ -101,7 +110,10 @@ fun ViewerScreen(vm: AgentViewModel, v: Viewing) {
                 v.kind == "image" -> PhotoView(file)
                 v.kind == "text" -> TextView(file)
                 v.kind == "pdf" -> PdfView(file)
-                else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SuiSpace.pad)) {
+                else -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(SuiSpace.pad),
+                ) {
                     Icon(iconForExtension(file.extension), null, tint = Color.White, modifier = Modifier.size(56.dp))
                     Text("No preview for this type", style = SuiType.body, color = Color.White)
                     PillButton("Open in another app", { vm.openWith(file) }, icon = Icons.Outlined.OpenInNew, primary = true)
@@ -129,9 +141,12 @@ private fun PhotoView(file: File) {
                 ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
                     val long = maxOf(info.size.width, info.size.height)
                     val scale = minOf(1f, 2560f / long)
-                    if (scale < 1f) decoder.setTargetSize(
-                        (info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1),
-                    )
+                    if (scale < 1f) {
+                        decoder.setTargetSize(
+                            (info.size.width * scale).toInt().coerceAtLeast(1),
+                            (info.size.height * scale).toInt().coerceAtLeast(1),
+                        )
+                    }
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 }.asImageBitmap()
             }.getOrNull()
@@ -140,18 +155,23 @@ private fun PhotoView(file: File) {
     var zoom by remember(file) { mutableStateOf(1f) }
     var offset by remember(file) { mutableStateOf(Offset.Zero) }
     val img = bmp
-    if (img == null) CircularProgressIndicator(color = LocalSui.current.brand)
-    else Image(
-        img, contentDescription = file.name, contentScale = ContentScale.Fit,
-        modifier = Modifier.fillMaxSize()
-            .pointerInput(file) {
-                detectTransformGestures { _, pan, gestureZoom, _ ->
-                    zoom = (zoom * gestureZoom).coerceIn(1f, 6f)
-                    offset = if (zoom == 1f) Offset.Zero else offset + pan
+    if (img == null) {
+        CircularProgressIndicator(color = LocalSui.current.brand)
+    } else {
+        Image(
+            img,
+            contentDescription = file.name,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
+                .pointerInput(file) {
+                    detectTransformGestures { _, pan, gestureZoom, _ ->
+                        zoom = (zoom * gestureZoom).coerceIn(1f, 6f)
+                        offset = if (zoom == 1f) Offset.Zero else offset + pan
+                    }
                 }
-            }
-            .graphicsLayer(scaleX = zoom, scaleY = zoom, translationX = offset.x, translationY = offset.y),
-    )
+                .graphicsLayer(scaleX = zoom, scaleY = zoom, translationX = offset.x, translationY = offset.y),
+        )
+    }
 }
 
 // ---- video and audio ------------------------------------------------------------------------
@@ -173,16 +193,25 @@ private fun MediaView(vm: AgentViewModel, v: Viewing) {
     LaunchedEffect(v.path) {
         runCatching {
             val local = v.file
-            if (local != null) player.setDataSource(local.path)
-            else {
+            if (local != null) {
+                player.setDataSource(local.path)
+            } else {
                 // Plays straight from the NAS: only the parts being watched are read.
                 val source = withContext(Dispatchers.IO) { vm.mediaSource(v.path) } ?: error("Can't play this file")
                 player.setDataSource(source)
             }
             player.setOnVideoSizeChangedListener { _, w, h -> if (w > 0 && h > 0) aspect = w / h.toFloat() }
-            player.setOnPreparedListener { duration = it.duration; ready = true; it.start(); playing = true }
+            player.setOnPreparedListener {
+                duration = it.duration
+                ready = true
+                it.start()
+                playing = true
+            }
             player.setOnCompletionListener { playing = false }
-            player.setOnErrorListener { _, _, _ -> problem = "Can't play this file"; true }
+            player.setOnErrorListener { _, _, _ ->
+                problem = "Can't play this file"
+                true
+            }
             player.prepareAsync()
         }.onFailure { problem = it.message ?: "Can't play this file" }
     }
@@ -200,15 +229,24 @@ private fun MediaView(vm: AgentViewModel, v: Viewing) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth().clickable(onClickLabel = "Play or pause") { toggle() }, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().clickable(onClickLabel = "Play or pause") {
+                toggle()
+            },
+            contentAlignment = Alignment.Center,
+        ) {
             if (v.kind == "video") {
                 AndroidView(
                     factory = { ctx ->
                         SurfaceView(ctx).apply {
                             holder.addCallback(object : SurfaceHolder.Callback {
-                                override fun surfaceCreated(h: SurfaceHolder) { runCatching { player.setDisplay(h) } }
+                                override fun surfaceCreated(h: SurfaceHolder) {
+                                    runCatching { player.setDisplay(h) }
+                                }
                                 override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) {}
-                                override fun surfaceDestroyed(h: SurfaceHolder) { runCatching { player.setDisplay(null) } }
+                                override fun surfaceDestroyed(h: SurfaceHolder) {
+                                    runCatching { player.setDisplay(null) }
+                                }
                             })
                         }
                     },
@@ -218,8 +256,12 @@ private fun MediaView(vm: AgentViewModel, v: Viewing) {
                 Icon(Icons.Outlined.MusicNote, null, tint = c.brand, modifier = Modifier.size(96.dp))
             }
             when {
-                problem != null -> Text(problem.orEmpty(), style = SuiType.body, color = Color.White,
-                    modifier = Modifier.background(Color.Black.copy(alpha = 0.6f)).padding(SuiSpace.pad))
+                problem != null -> Text(
+                    problem.orEmpty(),
+                    style = SuiType.body,
+                    color = Color.White,
+                    modifier = Modifier.background(Color.Black.copy(alpha = 0.6f)).padding(SuiSpace.pad),
+                )
                 !ready -> CircularProgressIndicator(color = c.brand)
                 !playing -> Box(
                     Modifier.size(72.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
@@ -242,7 +284,11 @@ private fun MediaView(vm: AgentViewModel, v: Viewing) {
                     seeking = null
                 },
                 enabled = ready && duration > 0,
-                colors = SliderDefaults.colors(thumbColor = c.brand, activeTrackColor = c.brand, inactiveTrackColor = Color.White.copy(alpha = 0.25f)),
+                colors = SliderDefaults.colors(
+                    thumbColor = c.brand,
+                    activeTrackColor = c.brand,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+                ),
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
             Text(clock(duration), style = SuiType.bodySm, color = Color.White)
@@ -272,9 +318,12 @@ private fun TextView(file: File) {
         }
     }
     val t = text
-    if (t == null) CircularProgressIndicator(color = LocalSui.current.brand)
-    else Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(SuiSpace.pad)) {
-        Text(t, style = SuiType.mono, color = Color.White)
+    if (t == null) {
+        CircularProgressIndicator(color = LocalSui.current.brand)
+    } else {
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(SuiSpace.pad)) {
+            Text(t, style = SuiType.mono, color = Color.White)
+        }
     }
 }
 
@@ -311,8 +360,18 @@ private fun PdfView(file: File) {
                 }
             }
             val img = page
-            if (img != null) Image(img, contentDescription = "Page ${index + 1}", contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth())
-            else Box(Modifier.fillMaxWidth().height(420.dp).background(Color.White.copy(alpha = 0.08f)))
+            if (img !=
+                null
+            ) {
+                Image(
+                    img,
+                    contentDescription = "Page ${index + 1}",
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                Box(Modifier.fillMaxWidth().height(420.dp).background(Color.White.copy(alpha = 0.08f)))
+            }
         }
     }
 }

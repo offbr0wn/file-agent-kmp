@@ -14,9 +14,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.fileagent.app.ui.AgentScreen
 import dev.fileagent.app.ui.SuiTheme
 
@@ -78,10 +78,8 @@ class MainActivity : ComponentActivity() {
 }
 
 /** Writes the crash reason to a file, then lets Android close the app as usual. */
-private class CrashSaver(
-    private val file: java.io.File,
-    private val next: Thread.UncaughtExceptionHandler?,
-) : Thread.UncaughtExceptionHandler {
+private class CrashSaver(private val file: java.io.File, private val next: Thread.UncaughtExceptionHandler?) :
+    Thread.UncaughtExceptionHandler {
     override fun uncaughtException(t: Thread, e: Throwable) {
         runCatching { file.writeText(android.util.Log.getStackTraceString(e).take(6000)) }
         next?.uncaughtException(t, e)

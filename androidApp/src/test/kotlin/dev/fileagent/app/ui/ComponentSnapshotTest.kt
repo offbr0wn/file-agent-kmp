@@ -1,0 +1,106 @@
+package dev.fileagent.app.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Screenshot tests for the building blocks of the app.
+ *
+ * Each test draws one piece of UI and compares it with the approved picture in src/test/snapshots.
+ * A pull request fails if the picture changed. When a change is on purpose, run the
+ * "Tidy branch" workflow (or ./gradlew recordRoborazziGithubDebug) to save the new pictures.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi", application = android.app.Application::class)
+class ComponentSnapshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun snap(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
+        compose.setContent {
+            SuiTheme(if (dark) "dark" else "light") {
+                Surface { Column { content() } }
+            }
+        }
+        compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+    }
+
+    @Test
+    fun onboardingAccess() = snap("onboarding_access") {
+        BoldAccess(granted = false, onGrant = {}, step = 2)
+    }
+
+    @Test
+    fun onboardingAccessGranted() = snap("onboarding_access_granted") {
+        BoldAccess(granted = true, onGrant = {}, step = 2)
+    }
+
+    @Test
+    fun chatUserBubble() = snap("chat_user_bubble") {
+        UserBubble("Sort my Downloads folder by type, please")
+    }
+
+    @Test
+    fun chatRichReply() = snap("chat_rich_reply") {
+        RichText(
+            "Here's the plan:\n" +
+                "- Move **12 photos** to Pictures\n" +
+                "- Move 3 PDFs to Documents\n" +
+                "- Leave the rest where it is",
+        )
+    }
+
+    @Test
+    fun chatRichReplyDark() = snap("chat_rich_reply_dark", dark = true) {
+        RichText("**Done.** 15 files moved.\n- 12 photos\n- 3 PDFs")
+    }
+
+    @Test
+    fun chatError() = snap("chat_error") {
+        ErrorRow("You've used all your free messages this month.", onNewChat = {})
+    }
+
+    @Test
+    fun chatNote() = snap("chat_note") {
+        NoteRow("Moved 15 files. You can undo this from the bin.", onEmptyBin = {})
+    }
+
+    @Test
+    fun settingsRows() = snap("settings_rows") {
+        SettingRow("Theme", "System", onClick = {})
+        SettingRow("AI", "File Agent AI", onClick = {})
+        SettingRow("Version", "1.0.153", chevron = false)
+    }
+
+    @Test
+    fun settingsRowsDark() = snap("settings_rows_dark", dark = true) {
+        SettingRow("Theme", "Dark", onClick = {})
+        SettingRow("Version", "1.0.153", chevron = false)
+    }
+
+    @Test
+    fun sheetHeader() = snap("sheet_header") {
+        SheetHeader("Folders", sub = "Pick what File Agent can tidy", onBack = {})
+    }
+
+    @Test
+    fun welcomeTitle() = snap("welcome_title") {
+        WelcomeTitle("Pick your AI", "You can change this later in Settings.")
+    }
+
+    @Test
+    fun crashNote() = snap("crash_note") {
+        CrashNote("File Agent closed unexpectedly last time. Sorry about that.", onClose = {})
+    }
+}

@@ -1,6 +1,5 @@
 package dev.fileagent.app
 
-import kotlinx.coroutines.launch
 import android.content.Context
 import android.os.Environment
 import dev.fileagent.agent.FileAgent
@@ -9,8 +8,6 @@ import dev.fileagent.fs.AndroidFileSystem
 import dev.fileagent.fs.PlacesFileSystem
 import dev.fileagent.fs.RootBackend
 import dev.fileagent.fs.SmbFileSystem
-import org.json.JSONArray
-import org.json.JSONObject
 import dev.fileagent.llm.AnthropicClient
 import dev.fileagent.llm.AssistantTurn
 import dev.fileagent.llm.LlmClient
@@ -18,36 +15,45 @@ import dev.fileagent.llm.ToolSpec
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 /**
  * AI providers. Both speak the Anthropic Messages format.
  * [defaults] are used until the live list is fetched from [modelsUrl].
  */
-enum class Provider(
-    val label: String,
-    val keySite: String,
-    val baseUrl: String,
-    val modelsUrl: String,
-    val defaults: List<ModelInfo>,
-) {
+enum class Provider(val label: String, val keySite: String, val baseUrl: String, val modelsUrl: String, val defaults: List<ModelInfo>) {
     /** Our paid AI: no setup, runs on our server, paid for with the plan or top-ups. */
     Hosted("File Agent AI", "", HostedAccount.SERVER, "", listOf(ModelInfo("deepseek-flash", "File Agent AI", true))),
-    Claude("Claude", "console.anthropic.com", "https://api.anthropic.com", "https://api.anthropic.com/v1/models?limit=100",
+    Claude(
+        "Claude",
+        "console.anthropic.com",
+        "https://api.anthropic.com",
+        "https://api.anthropic.com/v1/models?limit=100",
         listOf(
             ModelInfo("claude-sonnet-5-5", "Claude Sonnet 5.5", true),
             ModelInfo("claude-haiku-5-5", "Claude Haiku 5.5", true),
             ModelInfo("claude-opus-5-5", "Claude Opus 5.5", true),
-        )),
-    DeepSeek("DeepSeek", "platform.deepseek.com", "https://api.deepseek.com/anthropic", "https://api.deepseek.com/models",
+        ),
+    ),
+    DeepSeek(
+        "DeepSeek",
+        "platform.deepseek.com",
+        "https://api.deepseek.com/anthropic",
+        "https://api.deepseek.com/models",
         listOf(
             ModelInfo("deepseek-flash", "DeepSeek V4.1 Flash", true),
             ModelInfo("deepseek-v4-pro", "DeepSeek V4 Pro", false),
-        )),
+        ),
+    ),
+
     /** Runs on the phone itself: no key, no internet, nothing sent anywhere. */
-    Local("On phone", "", "", "", listOf(ModelInfo("gemma-4-e2b", "Gemma 4 (on this phone)", false)));
+    Local("On phone", "", "", "", listOf(ModelInfo("gemma-4-e2b", "Gemma 4 (on this phone)", false))),
+    ;
 
     val model: String get() = defaults.first().id
 }
@@ -67,8 +73,11 @@ data class PlaceConfig(
     val server: String = "",
 ) {
     val description: String
-        get() = if (type == "smb") "NAS · ${server.ifBlank { host }}${if (folder.isBlank()) "" else " · $folder"}"
-        else "Phone: /$localPath"
+        get() = if (type == "smb") {
+            "NAS · ${server.ifBlank { host }}${if (folder.isBlank()) "" else " · $folder"}"
+        } else {
+            "Phone: /$localPath"
+        }
 
     fun toJson(): JSONObject = JSONObject()
         .put("name", name).put("type", type).put("enabled", enabled)
@@ -115,23 +124,25 @@ class AppGraph(context: Context) {
 
     /** Always calls the selected provider with the selected model. Built per call so a model change applies at once. */
     val llm: LlmClient = object : LlmClient {
-        override suspend fun complete(
-            system: String,
-            messages: List<JsonObject>,
-            tools: List<ToolSpec>,
-        ): AssistantTurn {
+        override suspend fun complete(system: String, messages: List<JsonObject>, tools: List<ToolSpec>): AssistantTurn {
             val p = provider
             if (p == Provider.Local) return localLlm.complete(system, messages, tools)
             if (p == Provider.Hosted) {
                 val token = hosted.ensure()
                 val id = requestId
                 return AnthropicClient(
-                    http, apiKey = { token }, model = p.model, baseUrl = p.baseUrl,
+                    http,
+                    apiKey = { token },
+                    model = p.model,
+                    baseUrl = p.baseUrl,
                     extraHeaders = { mapOf("x-request-id" to id) },
                 ).complete(system, messages, tools)
             }
             return AnthropicClient(
-                http, apiKey = { keyFor(p) }, model = modelFor(p), baseUrl = p.baseUrl,
+                http,
+                apiKey = { keyFor(p) },
+                model = modelFor(p),
+                baseUrl = p.baseUrl,
                 disableThinking = p == Provider.DeepSeek,
             ).complete(system, messages, tools)
         }
@@ -148,8 +159,7 @@ class AppGraph(context: Context) {
         return saved
     }
 
-    fun setModel(p: Provider, model: String) =
-        prefs.edit().putString("model_${p.name}", model.trim()).apply()
+    fun setModel(p: Provider, model: String) = prefs.edit().putString("model_${p.name}", model.trim()).apply()
 
     // ---- memory: facts the AI keeps across chats ---------------------------
 
@@ -179,7 +189,10 @@ class AppGraph(context: Context) {
     /** Saved chats, in app-private storage. */
     private val chatStore = ChatStore(File(context.filesDir, "chats"))
 
-    init { tidyPlaceNames(); runCatching { sealSecrets() } }
+    init {
+        tidyPlaceNames()
+        runCatching { sealSecrets() }
+    }
 
     /** Old place name -> new name, for chats saved before a rename. */
     private fun placeRenames(): Map<String, String> = runCatching {
@@ -197,7 +210,10 @@ class AppGraph(context: Context) {
                 memory = { loadMemory() }, onRemember = { addMemory(it) }, replyStyle = { replyStyle },
                 media = MediaLook({ placesFs(names) }, ::localFileFor),
                 // File Agent AI (Claude Haiku) sees pictures; other models only if they say they can.
-                canSee = { provider == Provider.Hosted || (provider != Provider.Local && models.info(provider, modelFor(provider)).vision != false) },
+                canSee = {
+                    provider == Provider.Hosted ||
+                        (provider != Provider.Local && models.info(provider, modelFor(provider)).vision != false)
+                },
                 modelName = { if (provider == Provider.Hosted) "File Agent AI, powered by Claude Haiku" else modelFor(provider) },
             )
         },
@@ -223,10 +239,16 @@ class AppGraph(context: Context) {
     fun backupSoon() {
         if (!inForeground) return
         backupJob?.cancel()
-        backupJob = appScope.launch { kotlinx.coroutines.delay(5_000); backup.sync() }
+        backupJob = appScope.launch {
+            kotlinx.coroutines.delay(5_000)
+            backup.sync()
+        }
     }
 
-    fun stopBackup() { backupJob?.cancel(); backupJob = null }
+    fun stopBackup() {
+        backupJob?.cancel()
+        backupJob = null
+    }
 
     /** Folders a new chat starts with: the last chat's choice, else the first saved place. */
     fun defaultChatPlaces(): List<String> {
@@ -274,7 +296,9 @@ class AppGraph(context: Context) {
                 taken += short
                 renames[p.name] = short
                 p.copy(name = short)
-            } else p
+            } else {
+                p
+            }
         }
         if (renames.isEmpty()) return false
         savePlaces(fixed)
@@ -292,13 +316,14 @@ class AppGraph(context: Context) {
     }
 
     /** Top-level folders on the phone, to offer as places. */
-    fun phoneFolders(): List<String> =
-        storage.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") && it.name != "Android" }
-            ?.map { it.name }?.sorted().orEmpty()
+    fun phoneFolders(): List<String> = storage.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") && it.name != "Android" }
+        ?.map { it.name }?.sorted().orEmpty()
 
-    fun backendFor(p: PlaceConfig): RootBackend =
-        if (p.type == "smb") SmbFileSystem(p.host, p.share, p.user, p.password, p.folder)
-        else AndroidFileSystem(java.io.File(storage, p.localPath))
+    fun backendFor(p: PlaceConfig): RootBackend = if (p.type == "smb") {
+        SmbFileSystem(p.host, p.share, p.user, p.password, p.folder)
+    } else {
+        AndroidFileSystem(java.io.File(storage, p.localPath))
+    }
 
     /** The phone file behind a place path like "Download/x.apk", or null for NAS paths. */
     fun localFileFor(placePath: String): java.io.File? {
@@ -325,14 +350,24 @@ class AppGraph(context: Context) {
         get() = runCatching { Provider.valueOf(prefs.getString("provider", null) ?: "") }
             // New installs start on File Agent AI; anyone who already saved a Claude key keeps Claude.
             .getOrDefault(if (prefs.contains("api_key_Claude") || prefs.contains("api_key")) Provider.Claude else Provider.Hosted)
-        set(v) { prefs.edit().putString("provider", v.name).commit() }
+        set(v) {
+            prefs.edit().putString("provider", v.name).commit()
+        }
 
     // NOTE: for a real release, store keys with Android Keystore-backed storage
     // or proxy calls through your own backend instead of shipping a raw key.
-    fun keyFor(p: Provider): String = if (p == Provider.Hosted) "hosted" else if (p == Provider.Local) (if (localModel.isReady) "on-phone" else "") else Vault.open(
-        prefs.getString("api_key_${p.name}", null)
-            ?: (if (p == Provider.Claude) prefs.getString("api_key", "") else "").orEmpty()
-    )
+    fun keyFor(p: Provider): String = if (p ==
+        Provider.Hosted
+    ) {
+        "hosted"
+    } else if (p == Provider.Local) {
+        (if (localModel.isReady) "on-phone" else "")
+    } else {
+        Vault.open(
+            prefs.getString("api_key_${p.name}", null)
+                ?: (if (p == Provider.Claude) prefs.getString("api_key", "") else "").orEmpty(),
+        )
+    }
 
     fun setKey(p: Provider, key: String) {
         if (p == Provider.Local || p == Provider.Hosted) return // no key to save
@@ -361,6 +396,7 @@ class AppGraph(context: Context) {
     }
 
     /** Reading size: 1.0 normal, 1.15 large, 1.3 larger. */
+
     /** "short" or "detailed": how the AI talks. */
     var replyStyle: String
         get() = prefs.getString("reply_style", "short") ?: "short"
@@ -384,11 +420,9 @@ class AppGraph(context: Context) {
         get() = prefs.getBoolean("auto_sort", false)
         set(v) = prefs.edit().putBoolean("auto_sort", v).apply()
 
-    fun loadUndo(): List<UndoBatch> =
-        runCatching { json.decodeFromString<List<UndoBatch>>(undoFile.readText()) }.getOrDefault(emptyList())
+    fun loadUndo(): List<UndoBatch> = runCatching { json.decodeFromString<List<UndoBatch>>(undoFile.readText()) }.getOrDefault(emptyList())
 
-    fun saveUndo(batches: List<UndoBatch>) =
-        undoFile.writeText(json.encodeToString(batches.takeLast(20)))
+    fun saveUndo(batches: List<UndoBatch>) = undoFile.writeText(json.encodeToString(batches.takeLast(20)))
 
     companion object {
         @Volatile private var instance: AppGraph? = null

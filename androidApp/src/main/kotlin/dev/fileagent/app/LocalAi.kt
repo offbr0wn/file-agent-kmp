@@ -97,7 +97,9 @@ class LocalModel(private val context: Context, private val prefs: SharedPreferen
                         if (file.isFile && file.length() > 0) {
                             prefs.edit().putLong(KEY_SIZE, file.length()).remove(KEY_ID).apply()
                             LocalModelState("ready", 100)
-                        } else LocalModelState("failed", 0, "The download went missing. Try again.")
+                        } else {
+                            LocalModelState("failed", 0, "The download went missing. Try again.")
+                        }
                     }
                     DownloadManager.STATUS_FAILED -> LocalModelState("failed", pct, "Download failed. Check your connection and space.")
                     DownloadManager.STATUS_PAUSED -> LocalModelState("downloading", pct, "Waiting for the network")
@@ -119,11 +121,7 @@ class LocalModel(private val context: Context, private val prefs: SharedPreferen
  * Runs the AI on the phone itself with Google's LiteRT-LM. Nothing is sent anywhere.
  * It speaks the same message shape as the cloud clients, so the agent does not care which is used.
  */
-class LocalLlm(
-    private val context: Context,
-    private val model: LocalModel,
-    private val prefs: SharedPreferences,
-) : LlmClient {
+class LocalLlm(private val context: Context, private val model: LocalModel, private val prefs: SharedPreferences) : LlmClient {
     private var engine: Engine? = null
     private var gpuUnproven = false
     private val lock = Mutex()
@@ -144,7 +142,14 @@ class LocalLlm(
         if (!prefs.getBoolean(KEY_GPU_BAD, false)) {
             prefs.edit().putBoolean(KEY_GPU_BAD, true).commit()
             val gpu = runCatching {
-                Engine(EngineConfig(modelPath = path, backend = Backend.GPU(), maxNumTokens = MAX_TOKENS, cacheDir = context.cacheDir.absolutePath))
+                Engine(
+                    EngineConfig(
+                        modelPath = path,
+                        backend = Backend.GPU(),
+                        maxNumTokens = MAX_TOKENS,
+                        cacheDir = context.cacheDir.absolutePath,
+                    ),
+                )
                     .also { it.initialize() }
             }.getOrNull()
             if (gpu != null) {
@@ -153,42 +158,60 @@ class LocalLlm(
                 return gpu
             }
         }
-        return Engine(EngineConfig(modelPath = path, backend = Backend.CPU(), maxNumTokens = MAX_TOKENS, cacheDir = context.cacheDir.absolutePath))
-            .also { it.initialize(); engine = it }
+        return Engine(
+            EngineConfig(modelPath = path, backend = Backend.CPU(), maxNumTokens = MAX_TOKENS, cacheDir = context.cacheDir.absolutePath),
+        )
+            .also {
+                it.initialize()
+                engine = it
+            }
     }
 
-    override suspend fun complete(system: String, messages: List<JsonObject>, tools: List<ToolSpec>): AssistantTurn =
-        lock.withLock {
-            withContext(Dispatchers.Default) {
-                check(model.isReady) { "Download the on-phone AI first: Settings, AI, On phone." }
-                val local = toLocal(messages)
-                check(local.isNotEmpty()) { "Nothing to send" }
-                val config = ConversationConfig(
-                    systemInstruction = Contents.of(system),
-                    initialMessages = local.dropLast(1),
-                    tools = tools.map { tool(SpecTool(it)) },
-                    // The app runs the tools itself, so every change still goes through the plan.
-                    automaticToolCalling = false,
-                    thinkingConfig = ThinkingConfig(enableThinking = false),
-                )
-                val reply = load().createConversation(config).use { it.sendMessage(local.last()) }
-                if (gpuUnproven) {
-                    gpuUnproven = false
-                    prefs.edit().putBoolean(KEY_GPU_BAD, false).apply()
-                }
-                val text = reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }.trim()
-                val calls = reply.toolCalls.map { call ->
-                    ToolCall("local_${++callCount}", call.name, toJson(call.arguments) as? JsonObject ?: JsonObject(emptyMap()))
-                }
-                val raw = buildJsonArray {
-                    if (text.isNotBlank()) add(buildJsonObject { put("type", "text"); put("text", text) })
-                    calls.forEach { c ->
-                        add(buildJsonObject { put("type", "tool_use"); put("id", c.id); put("name", c.name); put("input", c.input) })
-                    }
-                }
-                AssistantTurn(text, calls, raw, if (calls.isEmpty()) "end_turn" else "tool_use")
+    override suspend fun complete(system: String, messages: List<JsonObject>, tools: List<ToolSpec>): AssistantTurn = lock.withLock {
+        withContext(Dispatchers.Default) {
+            check(model.isReady) { "Download the on-phone AI first: Settings, AI, On phone." }
+            val local = toLocal(messages)
+            check(local.isNotEmpty()) { "Nothing to send" }
+            val config = ConversationConfig(
+                systemInstruction = Contents.of(system),
+                initialMessages = local.dropLast(1),
+                tools = tools.map { tool(SpecTool(it)) },
+                // The app runs the tools itself, so every change still goes through the plan.
+                automaticToolCalling = false,
+                thinkingConfig = ThinkingConfig(enableThinking = false),
+            )
+            val reply = load().createConversation(config).use { it.sendMessage(local.last()) }
+            if (gpuUnproven) {
+                gpuUnproven = false
+                prefs.edit().putBoolean(KEY_GPU_BAD, false).apply()
             }
+            val text = reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }.trim()
+            val calls = reply.toolCalls.map { call ->
+                ToolCall("local_${++callCount}", call.name, toJson(call.arguments) as? JsonObject ?: JsonObject(emptyMap()))
+            }
+            val raw = buildJsonArray {
+                if (text.isNotBlank()) {
+                    add(
+                        buildJsonObject {
+                            put("type", "text")
+                            put("text", text)
+                        },
+                    )
+                }
+                calls.forEach { c ->
+                    add(
+                        buildJsonObject {
+                            put("type", "tool_use")
+                            put("id", c.id)
+                            put("name", c.name)
+                            put("input", c.input)
+                        },
+                    )
+                }
+            }
+            AssistantTurn(text, calls, raw, if (calls.isEmpty()) "end_turn" else "tool_use")
         }
+    }
 
     /** Describes one of the app's tools to the model. The model only asks; the app does the work. */
     private class SpecTool(private val spec: ToolSpec) : OpenApiTool {
@@ -232,9 +255,13 @@ class LocalLlm(
                 val results = parts.filter { str(it, "type") == "tool_result" }
                 if (results.isNotEmpty()) {
                     val limit = if (index == lastResultIndex) 5000 else 500
-                    out += Message.tool(Contents.of(results.map { r ->
-                        Content.ToolResponse(toolNames[str(r, "tool_use_id")] ?: "tool", textOf(r["content"]).take(limit))
-                    }))
+                    out += Message.tool(
+                        Contents.of(
+                            results.map { r ->
+                                Content.ToolResponse(toolNames[str(r, "tool_use_id")] ?: "tool", textOf(r["content"]).take(limit))
+                            },
+                        ),
+                    )
                 }
                 if (text.isNotBlank()) out += Message.user(text)
             }
@@ -255,7 +282,13 @@ class LocalLlm(
 
     private fun toAny(e: JsonElement): Any? = when (e) {
         JsonNull -> null
-        is JsonPrimitive -> if (e.isString) e.content else e.content.toBooleanStrictOrNull() ?: e.content.toLongOrNull() ?: e.content.toDoubleOrNull() ?: e.content
+        is JsonPrimitive -> if (e.isString) {
+            e.content
+        } else {
+            e.content.toBooleanStrictOrNull() ?: e.content.toLongOrNull()
+                ?: e.content.toDoubleOrNull()
+                ?: e.content
+        }
         is JsonArray -> e.map { toAny(it) }
         is JsonObject -> e.mapValues { toAny(it.value) }
     }
