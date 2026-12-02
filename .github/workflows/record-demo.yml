@@ -39,7 +39,7 @@ jobs:
       - name: Add captions
         if: always()
         run: |
-          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core >/dev/null
           bash .github/demo/captions.sh
       - name: Publish the video
         if: always()
