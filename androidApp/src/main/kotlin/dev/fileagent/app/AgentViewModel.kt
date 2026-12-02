@@ -351,7 +351,13 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     fun askSignIn(reason: String = "Sign in to get Plus and back up your chats.") =
         _state.update { it.copy(signInFor = reason, signInError = null) }
 
-    fun closeSignIn() = _state.update { it.copy(signInFor = null, signInError = null, codeSentTo = null) }
+    fun closeSignIn() {
+        pendingBuy = null
+        _state.update { it.copy(signInFor = null, signInError = null, codeSentTo = null) }
+    }
+
+    /** What the person tapped before sign-in got in the way, so the payment carries on after. */
+    private var pendingBuy: Product? = null
 
     /** Email sign-in, step 1: send the code. */
     fun emailStart(email: String) {
@@ -382,11 +388,18 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** After either kind of sign-in: reload the account, bring back a backup, finish purchases. */
-    private suspend fun afterSignIn() {
+    private suspend fun afterSignIn(activity: android.app.Activity? = null) {
+        val buying = pendingBuy
         closeSignIn()
         refreshHosted()
         if (graph.backup.restore(quiet = true) != null) runner.reloadChats()
         syncStore()
+        // Carry on with Get Plus or Top up, unless the account already has Plus.
+        if (buying != null && activity != null) {
+            val fresh = runCatching { graph.hosted.refresh() }.getOrNull() ?: return
+            _state.update { it.copy(hosted = fresh) }
+            if (fresh.signedIn && !(buying == Product.Plus && fresh.plan == "plus")) buy(activity, buying)
+        }
     }
 
     /** The GitHub version signs in by email code; the Play version by Google. */
@@ -402,7 +415,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 true
             }
             _state.update { it.copy(signingIn = false, signInError = r.exceptionOrNull()?.message) }
-            if (r.getOrNull() == true) afterSignIn()
+            if (r.getOrNull() == true) afterSignIn(activity)
         }
     }
 
@@ -437,6 +450,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     fun buy(activity: android.app.Activity, product: Product) {
         // Purchases belong to a Google-linked account, so they're never lost with a phone.
         if (!_state.value.hosted.signedIn) {
+            pendingBuy = product
             return askSignIn(
                 if (product ==
                     Product.Plus
