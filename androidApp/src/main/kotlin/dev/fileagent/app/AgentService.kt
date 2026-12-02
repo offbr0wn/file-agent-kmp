@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import dev.fileagent.agent.AgentEvent
 import dev.fileagent.agent.FileAgent
@@ -368,6 +369,11 @@ class AgentService : Service() {
             .setContentIntent(open)
             .setOngoing(ongoing)
             .setAutoCancel(!ongoing)
+            .apply {
+                // Android 12+ hides a new foreground service notification for up to 10 seconds.
+                // Show "Moving files…" straight away, so people can see why the app is still running.
+                if (ongoing && Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            }
             .build()
     }
 
