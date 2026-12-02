@@ -12,7 +12,7 @@ permissions:
 jobs:
   # When an edited final video is committed, just publish it.
   publish-final:
-    if: hashFiles('.github/demo/final.mp4') != ''
+    if: contains(github.event.head_commit.message, 'final cut')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -24,7 +24,7 @@ jobs:
             --title "File Agent: background file transfer" --notes "Screen recording for Google Play review: File Agent keeps moving files after you leave the app, shows a notification while it works, and stops when the transfer is done."
 
   record:
-    if: hashFiles('.github/demo/final.mp4') == ''
+    if: "!contains(github.event.head_commit.message, 'final cut')"
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
