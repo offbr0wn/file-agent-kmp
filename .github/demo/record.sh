@@ -34,6 +34,21 @@ PY
   return 1
 }
 
+
+# Taps $1 until $2 shows on screen (taps can get lost on a slow emulator). $3=long for long-press.
+tap_until() {
+  for k in 1 2 3 4; do
+    tap "$1" "$3" || true
+    sleep 2
+    if seen "$2"; then return 0; fi
+  done
+  echo "::warning::'$2' never showed after tapping '$1'"; return 1
+}
+seen() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "\"$1\""
+}
+
 adb wait-for-device
 adb shell settings put global window_animation_scale 1
 adb shell settings put system screen_off_timeout 600000
@@ -59,25 +74,27 @@ adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs && cp /data/local/tmp/prefs.
 adb shell "run-as $PKG cat shared_prefs/file_agent.xml"
 adb shell input keyevent KEYCODE_HOME; sleep 2
 
+# ---- get to the point just before the move (not recorded, keeps the video short)
+adb shell am start -n $PKG/.MainActivity; sleep 4; shot 01-open
+tap_until "Open chats" "Files"; shot 02-drawer
+tap_until "Files" "Download"; shot 03-files
+tap_until "Download" "Holiday photos"
+tap_until "Holiday photos" "IMG_0001.jpg"; shot 04-holiday
+tap_until "IMG_0001.jpg" "1 picked" long
+tap_until "All" "2000 picked"; shot 05-picked
+tap_until "Move" "Cancel"
+tap_until "Back" "Photos 2026"
+tap_until "Photos 2026" "Move 2000 here"; shot 06-target
+
 # ---- recording starts
-adb shell screenrecord --bit-rate 6000000 --time-limit 120 /sdcard/demo.mp4 &
+adb shell screenrecord --bit-rate 6000000 --time-limit 60 /sdcard/demo.mp4 &
 REC=$!
 T0=$(date +%s%3N); sleep 1
-mark "Open File Agent"
-adb shell am start -n $PKG/.MainActivity; sleep 4; shot 01-open
-tap "Open chats"; sleep 2; shot 02-drawer
-tap "Files"; sleep 2; shot 03-files
-tap "Download"; sleep 2
-mark "Pick 2,000 photos in Download"
-tap "Holiday photos"; sleep 3; shot 04-holiday
-tap "IMG_0001.jpg" long; sleep 1
-tap "All"; sleep 2; shot 05-picked
-tap "Move"; sleep 1
-tap "Back"; sleep 2
-tap "Photos 2026"; sleep 2; shot 06-target
+mark "File Agent: 2,000 photos picked to move into Photos 2026"
+sleep 3
 mark "Tap Move: the transfer starts"
 tap "Move 2000 here"
-sleep 1.5; shot 07-moving
+sleep 0.5; shot 07-moving
 mark "Leave the app: the move keeps going"
 adb shell input keyevent KEYCODE_HOME; sleep 2; shot 08-home
 mark "Notification shows the files are still moving"
@@ -91,7 +108,7 @@ mark "end"
 
 kill -INT $REC 2>/dev/null; sleep 4
 adb pull /sdcard/demo.mp4 $OUT/raw.mp4 || true
-adb shell ls "/sdcard/Download/Photos 2026" | wc -l > $OUT/moved-count.txt
-adb shell ls "/sdcard/Download/Holiday photos" | wc -l > $OUT/left-count.txt
+adb shell 'ls "/sdcard/Download/Photos 2026"' | wc -l > $OUT/moved-count.txt
+adb shell 'ls "/sdcard/Download/Holiday photos"' | wc -l > $OUT/left-count.txt
 adb logcat -d | grep -iE "fileagent|AgentService|AndroidRuntime" | tail -200 > $OUT/logcat.txt
 exit 0

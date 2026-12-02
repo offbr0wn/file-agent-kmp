@@ -38,7 +38,9 @@ jobs:
           script: bash .github/demo/record.sh
       - name: Add captions
         if: always()
-        run: bash .github/demo/captions.sh
+        run: |
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core >/dev/null
+          bash .github/demo/captions.sh
       - name: Publish the video
         if: always()
         env:
