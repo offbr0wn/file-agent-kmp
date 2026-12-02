@@ -15,7 +15,7 @@ object GoogleSignIn {
     val available: Boolean get() = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
 
     suspend fun pick(activity: Activity): Pair<String, String>? {
-        if (!available) error("Sign in isn't set up yet.")
+        if (!available) error("Google sign-in isn't switched on in this version yet. Use email instead.")
         val option = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID).build()
         val result = try {
             CredentialManager.create(activity).getCredential(activity, GetCredentialRequest(listOf(option)))

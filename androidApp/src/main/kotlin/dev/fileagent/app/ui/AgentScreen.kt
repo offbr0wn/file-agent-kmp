@@ -166,7 +166,20 @@ fun AgentScreen(vm: AgentViewModel, hasAccess: Boolean, onGrantAccess: () -> Uni
             // The built-in viewer sits over whatever screen opened it.
             s.viewer?.let { ViewerScreen(vm, it) }
             s.crash?.let { CrashNote(it, onClose = vm::clearCrash) }
-            s.signInFor?.let { SignInPage(vm, s, it) }
+            // In its own window, so it shows over the plan sheet that opened it (Get Plus, Top up).
+            s.signInFor?.let { reason ->
+                androidx.compose.ui.window.Dialog(
+                    onDismissRequest = { vm.closeSignIn() },
+                    properties = androidx.compose.ui.window.DialogProperties(
+                        usePlatformDefaultWidth = false,
+                        decorFitsSystemWindows = false,
+                    ),
+                ) {
+                    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * s.textScale)) {
+                        SignInPage(vm, s, reason)
+                    }
+                }
+            }
         }
     }
 }
@@ -194,7 +207,6 @@ fun android.content.Context.findActivity(): android.app.Activity? {
 private fun SignInPage(vm: AgentViewModel, s: UiState, reason: String) {
     val c = LocalSui.current
     val activity = LocalContext.current.findActivity()
-    BackHandler { vm.closeSignIn() }
     Column(
         Modifier.fillMaxSize().background(c.page).safeDrawingPadding().padding(horizontal = SuiSpace.page + 8.dp),
         verticalArrangement = Arrangement.Center,
@@ -2980,7 +2992,7 @@ private fun Welcome(vm: AgentViewModel, s: UiState, hasAccess: Boolean, onGrantA
                 onBack = back,
                 alt = if (s.hasApiKey) null else "Skip for now" to vm::finishOnboarding,
             ) {
-                AiChoice("File Agent AI", "25 free messages, then Plus", hosted) { vm.saveKey(Provider.Hosted, "") }
+                AiChoice("File Agent AI", "25 free messages, no sign-in needed", hosted) { vm.saveKey(Provider.Hosted, "") }
                 AiChoice(
                     "Your own key",
                     if (own &&
@@ -3188,8 +3200,9 @@ private fun HostedPanel(vm: AgentViewModel, s: UiState) {
             val prices by vm.store.prices.collectAsState()
             val activity = ctx.findActivity()
             // Not signed in: the buttons open sign-in first (buying needs an account).
-            val canPlus = (!h.signedIn || vm.store.ready(dev.fileagent.app.Product.Plus, h)) && activity != null
-            val canTop = (!h.signedIn || vm.store.ready(dev.fileagent.app.Product.TopUp, h)) && activity != null
+            // Always tappable: a tap opens sign-in, the payment, or says why it can't (never nothing).
+            val canPlus = activity != null
+            val canTop = activity != null
             if (h.plan != "plus") {
                 OrangePanel {
                     Row(verticalAlignment = Alignment.Bottom) {
@@ -3224,7 +3237,6 @@ private fun HostedPanel(vm: AgentViewModel, s: UiState) {
                 enabled = canTop,
             )
             Text("Top-ups never expire. One message can take a few AI steps; it counts as one.", style = SuiType.bodySm, color = c.textSoft)
-            if (!canPlus && !canTop) Text("Payments open soon.", style = SuiType.bodySm, color = c.textSoft)
             s.payNote?.let { Text(it, style = SuiType.bodySm, color = c.textSub) }
 
             // Backup, so a reinstall or a new phone keeps what was paid for.
