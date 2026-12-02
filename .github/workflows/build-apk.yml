@@ -144,8 +144,9 @@ jobs:
             --notes "$NOTES" \
             --latest
 
-      # After the first manual upload, each main build goes to the closed test by itself,
-      # so testers always get the newest version. Needs the PLAY_SERVICE_ACCOUNT secret.
+      # Each main build is uploaded to the closed test as a DRAFT release (needs GOOGLE_PLAY_SA).
+      # Nothing reaches testers until someone presses "Send for review" in Play Console.
+      # (Google also only accepts drafts until the app has been published once.)
       - name: Send to Play closed test
         id: play
         if: github.ref == 'refs/heads/main' && env.PLAY_SA != '' && env.PLAY_READY == 'yes'
@@ -156,7 +157,7 @@ jobs:
           packageName: dev.fileagent.app
           releaseFiles: /tmp/out/FileAgent-play.aab
           track: alpha
-          status: completed
+          status: draft
 
       # One short report at the top of the run page.
       - name: Summary
