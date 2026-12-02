@@ -20,12 +20,24 @@ object GoogleSignIn {
         val result = try {
             CredentialManager.create(activity).getCredential(activity, GetCredentialRequest(listOf(option)))
         } catch (e: GetCredentialCancellationException) {
-            return null
+            // Google also reports set-up problems as a "cancel" (e.g. "[16] Account reauth failed"
+            // when the app's signing key isn't registered). Only a real tap on Cancel stays silent.
+            if (userClosed(e.message)) return null
+            android.util.Log.w("GoogleSignIn", "Sign-in stopped: ${e.message}")
+            error("Google sign-in couldn't finish. Try again in a few minutes, or use email instead.")
         } catch (e: Exception) {
-            error("Google sign-in didn't work. Check you're online and try again.")
+            android.util.Log.w("GoogleSignIn", "Sign-in failed: ${e.javaClass.simpleName} ${e.message}")
+            error("Google sign-in didn't work. Check you're online and try again, or use email instead.")
         }
         val cred = GoogleIdTokenCredential.createFrom(result.credential.data)
         return cred.idToken to cred.id
+    }
+
+    /** True when the person closed the Google sheet themselves, not when Google stopped it. */
+    internal fun userClosed(message: String?): Boolean {
+        val m = message.orEmpty().lowercase()
+        if ("[16]" in m || "reauth" in m || "developer" in m || "28444" in m) return false
+        return true
     }
 
     /** Forgets the chosen Google account on this phone, so the picker shows next time. */
