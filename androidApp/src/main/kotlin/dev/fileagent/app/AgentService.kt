@@ -308,9 +308,9 @@ class AgentRunner(
 }
 
 /**
- * Keeps the app alive in the background ONLY while it is doing something: the AI working on a
- * request, or files being moved, copied or put back (undo). It stops itself the moment both are
- * done, so File Agent never sits running in the background.
+ * Keeps the app alive in the background ONLY while files are being moved, copied or put back
+ * (undo), so leaving the app mid-transfer doesn't cut it off. It stops itself the moment the
+ * transfer is done. Chat replies never run in the background.
  */
 class AgentService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -323,27 +323,21 @@ class AgentService : Service() {
         val work = intent?.getStringExtra(EXTRA_WORK)
         startForeground(
             RUNNING_ID,
-            notification(work ?: "Working on your request…", "Keeps going if you switch apps.", ongoing = true),
+            notification(work ?: "Moving files…", "Keeps going if you switch apps.", ongoing = true),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
         )
-        val runner = AppGraph.get(this).runner
-        if (work == null) {
-            intent?.getStringExtra(EXTRA_MESSAGE)?.let {
-                lastResult = null
-                runner.send(it, intent.getStringArrayListExtra(EXTRA_IMAGES).orEmpty())
-            }
+        // Nothing to do (e.g. the transfer already finished): stop straight away.
+        if (work == null && fileWork.value == null) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
         }
 
-        // One watcher: stop as soon as the AI is idle AND no files are moving.
+        // One watcher: stop as soon as no files are moving.
         if (watcher?.isActive != true) {
             watcher = scope.launch {
-                kotlinx.coroutines.flow.combine(runner.state, fileWork) { s, w -> !s.busy && w == null }.first { it }
-                val done = runner.state.value
-                val text = lastResult ?: when {
-                    done.error != null -> "Stopped: ${done.error.take(80)}"
-                    done.plan != null -> "Plan ready: ${done.plan.actions.size} changes. Tap to review."
-                    else -> "Reply ready. Tap to open."
-                }
+                fileWork.first { it == null }
+                val text = lastResult ?: "Done"
                 lastResult = null
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 getSystemService(NotificationManager::class.java)
@@ -390,8 +384,6 @@ class AgentService : Service() {
         private const val CHANNEL = "agent_runs"
         private const val RUNNING_ID = 1
         private const val DONE_ID = 2
-        private const val EXTRA_MESSAGE = "message"
-        private const val EXTRA_IMAGES = "images"
         private const val EXTRA_WORK = "work"
 
         /** File work running now ("Moving 40 files"). Null when no files are moving. */
@@ -411,14 +403,6 @@ class AgentService : Service() {
         fun endFileWork(result: String) {
             lastResult = result
             fileWork.value = null
-        }
-
-        fun send(context: Context, message: String, images: List<String> = emptyList()) {
-            context.startForegroundService(
-                Intent(context, AgentService::class.java)
-                    .putExtra(EXTRA_MESSAGE, message)
-                    .putStringArrayListExtra(EXTRA_IMAGES, ArrayList(images)),
-            )
         }
     }
 }
