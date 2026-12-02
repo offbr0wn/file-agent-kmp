@@ -84,6 +84,12 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v5
+      # Robolectric downloads Android jars from Maven Central while tests run. Keep them,
+      # so a busy Maven Central (HTTP 429) can't fail the tests.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
       - run: chmod +x gradlew
       - name: Run unit tests
         run: ./gradlew :shared:testDebugUnitTest :androidApp:testGithubDebugUnitTest --continue
@@ -104,6 +110,12 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v5
+      # Robolectric downloads Android jars from Maven Central while tests run. Keep them,
+      # so a busy Maven Central (HTTP 429) can't fail the tests.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
       - run: chmod +x gradlew
       - name: Compare screenshots with the approved ones
         run: ./gradlew :androidApp:verifyRoborazziGithubDebug
