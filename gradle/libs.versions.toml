@@ -20,6 +20,8 @@ ktlintGradle = "13.0.0"
 ktlint = "1.6.0"
 junit = "4.13.2"
 robolectric = "4.15.1"
+# The Android 15 (SDK 35) image Robolectric 4.15.1 runs tests on. Update together with robolectric.
+robolectric-android-all = "15-robolectric-12650502-i7"
 roborazzi = "1.46.1"
 
 [libraries]
@@ -50,6 +52,7 @@ billing = { module = "com.android.billingclient:billing", version.ref = "billing
 
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+robolectric-android-all = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-android-all" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
 roborazzi-junit-rule = { module = "io.github.takahirom.roborazzi:roborazzi-junit-rule", version.ref = "roborazzi" }

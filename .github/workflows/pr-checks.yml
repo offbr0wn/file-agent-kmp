@@ -89,14 +89,8 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v5
-      # Robolectric downloads Android jars from Maven Central while tests run. Keep them,
-      # so a busy Maven Central (HTTP 429) can't fail the tests.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
-          # A version bump still starts from the jars it already has.
-          restore-keys: robolectric-
+      # Robolectric's Android image is a Gradle dependency (see androidApp/build.gradle.kts),
+      # so it is fetched with retries and kept in the Gradle cache above.
       - run: chmod +x gradlew
       - name: Run unit tests
         run: .github/scripts/gradle-retry.sh :shared:testDebugUnitTest :androidApp:testGithubDebugUnitTest --continue
@@ -117,14 +111,8 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v5
-      # Robolectric downloads Android jars from Maven Central while tests run. Keep them,
-      # so a busy Maven Central (HTTP 429) can't fail the tests.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
-          # A version bump still starts from the jars it already has.
-          restore-keys: robolectric-
+      # Robolectric's Android image is a Gradle dependency (see androidApp/build.gradle.kts),
+      # so it is fetched with retries and kept in the Gradle cache above.
       - run: chmod +x gradlew
       - name: Compare screenshots with the approved ones
         run: .github/scripts/gradle-retry.sh :androidApp:verifyRoborazziGithubDebug

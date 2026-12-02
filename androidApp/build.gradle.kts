@@ -143,3 +143,20 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }
+
+// Robolectric normally downloads its Android image from Maven Central in the middle of a test
+// run, with no retries, so a busy Maven Central failed the tests. Gradle fetches it instead
+// (with retries, and kept in the Gradle cache), and Robolectric runs offline from that copy.
+val robolectricAndroidAll: Configuration by configurations.creating
+dependencies { robolectricAndroidAll(libs.robolectric.android.all) }
+val robolectricJarsDir = layout.buildDirectory.dir("robolectric-jars")
+val copyRobolectricJars by tasks.registering(Sync::class) {
+    from(robolectricAndroidAll)
+    into(robolectricJarsDir)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricJars)
+    inputs.files(robolectricAndroidAll).withNormalizer(ClasspathNormalizer::class)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricJarsDir.get().asFile.absolutePath)
+}
