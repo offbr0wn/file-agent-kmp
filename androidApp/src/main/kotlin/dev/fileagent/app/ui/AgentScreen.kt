@@ -280,7 +280,7 @@ private fun Gate(onGrant: () -> Unit) = BoldAccess(granted = false, onGrant = on
  * at the bottom with progress, one dark button and an optional quiet second button.
  */
 @Composable
-private fun BoldStep(
+internal fun BoldStep(
     title: String,
     accent: String,
     sub: String,
@@ -349,7 +349,7 @@ private fun BoldStep(
 
 /** "Allow file access": the 3 steps in the orange panel. */
 @Composable
-private fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Unit)? = null, step: Int? = null) {
+internal fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Unit)? = null, step: Int? = null) {
     val c = LocalSui.current
     val ink = Color(0xFF161616)
     BoldStep(
@@ -742,7 +742,7 @@ private fun Thread(vm: AgentViewModel, s: UiState, speak: ((String) -> Unit)?) {
 }
 
 @Composable
-private fun UserBubble(text: String, images: List<String> = emptyList()) {
+internal fun UserBubble(text: String, images: List<String> = emptyList()) {
     val c = LocalSui.current
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (images.isNotEmpty()) {
@@ -795,7 +795,7 @@ private fun PickedThumb(uri: Uri, onRemove: () -> Unit) {
 }
 
 @Composable
-private fun AssistantText(text: String, speak: ((String) -> Unit)?, onReport: ((String, (Boolean) -> Unit) -> Unit)? = null) {
+internal fun AssistantText(text: String, speak: ((String) -> Unit)?, onReport: ((String, (Boolean) -> Unit) -> Unit)? = null) {
     val c = LocalSui.current
     val ctx = LocalContext.current
     var reported by remember(text) { mutableStateOf(false) }
@@ -846,7 +846,7 @@ private fun plainText(text: String) = text.replace("**", "").replace("`", "")
  * hanging indent, and **bold** words. Anything else shows as plain text.
  */
 @Composable
-private fun RichText(text: String) {
+internal fun RichText(text: String) {
     val c = LocalSui.current
     val blocks = text.trim().split(Regex("\n\\s*\n"))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1049,7 +1049,7 @@ private fun FileCell(vm: AgentViewModel, path: String, on: Boolean, modifier: Mo
 }
 
 @Composable
-private fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> Unit = {}) {
+internal fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> Unit = {}) {
     val c = LocalSui.current
     // Out of messages: the orange panel, not an error.
     if ("no AI messages left" in text) {
@@ -1085,7 +1085,7 @@ private fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> U
 
 /** Status after Apply / Discard / Undo, with the "Delete for good" card when files are in the bin. */
 @Composable
-private fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null) {
+internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null) {
     val c = LocalSui.current
     var confirm by remember { mutableStateOf(false) }
     val (icon, tint) = when {
@@ -1407,7 +1407,7 @@ private fun FoldersSheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
 }
 
 @Composable
-private fun SheetHeader(title: String, sub: String? = null, onBack: () -> Unit) {
+internal fun SheetHeader(title: String, sub: String? = null, onBack: () -> Unit) {
     val c = LocalSui.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(Icons.Outlined.ArrowBack, "Back", onClick = onBack)
@@ -1844,7 +1844,7 @@ private fun BackupCard(vm: AgentViewModel, s: UiState, activity: android.app.Act
 }
 
 @Composable
-private fun SettingRow(label: String, value: String, chevron: Boolean = true, color: Color? = null, enabled: Boolean = true, onClick: (() -> Unit)? = null) {
+internal fun SettingRow(label: String, value: String, chevron: Boolean = true, color: Color? = null, enabled: Boolean = true, onClick: (() -> Unit)? = null) {
     val c = LocalSui.current
     var m = Modifier.fillMaxWidth().heightIn(min = SuiSpace.row)
     if (onClick != null) m = m.clickable(enabled = enabled, onClick = onClick)
@@ -2025,7 +2025,7 @@ private fun sizeLabel(bytes: Long): String = when {
 
 /** Shown once after a crash, so the reason can be screenshotted or copied. */
 @Composable
-private fun CrashNote(text: String, onClose: () -> Unit) {
+internal fun CrashNote(text: String, onClose: () -> Unit) {
     val c = LocalSui.current
     val ctx = LocalContext.current
     AlertDialog(
@@ -2152,7 +2152,7 @@ private fun AiChoice(title: String, sub: String, on: Boolean, onClick: () -> Uni
 }
 
 @Composable
-private fun WelcomeTitle(title: String, sub: String) {
+internal fun WelcomeTitle(title: String, sub: String) {
     val c = LocalSui.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = SuiType.display, color = c.text)

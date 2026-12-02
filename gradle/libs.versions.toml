@@ -15,6 +15,12 @@ litertlm = "0.20.0"
 billing = "8.0.0"
 credentials = "1.5.0"
 googleid = "1.1.1"
+# Checks: code style, unit tests, screenshot tests
+ktlintGradle = "13.0.0"
+ktlint = "1.6.0"
+junit = "4.13.2"
+robolectric = "4.15.1"
+roborazzi = "1.46.1"
 
 [libraries]
 stripe = { module = "com.stripe:stripe-android", version.ref = "stripe" }
@@ -42,6 +48,14 @@ credentials = { module = "androidx.credentials:credentials", version.ref = "cred
 credentials-play = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 billing = { module = "com.android.billingclient:billing", version.ref = "billing" }
 
+junit = { module = "junit:junit", version.ref = "junit" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
+roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
+roborazzi-junit-rule = { module = "io.github.takahirom.roborazzi:roborazzi-junit-rule", version.ref = "roborazzi" }
+compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
@@ -49,3 +63,5 @@ kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref 
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintGradle" }
+roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }

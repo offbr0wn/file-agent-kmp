@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -74,6 +75,8 @@ android {
     productFlavors.getByName("play").signingConfig =
         signingConfigs.getByName(if (file("upload.keystore").exists()) "upload" else "debug")
     lint { checkReleaseBuilds = false; abortOnError = false }
+    // Screenshot tests run on the computer (Robolectric), no phone needed.
+    testOptions { unitTests { isIncludeAndroidResources = true } }
     buildFeatures { compose = true; buildConfig = true }
     packaging {
         resources {
@@ -94,6 +97,10 @@ android {
 }
 
 kotlin { jvmToolchain(17) }
+
+// Screenshot tests: the approved pictures live in the repo, so a change in looks shows up in review.
+// ./gradlew recordRoborazziGithubDebug saves new ones, verifyRoborazziGithubDebug compares.
+roborazzi { outputDir.set(file("src/test/snapshots")) }
 
 dependencies {
     implementation(libs.smbj)
@@ -116,4 +123,13 @@ dependencies {
     implementation(libs.coroutines.core)
     "playImplementation"(libs.billing) // Google Play Billing, Play version only
     "githubImplementation"(libs.stripe) // Stripe payment sheet, GitHub version only
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.junit.rule)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
