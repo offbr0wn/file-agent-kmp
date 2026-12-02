@@ -1,7 +1,6 @@
 package dev.fileagent.app
 
 import android.content.Context
-import android.os.Environment
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -18,7 +17,7 @@ import java.util.concurrent.TimeUnit
 class AutoSortWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
     override suspend fun doWork(): Result {
-        if (!Environment.isExternalStorageManager()) return Result.failure()
+        if (!hasFilesAccess(applicationContext)) return Result.failure()
         val graph = AppGraph.get(applicationContext)
         val now = System.currentTimeMillis()
         val plan = RuleSorter(graph.fs).plan("Download", now)
