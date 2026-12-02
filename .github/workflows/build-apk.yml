@@ -54,7 +54,9 @@ jobs:
           SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
 
       - name: Run tests
-        run: ./gradlew :shared:testDebugUnitTest --stacktrace
+        # Also fetches Robolectric's Android image, so main's Gradle cache (which PR runs start
+        # from) already has it and PR checks don't download it again.
+        run: .github/scripts/gradle-retry.sh :shared:testDebugUnitTest :androidApp:copyRobolectricJars --stacktrace
 
       # The Play version is signed with the Play upload key when it is set up.
       # Without it, the bundle is signed with the GitHub key and can only be used for testing.
@@ -73,7 +75,7 @@ jobs:
           PLAY_UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
           # Sign in with Google (repository variable, not a secret). Empty = sign-in hidden.
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
-        run: ./gradlew :androidApp:assembleGithubRelease :androidApp:bundlePlayRelease --stacktrace
+        run: .github/scripts/gradle-retry.sh :androidApp:assembleGithubRelease :androidApp:bundlePlayRelease --stacktrace
 
       # The Play version must not be able to install apps or update itself.
       - name: Check the Play version has no install permission
