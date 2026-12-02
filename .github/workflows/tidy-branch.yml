@@ -11,6 +11,9 @@ on:
         description: Save new screenshots (only if the UI changed on purpose)
         type: boolean
         default: false
+  # TEMPORARY: first run on the pipeline branch, to format everything and save the first screenshots.
+  push:
+    branches: [ci/pr-pipeline]
 
 permissions:
   contents: write
@@ -32,7 +35,7 @@ jobs:
         run: ./gradlew ktlintFormat --continue || true
 
       - name: Save new screenshots
-        if: inputs.snapshots
+        if: inputs.snapshots || github.event_name == 'push'
         run: ./gradlew :androidApp:recordRoborazziGithubDebug
 
       - name: Push the fixes
@@ -42,7 +45,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A -- '*.kt' '*.kts' 'androidApp/src/test/snapshots'
           if git diff --cached --quiet; then echo "Nothing to fix."; echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          git commit -m "Tidy: format code${{ inputs.snapshots && ' and save new screenshots' || '' }}"
+          git commit -m "Tidy: format code${{ (inputs.snapshots || github.event_name == 'push') && ' and save new screenshots' || '' }}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
