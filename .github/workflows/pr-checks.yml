@@ -9,18 +9,23 @@
 #
 # Main is protected: "All checks passed" must be green before anything can merge.
 # To stop a PR merging by itself, mark it as a draft or add the "no-merge" label.
+# Checks stuck or never started? The "CI doctor" workflow restarts them every 15 minutes.
+# To re-run them by hand, add the "rerun-checks" label to the PR.
 name: PR checks
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    # Not "labeled": adding a label (like no-merge) at the same time as opening the PR started a
+    # second run that cancelled the first. Removing a label still re-runs, so no-merge can be lifted.
+    types: [opened, synchronize, reopened, ready_for_review, unlabeled]
   # The "Tidy branch" workflow pushes fixes with the built-in token, which doesn't start
   # pull_request runs, so it starts this one directly.
   workflow_dispatch:
 
 concurrency:
-  group: pr-checks-${{ github.event.pull_request.number || github.ref }}
+  # One run per branch: a PR event and a manual/doctor re-run of the same branch replace each other.
+  group: pr-checks-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -63,7 +68,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: chmod +x gradlew
       - name: ktlint
-        run: ./gradlew ktlintCheck --continue
+        run: .github/scripts/gradle-retry.sh ktlintCheck --continue
       - name: How to fix
         if: failure()
         run: echo "::error::Code style problems. Run the 'Tidy branch' workflow on this branch, or ./gradlew ktlintFormat, then push."
@@ -84,15 +89,11 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v5
-      # Robolectric downloads Android jars from Maven Central while tests run. Keep them,
-      # so a busy Maven Central (HTTP 429) can't fail the tests.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+      # Robolectric's Android image is a Gradle dependency (see androidApp/build.gradle.kts),
+      # so it is fetched with retries and kept in the Gradle cache above.
       - run: chmod +x gradlew
       - name: Run unit tests
-        run: ./gradlew :shared:testDebugUnitTest :androidApp:testGithubDebugUnitTest --continue
+        run: .github/scripts/gradle-retry.sh :shared:testDebugUnitTest :androidApp:testGithubDebugUnitTest --continue
       - uses: actions/upload-artifact@v5
         if: failure()
         with:
@@ -110,15 +111,11 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v5
-      # Robolectric downloads Android jars from Maven Central while tests run. Keep them,
-      # so a busy Maven Central (HTTP 429) can't fail the tests.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+      # Robolectric's Android image is a Gradle dependency (see androidApp/build.gradle.kts),
+      # so it is fetched with retries and kept in the Gradle cache above.
       - run: chmod +x gradlew
       - name: Compare screenshots with the approved ones
-        run: ./gradlew :androidApp:verifyRoborazziGithubDebug
+        run: .github/scripts/gradle-retry.sh :androidApp:verifyRoborazziGithubDebug
       - name: How to fix
         if: failure()
         run: echo "::error::Screenshots changed. Check the diff pictures in the 'snapshot-diffs' download. If the change is on purpose, run the 'Tidy branch' workflow on this branch to save the new pictures."
@@ -144,7 +141,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: chmod +x gradlew
       - name: Build both versions
-        run: ./gradlew :androidApp:assembleGithubDebug :androidApp:assemblePlayDebug --stacktrace
+        run: .github/scripts/gradle-retry.sh :androidApp:assembleGithubDebug :androidApp:assemblePlayDebug --stacktrace
 
   server:
     name: Server checks
@@ -160,8 +157,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
       - run: node --check src/index.js
-      - run: npm install --no-audit --no-fund
+      - name: Install (retries a busy npm registry)
+        run: for i in 1 2 3; do npm ci --no-audit --no-fund && break; [ $i = 3 ] && exit 1; sleep $((i*15)); done
       - name: Database changes apply to a fresh database
         run: npx wrangler d1 migrations apply file-agent --local
 
@@ -171,6 +171,7 @@ jobs:
     needs: [changes, lint, unit-tests, snapshots, compile, server]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Result
         env:

@@ -33,7 +33,7 @@ jobs:
 
       - name: Save new screenshots
         if: inputs.snapshots
-        run: ./gradlew :androidApp:recordRoborazziGithubDebug
+        run: .github/scripts/gradle-retry.sh :androidApp:recordRoborazziGithubDebug --no-build-cache
 
       - name: Push the fixes
         id: push

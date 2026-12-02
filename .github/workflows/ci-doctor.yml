@@ -1,0 +1,104 @@
+# Keeps the pipeline moving without anyone pressing buttons. Every 15 minutes it:
+#   1. cancels runs stuck in "queued" for over 20 minutes and starts them again
+#   2. starts the PR checks for any open PR whose latest commit has none
+#      (GitHub sometimes drops the event for a new PR or a push)
+#   3. starts the release / server deploy if main's latest commit has none
+#   4. re-runs the PR checks for any PR labelled "rerun-checks", then removes the label
+#
+# To re-run a PR's checks by hand: add the "rerun-checks" label to the PR (picked up
+# within 15 minutes), or Actions > CI doctor > Run workflow and type the PR number.
+name: CI doctor
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number to re-run the checks for (leave empty to just do the routine checks)
+        required: false
+        default: ''
+
+concurrency:
+  group: ci-doctor
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  doctor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      PR_INPUT: ${{ inputs.pr }}
+    steps:
+      - name: Restart runs stuck in the queue
+        run: |
+          NOW=$(date +%s)
+          gh run list --repo "$REPO" --status queued --limit 50 \
+            --json databaseId,workflowName,createdAt,headBranch \
+            -q '.[] | "\(.databaseId)\t\(.createdAt)\t\(.workflowName)\t\(.headBranch)"' |
+          while IFS=$'\t' read -r ID CREATED NAME BRANCH; do
+            [ "$NAME" = "CI doctor" ] && continue
+            AGE=$(( (NOW - $(date -d "$CREATED" +%s)) / 60 ))
+            [ "$AGE" -lt 20 ] && continue
+            echo "::warning::$NAME on $BRANCH has been queued for $AGE minutes. Restarting it."
+            gh run cancel "$ID" --repo "$REPO" || true
+            for i in 1 2 3 4 5 6; do
+              sleep 10
+              [ "$(gh run view "$ID" --repo "$REPO" --json status -q .status)" = "completed" ] && break
+            done
+            gh run rerun "$ID" --repo "$REPO" || echo "::warning::Couldn't restart run $ID."
+          done
+
+      - name: Start checks that never started, and re-runs that were asked for
+        run: |
+          NOW=$(date +%s)
+          gh pr list --repo "$REPO" --base main --state open --limit 50 \
+            --json number,headRefName,headRefOid,headRepositoryOwner,updatedAt,labels \
+            -q '.[] | "\(.number)\t\(.headRefName)\t\(.headRefOid)\t\(.headRepositoryOwner.login)\t\(.updatedAt)\t\([.labels[].name] | index("rerun-checks") != null)"' |
+          while IFS=$'\t' read -r NUM BRANCH SHA FROM UPDATED RERUN; do
+            # Branches from forks can't be started from here.
+            [ "$FROM" != "$OWNER" ] && continue
+            WHY=""
+            if [ "$PR_INPUT" = "$NUM" ]; then WHY="asked for on the Run workflow form"; fi
+            if [ "$RERUN" = "true" ]; then
+              WHY="the rerun-checks label"
+              gh api -X DELETE "repos/$REPO/issues/$NUM/labels/rerun-checks" >/dev/null || true
+            fi
+            if [ -z "$WHY" ]; then
+              # Give GitHub 10 minutes to start the run itself before stepping in.
+              AGE=$(( (NOW - $(date -d "$UPDATED" +%s)) / 60 ))
+              [ "$AGE" -lt 10 ] && continue
+              RUNS=$(gh api "repos/$REPO/actions/workflows/pr-checks.yml/runs?head_sha=$SHA&per_page=1" -q .total_count)
+              [ "$RUNS" != "0" ] && continue
+              WHY="no checks ever started for ${SHA:0:7}"
+            fi
+            echo "::notice::Starting the checks for PR #$NUM ($WHY)."
+            gh workflow run pr-checks.yml --repo "$REPO" --ref "$BRANCH"
+          done
+
+      - name: Release main if its latest commit was never built
+        run: |
+          SHA=$(gh api "repos/$REPO/commits/main" -q .sha)
+          WHEN=$(gh api "repos/$REPO/commits/$SHA" -q .commit.committer.date)
+          AGE=$(( ($(date +%s) - $(date -d "$WHEN" +%s)) / 60 ))
+          # Only look at commits from the last day, older than 10 minutes.
+          if [ "$AGE" -lt 10 ] || [ "$AGE" -gt 1440 ]; then echo "Nothing to check on main."; exit 0; fi
+          FILES=$(gh api "repos/$REPO/commits/$SHA" -q '.files[].filename')
+          ran() { [ "$(gh api "repos/$REPO/actions/workflows/$1/runs?head_sha=$SHA&per_page=1" -q .total_count)" != "0" ]; }
+          if echo "$FILES" | grep -qvE '(\.md$|^docs/)' && ! ran build-apk.yml; then
+            echo "::warning::Main ${SHA:0:7} was never built. Starting the release."
+            gh workflow run build-apk.yml --repo "$REPO" --ref main
+          fi
+          if echo "$FILES" | grep -qE '^(server/|\.github/workflows/deploy-server\.yml)' && ! ran deploy-server.yml; then
+            echo "::warning::Main ${SHA:0:7} touched the server but was never deployed. Starting the deploy."
+            gh workflow run deploy-server.yml --repo "$REPO" --ref main
+          fi
