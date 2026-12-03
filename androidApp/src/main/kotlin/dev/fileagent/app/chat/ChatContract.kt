@@ -1,0 +1,97 @@
+package dev.fileagent.app.chat
+
+import dev.fileagent.agent.Plan
+import dev.fileagent.agent.UndoBatch
+import dev.fileagent.app.ChatItem
+import dev.fileagent.app.ChatMeta
+import dev.fileagent.app.PlaceConfig
+import dev.fileagent.app.Provider
+
+/** Everything the chat screen draws: the open chat, its plan, places, memory and which screen is open. */
+data class ChatState(
+    /** The active AI, mirrored from the AI settings. */
+    val provider: Provider = Provider.Claude,
+    val hasApiKey: Boolean = false,
+    /** Model id sent to the selected provider, its short name, and whether it can see pictures (null: unknown). */
+    val model: String = "",
+    val modelName: String = "",
+    val modelVision: Boolean? = null,
+    val busy: Boolean = false,
+    // ---- open chat
+    val chatId: String? = null,
+    val title: String = "New chat",
+    val items: List<ChatItem> = emptyList(),
+    val plan: Plan? = null,
+    /** Indexes of plan actions the user has ticked. */
+    val selected: Set<Int> = emptySet(),
+    val chats: List<ChatMeta> = emptyList(),
+    /** Folders the open chat may use (place names). */
+    val chatPlaces: List<String> = emptyList(),
+    // ---- settings
+    val showSettings: Boolean = false,
+    val undo: List<UndoBatch> = emptyList(),
+    val places: List<PlaceConfig> = emptyList(),
+    val placeTest: String? = null,
+    val memory: List<String> = emptyList(),
+    /** The file manager is open. Its own state lives in FilesViewModel. */
+    val showFiles: Boolean = false,
+    /** Progress while a plan is being applied, e.g. "Moving 3 of 10". Null when idle. */
+    val applying: String? = null,
+)
+
+sealed interface ChatIntent {
+    /** Sends a message with any pictures. Runs in a foreground service so it keeps going in the background. */
+    data class Send(val text: String, val images: List<android.net.Uri> = emptyList()) : ChatIntent
+
+    data object NewChat : ChatIntent
+
+    data class OpenChat(val id: String) : ChatIntent
+
+    data class DeleteChat(val id: String) : ChatIntent
+
+    /** Free sort with no AI: files in the chat's first folder go into Sorted/<type>. */
+    data object QuickSort : ChatIntent
+
+    /** Sends a bad AI reply to be checked. [done] gets true when it was sent. */
+    data class Report(val text: String, val done: (Boolean) -> Unit) : ChatIntent
+
+    /** Turns a folder on or off for the open chat. */
+    data class ToggleChatPlace(val name: String) : ChatIntent
+
+    /** Ticks or unticks a phone folder in the first-run guide. */
+    data class TogglePhoneFolder(val folder: String) : ChatIntent
+
+    /** Ticks or unticks one plan action. */
+    data class Toggle(val index: Int) : ChatIntent
+
+    /** Ticks or unticks a whole folder group of the plan at once. */
+    data class ToggleGroup(val indices: List<Int>) : ChatIntent
+
+    data object ApplyPlan : ChatIntent
+
+    data object DiscardPlan : ChatIntent
+
+    data object UndoLast : ChatIntent
+
+    data class ShowSettings(val open: Boolean) : ChatIntent
+
+    /** Opens or closes the file manager. What it shows lives in FilesViewModel. */
+    data class ShowFiles(val open: Boolean) : ChatIntent
+
+    /** Remembers ticks in a picture grid; the AI is told about them with the next message. */
+    data class SetPicked(val index: Int, val picked: List<String>) : ChatIntent
+
+    /** Turns files ticked in a picture grid into a plan to move them to the bin. */
+    data class BinPicked(val paths: List<String>) : ChatIntent
+
+    data class AddMemory(val fact: String) : ChatIntent
+
+    data class RemoveMemory(val fact: String) : ChatIntent
+
+    /** Saves a place and turns it on for the open chat. Check [ChatViewModel.placeProblem] first. */
+    data class AddPlace(val place: PlaceConfig) : ChatIntent
+
+    data class RemovePlace(val name: String) : ChatIntent
+
+    data class TestPlace(val place: PlaceConfig) : ChatIntent
+}

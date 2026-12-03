@@ -1,0 +1,324 @@
+package dev.fileagent.app.chat
+
+import dev.fileagent.agent.ExecutionResult
+import dev.fileagent.agent.Plan
+import dev.fileagent.agent.PlannedAction
+import dev.fileagent.agent.UndoBatch
+import dev.fileagent.app.HostedState
+import dev.fileagent.app.ModelInfo
+import dev.fileagent.app.PlaceConfig
+import dev.fileagent.app.Provider
+import dev.fileagent.app.RunState
+import dev.fileagent.app.account.AccountApi
+import dev.fileagent.app.account.AccountRepository
+import dev.fileagent.app.ai.AiRepository
+import dev.fileagent.app.ai.AiSettings
+import dev.fileagent.app.data.FileWorkRunner
+import dev.fileagent.app.data.PlacesRepository
+import dev.fileagent.app.data.UndoHistory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChatViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val scope = TestScope(dispatcher)
+
+    private class FakeSession : ChatSession {
+        override val state = MutableStateFlow(RunState(places = listOf("Downloads")))
+        val sent = mutableListOf<String>()
+        val quickPlans = mutableListOf<Plan>()
+        val notes = mutableListOf<String>()
+        var done: Pair<String, String>? = null
+
+        override fun newChat() = state.update { RunState(places = it.places) }
+
+        override fun openChat(id: String) = state.update { it.copy(chatId = id) }
+
+        override fun deleteChat(id: String) = Unit
+
+        override fun setPlaces(names: List<String>) = state.update { it.copy(places = names) }
+
+        override fun send(text: String, images: List<String>) {
+            sent += text
+        }
+
+        override fun planDone(outcome: String, note: String) {
+            done = outcome to note
+            state.update { it.copy(plan = null) }
+        }
+
+        override fun setPicked(index: Int, picked: List<String>) = Unit
+
+        override fun showQuickPlan(request: String, plan: Plan) {
+            quickPlans += plan
+            state.update { it.copy(plan = plan) }
+        }
+
+        override fun addNote(note: String) {
+            notes += note
+        }
+    }
+
+    private class FakeFiles : ChatFiles {
+        var applied: Plan? = null
+        var undone: UndoBatch? = null
+
+        override fun phoneFolders() = listOf("DCIM", "Download")
+
+        override fun localFileFor(placePath: String): File? = null
+
+        override fun quickSortPlan(place: String) =
+            Plan("sort", "Sorted", listOf(PlannedAction.Move("$place/a.jpg", "$place/Sorted/image/a.jpg", "image")))
+
+        override fun apply(plan: Plan, onProgress: (Int) -> Unit): ExecutionResult {
+            applied = plan
+            plan.actions.indices.forEach(onProgress)
+            return ExecutionResult(UndoBatch(plan.request, 1, plan.actions), emptyList())
+        }
+
+        override fun undo(batch: UndoBatch): List<String> {
+            undone = batch
+            return emptyList()
+        }
+
+        override fun savePicture(uri: android.net.Uri): String? = null
+
+        override fun testPlace(place: PlaceConfig) = "${place.name}: connected, 3 items found."
+    }
+
+    private class FakeMemory : MemoryStore {
+        val facts = mutableListOf("Likes tidy folders")
+
+        override fun load() = facts.toList()
+
+        override fun add(fact: String) {
+            facts += fact
+        }
+
+        override fun remove(fact: String) {
+            facts -= fact
+        }
+    }
+
+    private class FakeApi(var left: Int) : AccountApi {
+        var loads = 0
+        var reported: String? = null
+        override val token = "t"
+
+        override fun setToken(token: String) = Unit
+
+        override suspend fun ensure() = Unit
+
+        override suspend fun load(): HostedState {
+            loads++
+            return HostedState(signedUp = true, monthlyLeft = left)
+        }
+
+        override suspend fun signInWithGoogle(idToken: String, email: String) = Unit
+
+        override suspend fun emailStart(email: String) = Unit
+
+        override suspend fun emailVerify(email: String, code: String) = Unit
+
+        override suspend fun signOut() = Unit
+
+        override suspend fun deleteEverything() = Unit
+
+        override suspend fun report(reply: String): Boolean {
+            reported = reply
+            return true
+        }
+
+        override suspend fun stripePortal() = ""
+    }
+
+    private class FakeAi(override var provider: Provider) : AiSettings {
+        override fun keyFor(p: Provider) = "key-for-${p.name}"
+
+        override fun setKey(p: Provider, key: String) = Unit
+
+        override val ownKeyProvider = Provider.Claude
+        override var customBaseUrl = ""
+
+        override fun modelFor(p: Provider) = p.defaults.firstOrNull()?.id.orEmpty()
+
+        override fun setModel(p: Provider, model: String) = Unit
+
+        override fun models(p: Provider) = p.defaults
+
+        override suspend fun refreshModels(p: Provider, key: String): List<ModelInfo>? = null
+    }
+
+    private val session = FakeSession()
+    private val files = FakeFiles()
+    private val memory = FakeMemory()
+    private var savedPlaces = listOf(PlaceConfig("Downloads", "local", localPath = "Download"))
+    private val places = PlacesRepository({ savedPlaces }, { savedPlaces = it })
+    private val undo = UndoHistory({ emptyList() }, {})
+    private val work = object : FileWorkRunner {
+        override fun run(label: String, onFailure: () -> Unit, block: suspend () -> String) {
+            scope.launch { block() }
+        }
+    }
+
+    @Before fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    private fun vm(provider: Provider = Provider.Claude, api: FakeApi = FakeApi(5)): ChatViewModel {
+        val vm =
+            ChatViewModel(session, files, memory, places, undo, work, AccountRepository(api), AiRepository(FakeAi(provider)), dispatcher)
+        scope.advanceUntilIdle()
+        return vm
+    }
+
+    private fun ChatViewModel.send(intent: ChatIntent) {
+        onIntent(intent)
+        scope.advanceUntilIdle()
+    }
+
+    @Test fun `mirrors the active AI, the chat and memory`() {
+        val vm = vm()
+        val s = vm.state.value
+        assertEquals(Provider.Claude, s.provider)
+        assertTrue(s.hasApiKey)
+        assertEquals(listOf("Downloads"), s.chatPlaces)
+        assertEquals(listOf("Likes tidy folders"), s.memory)
+    }
+
+    @Test fun `sends a message, but not a blank one`() {
+        val vm = vm()
+        vm.send(ChatIntent.Send("tidy my downloads"))
+        vm.send(ChatIntent.Send("  "))
+        assertEquals(listOf("tidy my downloads"), session.sent)
+    }
+
+    @Test fun `out of File Agent AI messages opens the plan sheet instead of sending`() {
+        val api = FakeApi(left = 0)
+        val repo = AccountRepository(api)
+        val vm = ChatViewModel(session, files, memory, places, undo, work, repo, AiRepository(FakeAi(Provider.Hosted)), dispatcher)
+        scope.launch { repo.refresh() }
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.Send("hello"))
+        assertTrue(session.sent.isEmpty())
+        assertTrue(repo.notices.value.usageSheet)
+        // Just paid: the fresh check lets it through.
+        api.left = 10
+        vm.send(ChatIntent.Send("hello"))
+        assertEquals(listOf("hello"), session.sent)
+    }
+
+    @Test fun `quick sort shows a plan with every action ticked`() {
+        val vm = vm()
+        vm.send(ChatIntent.QuickSort)
+        assertEquals("Sorted by type, no AI", session.quickPlans.single().summary)
+        assertEquals(setOf(0), vm.state.value.selected)
+    }
+
+    @Test fun `ticks survive and applying runs only the ticked actions`() {
+        val vm = vm()
+        val plan = Plan(
+            "tidy",
+            "Tidy",
+            listOf(
+                PlannedAction.Mkdir("Downloads/Docs", "folder"),
+                PlannedAction.Move("Downloads/a.pdf", "Downloads/Docs/a.pdf", "pdf"),
+                PlannedAction.Move("Downloads/b.pdf", "Downloads/Docs/b.pdf", "pdf"),
+            ),
+        )
+        session.showQuickPlan("tidy", plan)
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.Toggle(2))
+        vm.send(ChatIntent.Toggle(0)) // the folder is kept anyway
+        vm.send(ChatIntent.ApplyPlan)
+        assertEquals(listOf(plan.actions[0], plan.actions[1]), files.applied?.actions)
+        assertEquals("applied" to "Moved 1", session.done)
+        assertNull(vm.state.value.applying)
+        assertEquals(1, vm.state.value.undo.size)
+
+        vm.send(ChatIntent.UndoLast)
+        assertEquals(plan.actions.take(2), files.undone?.done)
+        assertEquals(listOf("Undid it"), session.notes)
+        assertTrue(vm.state.value.undo.isEmpty())
+    }
+
+    @Test fun `a follow-up plan keeps what was unticked`() {
+        val a = PlannedAction.Delete("Downloads/a", "old")
+        val b = PlannedAction.Delete("Downloads/b", "old")
+        val c = PlannedAction.Delete("Downloads/c", "new")
+        val kept = ChatViewModel.keepTicks(Plan("r", "s", listOf(a, b)), setOf(0), Plan("r", "s", listOf(a, b, c)))
+        assertEquals(setOf(0, 2), kept)
+    }
+
+    @Test fun `ticking a folder group ticks all or none`() {
+        val vm = vm()
+        session.showQuickPlan("p", Plan("p", "p", List(3) { PlannedAction.Delete("Downloads/$it", "x") }))
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.ToggleGroup(listOf(0, 1)))
+        assertEquals(setOf(2), vm.state.value.selected)
+        vm.send(ChatIntent.ToggleGroup(listOf(0, 1)))
+        assertEquals(setOf(0, 1, 2), vm.state.value.selected)
+    }
+
+    @Test fun `picked files become a bin plan`() {
+        val vm = vm()
+        vm.send(ChatIntent.BinPicked(listOf("Downloads/x.jpg", "Downloads/y.jpg")))
+        assertEquals("2 picked files to the bin", session.quickPlans.single().summary)
+    }
+
+    @Test fun `places are added to the chat and removed from it`() {
+        val vm = vm()
+        vm.send(ChatIntent.AddPlace(PlaceConfig(" Camera ", "local", localPath = "DCIM/Camera")))
+        assertEquals(listOf("Downloads", "Camera"), savedPlaces.map { it.name })
+        assertEquals(listOf("Downloads", "Camera"), session.state.value.places)
+        vm.send(ChatIntent.AddPlace(PlaceConfig("a/b", "local")))
+        assertEquals(2, savedPlaces.size)
+        assertEquals("Give it a short name without /", ChatViewModel.placeProblem("a/b"))
+        vm.send(ChatIntent.RemovePlace("Camera"))
+        assertEquals(listOf("Downloads"), session.state.value.places)
+        vm.send(ChatIntent.TogglePhoneFolder("Download"))
+        assertTrue(savedPlaces.isEmpty())
+    }
+
+    @Test fun `memory, settings and a place test`() {
+        val vm = vm()
+        vm.send(ChatIntent.AddMemory("Keeps receipts"))
+        assertEquals(listOf("Likes tidy folders", "Keeps receipts"), vm.state.value.memory)
+        vm.send(ChatIntent.RemoveMemory("Likes tidy folders"))
+        assertEquals(listOf("Keeps receipts"), vm.state.value.memory)
+        vm.send(ChatIntent.TestPlace(savedPlaces.first()))
+        assertEquals("Downloads: connected, 3 items found.", vm.state.value.placeTest)
+        vm.send(ChatIntent.ShowSettings(true))
+        assertTrue(vm.state.value.showSettings)
+        assertNull(vm.state.value.placeTest)
+        vm.send(ChatIntent.ShowFiles(true))
+        assertTrue(vm.state.value.showFiles)
+        assertFalse(vm.state.value.busy)
+    }
+
+    @Test fun `a reply is reported`() {
+        val api = FakeApi(5)
+        val vm = vm(api = api)
+        var ok: Boolean? = null
+        vm.send(ChatIntent.Report("bad reply") { ok = it })
+        assertEquals("bad reply", api.reported)
+        assertEquals(true, ok)
+    }
+}

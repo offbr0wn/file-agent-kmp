@@ -16,12 +16,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.fileagent.app.chat.ChatViewModel
 import dev.fileagent.app.settings.SettingsViewModel
 import dev.fileagent.app.ui.AgentScreen
 import dev.fileagent.app.ui.SuiTheme
 
 class MainActivity : ComponentActivity() {
-    private val vm: AgentViewModel by viewModels()
+    private val chat: ChatViewModel by viewModels { ChatViewModel.Factory }
     private val settings: SettingsViewModel by viewModels { SettingsViewModel.Factory }
     private var hasAccess by mutableStateOf(false)
     private val askNotifications =
@@ -54,7 +55,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val prefs by settings.state.collectAsStateWithLifecycle()
             SuiTheme(prefs.theme) {
-                AgentScreen(vm = vm, hasAccess = hasAccess, onGrantAccess = ::requestAllFilesAccess, settingsVm = settings)
+                AgentScreen(chatVm = chat, hasAccess = hasAccess, onGrantAccess = ::requestAllFilesAccess, settingsVm = settings)
             }
         }
     }

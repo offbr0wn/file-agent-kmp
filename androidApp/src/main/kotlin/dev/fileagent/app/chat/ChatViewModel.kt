@@ -1,0 +1,299 @@
+package dev.fileagent.app.chat
+
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.fileagent.agent.BIN_FOLDER
+import dev.fileagent.agent.Plan
+import dev.fileagent.agent.PlannedAction
+import dev.fileagent.app.AppGraph
+import dev.fileagent.app.PlaceConfig
+import dev.fileagent.app.Provider
+import dev.fileagent.app.account.AccountRepository
+import dev.fileagent.app.ai.AiRepository
+import dev.fileagent.app.data.FileWorkRunner
+import dev.fileagent.app.data.PlacesRepository
+import dev.fileagent.app.data.UndoHistory
+import dev.fileagent.app.mvi.MviViewModel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** The chat: messages, plans and their undo, the chat's folders, and the AI's memory. */
+class ChatViewModel(
+    private val session: ChatSession,
+    private val files: ChatFiles,
+    private val memoryStore: MemoryStore,
+    private val places: PlacesRepository,
+    private val undoHistory: UndoHistory,
+    private val fileWork: FileWorkRunner,
+    private val account: AccountRepository,
+    private val ai: AiRepository,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : MviViewModel<ChatState, ChatIntent, Nothing>(
+    ChatState(
+        provider = ai.active.value.provider,
+        hasApiKey = ai.active.value.hasKey,
+        model = ai.active.value.model,
+        modelName = ai.active.value.modelName,
+        modelVision = ai.active.value.modelVision,
+        undo = undoHistory.batches.value,
+        places = places.places.value,
+        memory = memoryStore.load(),
+    ),
+) {
+    init {
+        // The active AI is picked in the AI settings.
+        viewModelScope.launch {
+            ai.active.collect { a ->
+                setState {
+                    copy(provider = a.provider, hasApiKey = a.hasKey, model = a.model, modelName = a.modelName, modelVision = a.modelVision)
+                }
+            }
+        }
+        // Places are shared with the file manager and NAS.
+        viewModelScope.launch { places.places.collect { p -> setState { copy(places = p) } } }
+        // Undo is shared with the file manager.
+        viewModelScope.launch { undoHistory.batches.collect { b -> setState { copy(undo = b) } } }
+        // Mirror the background chat into the screen state.
+        viewModelScope.launch {
+            session.state.collect { r ->
+                // A File Agent AI reply just finished: reload messages left so the count is right.
+                if (current.busy && !r.busy && current.provider == Provider.Hosted) viewModelScope.launch { account.refresh() }
+                setState {
+                    val newPlan = r.plan
+                    copy(
+                        busy = r.busy,
+                        chatId = r.chatId,
+                        title = r.title,
+                        items = r.items,
+                        chats = r.chats,
+                        chatPlaces = r.places,
+                        plan = newPlan,
+                        selected = when {
+                            newPlan == null -> emptySet()
+                            newPlan == plan -> selected
+                            r.chatId != chatId -> newPlan.actions.indices.toSet()
+                            else -> keepTicks(plan, selected, newPlan)
+                        },
+                        // The AI may have saved something with the remember tool.
+                        memory = if (r.busy != busy) memoryStore.load() else memory,
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onIntent(intent: ChatIntent) {
+        when (intent) {
+            is ChatIntent.Send -> send(intent.text, intent.images)
+            ChatIntent.NewChat -> session.newChat()
+            is ChatIntent.OpenChat -> session.openChat(intent.id)
+            is ChatIntent.DeleteChat -> session.deleteChat(intent.id)
+            ChatIntent.QuickSort -> quickSort()
+            is ChatIntent.Report -> viewModelScope.launch { intent.done(account.api.report(intent.text)) }
+            is ChatIntent.ToggleChatPlace -> {
+                val cur = current.chatPlaces
+                session.setPlaces(if (intent.name in cur) cur - intent.name else cur + intent.name)
+            }
+            is ChatIntent.TogglePhoneFolder -> togglePhoneFolder(intent.folder)
+            is ChatIntent.Toggle -> setState {
+                copy(selected = if (intent.index in selected) selected - intent.index else selected + intent.index)
+            }
+            is ChatIntent.ToggleGroup -> setState {
+                val allOn = intent.indices.all { it in selected }
+                copy(selected = if (allOn) selected - intent.indices.toSet() else selected + intent.indices)
+            }
+            ChatIntent.ApplyPlan -> applyPlan()
+            ChatIntent.DiscardPlan -> session.planDone("discarded", "Discarded")
+            ChatIntent.UndoLast -> undoLast()
+            is ChatIntent.ShowSettings -> setState { copy(showSettings = intent.open, placeTest = null, memory = memoryStore.load()) }
+            is ChatIntent.ShowFiles -> setState { copy(showFiles = intent.open) }
+            is ChatIntent.SetPicked -> session.setPicked(intent.index, intent.picked)
+            is ChatIntent.BinPicked -> binPicked(intent.paths)
+            is ChatIntent.AddMemory -> {
+                memoryStore.add(intent.fact)
+                setState { copy(memory = memoryStore.load()) }
+            }
+            is ChatIntent.RemoveMemory -> {
+                memoryStore.remove(intent.fact)
+                setState { copy(memory = memoryStore.load()) }
+            }
+            is ChatIntent.AddPlace -> addPlace(intent.place)
+            is ChatIntent.RemovePlace -> removePlace(intent.name)
+            is ChatIntent.TestPlace -> testPlace(intent.place)
+        }
+    }
+
+    /** Folders at the top of the phone's storage, for the first-run guide. Reads the disk. */
+    fun phoneFolders() = files.phoneFolders()
+
+    /** For file tiles: the real file on the phone, if the path is a phone path. */
+    fun localFileFor(placePath: String) = files.localFileFor(placePath)
+
+    private fun send(text: String, images: List<android.net.Uri>) {
+        if ((text.isBlank() && images.isEmpty()) || current.busy) return
+        val h = account.hosted.value
+        if (current.provider == Provider.Hosted && h.signedUp && h.left <= 0) {
+            // Out of File Agent AI messages: check once more (maybe just paid), else show how to get more.
+            viewModelScope.launch {
+                val fresh = account.fresh()
+                if (fresh != null && fresh.left > 0) {
+                    sendNow(text, images)
+                } else {
+                    account.openUsage("You've used all your messages. Get Plus or a top-up to keep chatting.")
+                }
+            }
+            return
+        }
+        sendNow(text, images)
+    }
+
+    private fun sendNow(text: String, images: List<android.net.Uri>) {
+        if (images.isEmpty()) {
+            session.send(text, emptyList())
+            return
+        }
+        viewModelScope.launch {
+            val paths = withContext(io) { images.mapNotNull { files.savePicture(it) } }
+            session.send(text, paths)
+        }
+    }
+
+    private fun quickSort() {
+        val place = current.chatPlaces.firstOrNull() ?: return
+        viewModelScope.launch {
+            val plan = withContext(io) { files.quickSortPlan(place) } ?: return@launch
+            session.showQuickPlan("Quick sort $place", plan.copy(summary = "Sorted by type, no AI"))
+        }
+    }
+
+    private fun togglePhoneFolder(folder: String) {
+        val existing = current.places.firstOrNull { it.type == "local" && it.localPath == folder }
+        if (existing != null) {
+            removePlace(existing.name)
+        } else {
+            addPlace(PlaceConfig(name = folder.substringAfterLast('/'), type = "local", localPath = folder))
+        }
+    }
+
+    private fun applyPlan() {
+        val s = current
+        val plan = s.plan ?: return
+        if (s.applying != null) return // already running: ignore extra taps
+        // Keep a ticked move's folder even if the user unticked the mkdir.
+        val chosen = plan.actions.filterIndexed { i, a -> i in s.selected || a is PlannedAction.Mkdir }
+        val count = chosen.count { it !is PlannedAction.Mkdir }
+        val crossPlace = chosen.any { it is PlannedAction.Move && it.from.substringBefore('/') != it.to.substringBefore('/') }
+        val verb = if (crossPlace) "Copying" else "Moving"
+        setState { copy(applying = "$verb 1 of $count") }
+        fileJob("$verb $count files…") {
+            val result = withContext(io) {
+                var step = 0
+                files.apply(plan.copy(actions = chosen)) { i ->
+                    if (chosen[i] !is PlannedAction.Mkdir) {
+                        step++
+                        setState { copy(applying = "$verb $step of $count") }
+                    }
+                }
+            }
+            undoHistory.add(result.batch)
+            val binned = result.batch.done.count { it is PlannedAction.Move && "$BIN_FOLDER/" in it.to }
+            val moved = result.batch.done.count { it !is PlannedAction.Mkdir } - binned
+            val why = result.failures.firstOrNull()?.second?.take(90)
+            val msg = buildString {
+                append(if (moved > 0 || binned == 0) "Moved $moved" else "")
+                if (binned > 0) append(if (isEmpty()) "$binned in bin" else ", $binned in bin")
+                if (result.failures.isNotEmpty()) append(", ${result.failures.size} failed: $why")
+            }
+            session.planDone("applied", msg)
+            setState { copy(applying = null) }
+            msg
+        }
+    }
+
+    /** Runs file work held open by the foreground service, so closing the screen can't cut it off. */
+    private fun fileJob(label: String, block: suspend () -> String) =
+        fileWork.run(label, onFailure = { setState { copy(applying = null) } }, block)
+
+    private fun undoLast() {
+        val last = undoHistory.last ?: return
+        fileJob("Putting files back…") {
+            val problems = withContext(io) { files.undo(last) }
+            undoHistory.dropLast()
+            val note = if (problems.isEmpty()) "Undid it" else "Undid it, ${problems.size} stuck"
+            session.addNote(note)
+            note
+        }
+    }
+
+    private fun binPicked(paths: List<String>) {
+        if (paths.isEmpty() || current.busy) return
+        val n = paths.size
+        val plan = Plan(
+            "Move $n picked ${if (n == 1) "file" else "files"} to the bin",
+            "$n picked ${if (n == 1) "file" else "files"} to the bin",
+            paths.map { PlannedAction.Delete(it, "You picked it") },
+        )
+        session.showQuickPlan(plan.request, plan)
+    }
+
+    private fun savePlaces(list: List<PlaceConfig>) {
+        places.set(list)
+        setState { copy(places = list) }
+    }
+
+    private fun removePlace(name: String) {
+        savePlaces(current.places.filterNot { it.name == name })
+        if (name in current.chatPlaces) session.setPlaces(current.chatPlaces - name)
+    }
+
+    /** Names start every path, so keep them simple. */
+    private fun addPlace(place: PlaceConfig) {
+        if (placeProblem(place.name) != null) return
+        val name = place.name.trim()
+        savePlaces(current.places.filterNot { it.name == name } + place.copy(name = name))
+        if (name !in current.chatPlaces) session.setPlaces(current.chatPlaces + name)
+    }
+
+    private fun testPlace(place: PlaceConfig) {
+        setState { copy(placeTest = "Testing ${place.name}…") }
+        viewModelScope.launch {
+            val msg = withContext(io) { files.testPlace(place) }
+            setState { copy(placeTest = msg) }
+        }
+    }
+
+    companion object {
+        /** Why [name] can't be a place name, or null when it's fine. */
+        fun placeProblem(name: String): String? = name.trim().let {
+            if (it.isEmpty() || it.contains('/')) "Give it a short name without /" else null
+        }
+
+        /** After a follow-up edits the plan, keep the user's unticks; tick anything new. */
+        internal fun keepTicks(old: Plan?, selected: Set<Int>, new: Plan): Set<Int> {
+            if (old == null) return new.actions.indices.toSet()
+            val unticked = old.actions.filterIndexed { i, _ -> i !in selected }.toSet()
+            return new.actions.indices.filter { new.actions[it] !in unticked }.toSet()
+        }
+
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]!!
+                val graph = AppGraph.get(app)
+                ChatViewModel(
+                    RunnerSession(graph.runner),
+                    GraphChatFiles(app, graph),
+                    GraphMemory(graph),
+                    graph.placesRepository,
+                    graph.undoHistory,
+                    graph.fileWork,
+                    graph.accountRepository,
+                    graph.aiRepository,
+                )
+            }
+        }
+    }
+}
