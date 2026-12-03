@@ -103,7 +103,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -145,6 +144,8 @@ import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.Provider
 import dev.fileagent.app.R
 import dev.fileagent.app.UiState
+import dev.fileagent.app.account.AccountIntent
+import dev.fileagent.app.account.AccountViewModel
 import dev.fileagent.app.nas.NasIntent
 import dev.fileagent.app.nas.NasViewModel
 import dev.fileagent.app.viewer.ViewerIntent
@@ -162,10 +163,14 @@ fun AgentScreen(
     onGrantAccess: () -> Unit,
     viewer: ViewerViewModel = viewModel(factory = ViewerViewModel.Factory),
     nasVm: NasViewModel = viewModel(factory = NasViewModel.Factory),
+    accountVm: AccountViewModel = viewModel(factory = AccountViewModel.Factory),
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val nasState by nasVm.state.collectAsStateWithLifecycle()
     val nas = NasUi(nasState, nasVm::onIntent)
+    val accountState by accountVm.state.collectAsStateWithLifecycle()
+    val account = AccountUi(accountState, accountVm::onIntent)
+    AccountEffects(accountVm)
     val c = LocalSui.current
     val d = LocalDensity.current
     // Reading size from Settings scales every text in the app; any screen can open the viewer.
@@ -175,26 +180,26 @@ fun AgentScreen(
     ) {
         Box(Modifier.fillMaxSize().background(c.page)) {
             when {
-                !s.onboarded -> Welcome(vm, s, hasAccess, onGrantAccess)
+                !s.onboarded -> Welcome(vm, s, account, hasAccess, onGrantAccess)
                 !hasAccess -> Gate(onGrantAccess)
-                s.showSettings -> SettingsScreen(vm, s, nas)
+                s.showSettings -> SettingsScreen(vm, s, nas, account)
                 s.showFiles -> FilesRoute(vm, s, nas)
-                else -> ChatShell(vm, s, nas)
+                else -> ChatShell(vm, s, nas, account)
             }
             // The built-in viewer sits over whatever screen opened it.
             ViewerRoute(viewer)
             s.crash?.let { CrashNote(it, onClose = vm::clearCrash) }
             // In its own window, so it shows over the plan sheet that opened it (Get Plus, Top up).
-            s.signInFor?.let { reason ->
+            account.state.signInFor?.let { reason ->
                 androidx.compose.ui.window.Dialog(
-                    onDismissRequest = { vm.closeSignIn() },
+                    onDismissRequest = { account.onIntent(AccountIntent.CloseSignIn) },
                     properties = androidx.compose.ui.window.DialogProperties(
                         usePlatformDefaultWidth = false,
                         decorFitsSystemWindows = false,
                     ),
                 ) {
                     CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * s.textScale)) {
-                        SignInPage(vm, s, reason)
+                        SignInPage(account, reason)
                     }
                 }
             }
@@ -222,7 +227,7 @@ fun android.content.Context.findActivity(): android.app.Activity? {
  * everything else works without an account.
  */
 @Composable
-private fun SignInPage(vm: AgentViewModel, s: UiState, reason: String) {
+private fun SignInPage(account: AccountUi, reason: String) {
     val c = LocalSui.current
     val activity = LocalContext.current.findActivity()
     Column(
@@ -244,28 +249,28 @@ private fun SignInPage(vm: AgentViewModel, s: UiState, reason: String) {
         GateLine(Icons.Outlined.PhoneAndroid, "Keep them on any phone")
         GateLine(
             Icons.Outlined.Lock,
-            if (vm.usesEmailSignIn) "No password. We don't keep your email" else "No email or name kept on our server",
+            if (account.state.usesEmailSignIn) "No password. We don't keep your email" else "No email or name kept on our server",
         )
         Spacer(Modifier.height(SuiSpace.section + 8.dp))
         // Play version: Google first, with email as a fallback (also how app reviewers sign in).
-        var useEmail by remember { mutableStateOf(vm.usesEmailSignIn) }
+        var useEmail by remember { mutableStateOf(account.state.usesEmailSignIn) }
         if (useEmail) {
-            EmailSignIn(vm, s)
+            EmailSignIn(account)
         } else {
             PillButton(
-                if (s.signingIn) "Signing in…" else "Continue with Google",
-                { activity?.let { vm.signIn(it) } },
+                if (account.state.signingIn) "Signing in…" else "Continue with Google",
+                { account.onIntent(AccountIntent.SignInWithGoogle) },
                 Modifier.fillMaxWidth(),
                 primary = true,
                 icon = Icons.Outlined.AccountCircle,
-                enabled = !s.signingIn && activity != null,
+                enabled = !account.state.signingIn && activity != null,
             )
             Spacer(Modifier.height(8.dp))
             PillButton("Use email instead", { useEmail = true }, Modifier.fillMaxWidth())
         }
         Spacer(Modifier.height(8.dp))
-        PillButton("Not now", { vm.closeSignIn() }, Modifier.fillMaxWidth())
-        s.signInError?.let {
+        PillButton("Not now", { account.onIntent(AccountIntent.CloseSignIn) }, Modifier.fillMaxWidth())
+        account.state.signInError?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, style = SuiType.bodySm, color = c.errorDark)
         }
@@ -276,7 +281,7 @@ private fun SignInPage(vm: AgentViewModel, s: UiState, reason: String) {
 
 /** GitHub version: type your email, get a 6-digit code, type it in. No password. */
 @Composable
-private fun EmailSignIn(vm: AgentViewModel, s: UiState) {
+private fun EmailSignIn(account: AccountUi) {
     val c = LocalSui.current
     var email by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
@@ -288,44 +293,44 @@ private fun EmailSignIn(vm: AgentViewModel, s: UiState) {
         cursorColor = c.primary,
     )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (s.codeSentTo == null) {
+        if (account.state.codeSentTo == null) {
             OutlinedTextField(
                 email, { email = it.trim() }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("Email") }, shape = SuiShape.row, colors = fieldColors,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { vm.emailStart(email) }),
+                keyboardActions = KeyboardActions(onSend = { account.onIntent(AccountIntent.EmailStart(email)) }),
             )
             PillButton(
-                if (s.signingIn) "Sending…" else "Email me a code",
-                { vm.emailStart(email) },
+                if (account.state.signingIn) "Sending…" else "Email me a code",
+                { account.onIntent(AccountIntent.EmailStart(email)) },
                 Modifier.fillMaxWidth(),
                 primary = true,
-                enabled = !s.signingIn && "@" in email,
+                enabled = !account.state.signingIn && "@" in email,
             )
         } else {
-            Text("We sent a 6-digit code to ${s.codeSentTo}", style = SuiType.body, color = c.textSub)
+            Text("We sent a 6-digit code to ${account.state.codeSentTo}", style = SuiType.body, color = c.textSub)
             OutlinedTextField(
                 code, { v ->
                     code = v.filter { it.isDigit() }.take(6)
-                    if (code.length == 6) vm.emailVerify(code)
+                    if (code.length == 6) account.onIntent(AccountIntent.EmailVerify(code))
                 },
                 Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("Code") }, shape = SuiShape.row, colors = fieldColors,
                 textStyle = SuiType.title.copy(letterSpacing = 6.sp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { vm.emailVerify(code) }),
+                keyboardActions = KeyboardActions(onDone = { account.onIntent(AccountIntent.EmailVerify(code)) }),
             )
             PillButton(
-                if (s.signingIn) "Checking…" else "Sign in",
-                { vm.emailVerify(code) },
+                if (account.state.signingIn) "Checking…" else "Sign in",
+                { account.onIntent(AccountIntent.EmailVerify(code)) },
                 Modifier.fillMaxWidth(),
                 primary = true,
-                enabled = !s.signingIn && code.length == 6,
+                enabled = !account.state.signingIn && code.length == 6,
             )
             PillButton("Send a new code", {
                 code = ""
-                vm.emailStart(s.codeSentTo)
-            }, Modifier.fillMaxWidth(), small = true, enabled = !s.signingIn)
+                account.onIntent(AccountIntent.EmailStart(account.state.codeSentTo))
+            }, Modifier.fillMaxWidth(), small = true, enabled = !account.state.signingIn)
         }
     }
 }
@@ -516,7 +521,7 @@ private fun GateLine(icon: ImageVector, text: String) {
 // ---- chat shell --------------------------------------------------------------------
 
 @Composable
-private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi) {
+private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, account: AccountUi) {
     val c = LocalSui.current
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -524,10 +529,10 @@ private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi) {
     val speak = rememberSpeaker()
     fun close() = scope.launch { drawer.close() }
     // Plan and messages left: opened by the usage pill, "Get messages", or sending with none left.
-    if (s.usageSheet) KeySheet(vm, s) { vm.closeUsage() }
+    if (account.state.usageSheet) KeySheet(vm, s, account) { account.onIntent(AccountIntent.CloseUsage) }
     // Back from Stripe checkout (or anywhere): reload messages left.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-        if (s.provider == dev.fileagent.app.Provider.Hosted) vm.refreshHosted()
+        if (s.provider == dev.fileagent.app.Provider.Hosted) account.onIntent(AccountIntent.Refresh())
         onPauseOrDispose { }
     }
 
@@ -589,8 +594,8 @@ private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi) {
                 onMenu = { scope.launch { drawer.open() } },
                 onNew = vm::newChat,
                 newEnabled = !s.busy && s.items.isNotEmpty(),
-                usage = if (s.provider == dev.fileagent.app.Provider.Hosted && s.hosted.signedUp) {
-                    { UsagePill(s) { vm.openUsage() } }
+                usage = if (s.provider == dev.fileagent.app.Provider.Hosted && account.state.hosted.signedUp) {
+                    { UsagePill(account.state.hosted) { account.onIntent(AccountIntent.OpenUsage) } }
                 } else {
                     null
                 },
@@ -599,7 +604,7 @@ private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi) {
                 if (s.items.isEmpty() && !s.busy) {
                     Home(vm, s, nas, onSend = { send(it, emptyList()) }, onQuick = ::quick, onFolders = { showFolders = true })
                 } else {
-                    Thread(vm, s, speak)
+                    Thread(vm, s, account, speak)
                 }
             }
             Composer(
@@ -736,9 +741,9 @@ private fun TopBar(title: String, onMenu: () -> Unit, onNew: () -> Unit, newEnab
  * where it reads "Get more". Tap to see the plan and buy more.
  */
 @Composable
-private fun UsagePill(s: UiState, onClick: () -> Unit) {
+private fun UsagePill(hosted: dev.fileagent.app.HostedState, onClick: () -> Unit) {
     val c = LocalSui.current
-    val h = s.hosted
+    val h = hosted
     val left = h.left
     val (fg, bg) = when {
         left <= 0 -> c.errorDark to c.errorLighter
@@ -895,7 +900,7 @@ private fun Home(vm: AgentViewModel, s: UiState, nasUi: NasUi, onSend: (String) 
 // ---- thread --------------------------------------------------------------------------
 
 @Composable
-private fun Thread(vm: AgentViewModel, s: UiState, speak: ((String) -> Unit)?) {
+private fun Thread(vm: AgentViewModel, s: UiState, account: AccountUi, speak: ((String) -> Unit)?) {
     val list = rememberLazyListState()
     val pendingIndex = s.items.indexOfLast { it.kind == "plan" && it.status == "pending" }
     val openPlan = s.plan
@@ -940,7 +945,9 @@ private fun Thread(vm: AgentViewModel, s: UiState, speak: ((String) -> Unit)?) {
                 "user" -> item { UserBubble(item.text, item.images) }
                 "assistant" -> replyAt[index]?.let { text -> item { AssistantText(text, speak, onReport = vm::reportReply) } }
                 "activity" -> item { Steps(item) }
-                "error" -> item { ErrorRow(item.text, onNewChat = vm::newChat, onGetMessages = { vm.openUsage() }) }
+                "error" -> item {
+                    ErrorRow(item.text, onNewChat = vm::newChat, onGetMessages = { account.onIntent(AccountIntent.OpenUsage) })
+                }
                 "files" -> item {
                     FilesGrid(vm, item.text, item.images, item.picked.toSet(), enabled = !s.busy) { vm.setPicked(index, it.toList()) }
                 }
@@ -2189,12 +2196,12 @@ private fun PhoneFolderPicker(vm: AgentViewModel, onAdded: () -> Unit) {
 // ---- settings -------------------------------------------------------------------------
 
 @Composable
-private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi) {
+private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: AccountUi) {
     val c = LocalSui.current
     // Load plan, messages left and payment links, so Get Plus is ready to tap.
     LaunchedEffect(Unit) {
-        vm.refreshHosted()
-        vm.syncStore()
+        account.onIntent(AccountIntent.Refresh())
+        account.onIntent(AccountIntent.SyncStore)
     }
     var showKey by remember { mutableStateOf(false) }
     var showFolders by remember { mutableStateOf(false) }
@@ -2216,7 +2223,7 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi) {
         ) {
             BoldHeadline("Settings", "", size = 40)
             // Your plan, front and centre.
-            if (s.provider == Provider.Hosted && s.hosted.signedUp) {
+            if (s.provider == Provider.Hosted && account.state.hosted.signedUp) {
                 OrangePanel {
                     Text(
                         "YOUR PLAN",
@@ -2224,7 +2231,13 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi) {
                         color = Ink.copy(alpha = 0.7f),
                     )
                     Text(
-                        if (s.hosted.plan == "plus") "Plus · ${s.hosted.left} left" else "${s.hosted.left} messages left",
+                        if (account.state.hosted.plan ==
+                            "plus"
+                        ) {
+                            "Plus · ${account.state.hosted.left} left"
+                        } else {
+                            "${account.state.hosted.left} messages left"
+                        },
                         style = TextStyle(
                             fontSize = 26.sp,
                             lineHeight = 30.sp,
@@ -2233,16 +2246,16 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi) {
                         ),
                         color = Ink,
                     )
-                    InkButton(if (s.hosted.plan == "plus") "Manage" else "Get Plus or top up", {
-                        if (s.hosted.plan == "plus" &&
-                            s.hosted.canManage &&
+                    InkButton(if (account.state.hosted.plan == "plus") "Manage" else "Get Plus or top up", {
+                        if (account.state.hosted.plan == "plus" &&
+                            account.state.hosted.canManage &&
                             activity != null
                         ) {
-                            vm.manageSubscription(activity)
+                            account.onIntent(AccountIntent.ManageSubscription)
                         } else {
-                            vm.openUsage()
+                            account.onIntent(AccountIntent.OpenUsage)
                         }
-                    }, arrow = s.hosted.plan != "plus")
+                    }, arrow = account.state.hosted.plan != "plus")
                 }
             }
             Column {
@@ -2253,7 +2266,10 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi) {
                     if (s.provider != Provider.Hosted) SettingRow("Model", s.modelName) { showKey = true }
                     ListDivider(inset = SuiSpace.pad)
                     if (s.provider == Provider.Hosted) {
-                        SettingRow("Messages left", if (s.hosted.signedUp) "${s.hosted.left}" else "") { showKey = true }
+                        SettingRow("Messages left", if (account.state.hosted.signedUp) "${account.state.hosted.left}" else "") {
+                            showKey =
+                                true
+                        }
                     } else if (s.provider == Provider.Local) {
                         SettingRow(
                             "Model file",
@@ -2343,35 +2359,44 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi) {
             Column {
                 SectionLabel("Account")
                 ListCard {
-                    if (s.hosted.signedIn) {
-                        SettingRow("Signed in", s.hosted.email.ifBlank { if (vm.usesEmailSignIn) "Email" else "Google" }, chevron = false)
+                    if (account.state.hosted.signedIn) {
+                        SettingRow(
+                            "Signed in",
+                            account.state.hosted.email.ifBlank {
+                                if (account.state.usesEmailSignIn) "Email" else "Google"
+                            },
+                            chevron = false,
+                        )
                         ListDivider(inset = SuiSpace.pad)
-                        if (s.hosted.plan == "plus") {
-                            SettingRow("Plan", "Plus · ${s.hosted.left} messages left", chevron = false)
-                            if (s.hosted.canManage) {
+                        if (account.state.hosted.plan == "plus") {
+                            SettingRow("Plan", "Plus · ${account.state.hosted.left} messages left", chevron = false)
+                            if (account.state.hosted.canManage) {
                                 ListDivider(inset = SuiSpace.pad)
-                                SettingRow("Manage Plus", "Change card or cancel") { activity?.let { vm.manageSubscription(it) } }
+                                SettingRow("Manage Plus", "Change card or cancel") { account.onIntent(AccountIntent.ManageSubscription) }
                             }
                         } else {
                             SettingRow("Get Plus", "£4.99 a month · 1,000 messages", color = c.primary) {
-                                activity?.let { vm.buy(it, dev.fileagent.app.Product.Plus) }
+                                account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus))
                             }
                         }
                         ListDivider(inset = SuiSpace.pad)
-                        SettingRow("Sign out", "", chevron = false) { activity?.let { vm.signOut(it) } }
+                        SettingRow("Sign out", "", chevron = false) { account.onIntent(AccountIntent.SignOut) }
                     } else {
-                        SettingRow(if (vm.usesEmailSignIn) "Sign in with email" else "Sign in with Google", "For Plus and backup") {
-                            vm.askSignIn()
+                        SettingRow(
+                            if (account.state.usesEmailSignIn) "Sign in with email" else "Sign in with Google",
+                            "For Plus and backup",
+                        ) {
+                            account.onIntent(AccountIntent.AskSignIn())
                         }
                     }
                 }
-                s.payNote?.let {
+                account.state.payNote?.let {
                     Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
                 }
             }
             Column {
                 SectionLabel("Backup")
-                BackupCard(vm, s, activity) { confirmBackupOff = true }
+                BackupCard(account) { confirmBackupOff = true }
             }
             Column {
                 SectionLabel("Privacy")
@@ -2385,7 +2410,7 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi) {
                     color = c.textSoft,
                     modifier = Modifier.padding(start = 4.dp, top = 8.dp),
                 )
-                s.deleteNote?.let {
+                account.state.deleteNote?.let {
                     Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
                 }
             }
@@ -2438,7 +2463,7 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi) {
         }
     }
 
-    if (showKey) KeySheet(vm, s) { showKey = false }
+    if (showKey) KeySheet(vm, s, account) { showKey = false }
     if (showFolders) FoldersSheet(vm, s, nas) { showFolders = false }
     if (showMemory) MemorySheet(vm, s) { showMemory = false }
     if (confirmBackupOff) {
@@ -2455,13 +2480,13 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi) {
             },
             confirmButton = {
                 PillButton("Delete cloud copy", {
-                    vm.backupOff(deleteCloud = true)
+                    account.onIntent(AccountIntent.BackupOff(deleteCloud = true))
                     confirmBackupOff = false
                 }, danger = true, small = true)
             },
             dismissButton = {
                 PillButton("Keep it", {
-                    vm.backupOff(deleteCloud = false)
+                    account.onIntent(AccountIntent.BackupOff(deleteCloud = false))
                     confirmBackupOff = false
                 }, primary = true, small = true)
             },
@@ -2482,7 +2507,7 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi) {
             },
             confirmButton = {
                 PillButton("Delete", {
-                    vm.deleteMyData()
+                    account.onIntent(AccountIntent.DeleteMyData)
                     confirmDelete = false
                 }, danger = true, small = true)
             },
@@ -2508,11 +2533,11 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi) {
 
 /** Cloud backup: on or off, last backup, space used, and restore. */
 @Composable
-private fun BackupCard(vm: AgentViewModel, s: UiState, activity: android.app.Activity?, onTurnOff: () -> Unit) {
+private fun BackupCard(account: AccountUi, onTurnOff: () -> Unit) {
     val c = LocalSui.current
-    val b = s.backup
-    val plus = s.hosted.plan == "plus"
-    val signedIn = s.hosted.signedIn
+    val b = account.state.backup
+    val plus = account.state.hosted.plan == "plus"
+    val signedIn = account.state.hosted.signedIn
     ListCard {
         Column(Modifier.fillMaxWidth().padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Phone backup", style = SuiType.body, color = c.text)
@@ -2538,9 +2563,9 @@ private fun BackupCard(vm: AgentViewModel, s: UiState, activity: android.app.Act
                     label,
                     {
                         when {
-                            !signedIn -> vm.askSignIn("Sign in to back up your chats.")
-                            plus -> vm.backupOn()
-                            else -> activity?.let { vm.buy(it, dev.fileagent.app.Product.Plus) }
+                            !signedIn -> account.onIntent(AccountIntent.AskSignIn("Sign in to back up your chats."))
+                            plus -> account.onIntent(AccountIntent.BackupOn)
+                            else -> account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus))
                         }
                     },
                     Modifier.fillMaxWidth(),
@@ -2562,11 +2587,17 @@ private fun BackupCard(vm: AgentViewModel, s: UiState, activity: android.app.Act
                     color = c.textSub,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton("Back up now", { vm.backupNow() }, Modifier.weight(1f), enabled = !b.busy, small = true)
+                    PillButton("Back up now", {
+                        account.onIntent(AccountIntent.BackupNow)
+                    }, Modifier.weight(1f), enabled = !b.busy, small = true)
                     PillButton("Turn off", onTurnOff, Modifier.weight(1f), enabled = !b.busy, small = true)
                 }
             }
-            if (signedIn) PillButton("Restore from cloud", { vm.backupRestore() }, Modifier.fillMaxWidth(), enabled = !b.busy, small = true)
+            if (signedIn) {
+                PillButton("Restore from cloud", {
+                    account.onIntent(AccountIntent.BackupRestore)
+                }, Modifier.fillMaxWidth(), enabled = !b.busy, small = true)
+            }
             b.note?.let { Text(it, style = SuiType.bodySm, color = c.textSub) }
         }
     }
@@ -2664,7 +2695,7 @@ private fun ProviderPicker(selected: Provider, hasKey: (Provider) -> Boolean, on
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
+private fun KeySheet(vm: AgentViewModel, s: UiState, account: AccountUi, onClose: () -> Unit) {
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var provider by remember(s.provider) { mutableStateOf(s.provider) }
@@ -2725,7 +2756,7 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
             Column {
                 AiChoice(Icons.Outlined.AutoAwesome, "File Agent AI", "No setup. Monthly plan or top-ups.", provider == Provider.Hosted) {
                     provider = Provider.Hosted
-                    vm.refreshHosted(create = true)
+                    account.onIntent(AccountIntent.Refresh(create = true))
                 }
                 ListDivider(inset = 40.dp + SuiSpace.inner)
                 AiChoice(
@@ -2745,7 +2776,7 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                 }
             }
             if (provider == Provider.Hosted) {
-                HostedPanel(vm, s)
+                HostedPanel(account)
                 PillButton(
                     "Use File Agent AI",
                     {
@@ -2755,7 +2786,7 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                     },
                     Modifier.fillMaxWidth(),
                     primary = true,
-                    enabled = s.hosted.signedUp,
+                    enabled = account.state.hosted.signedUp,
                 )
             } else if (provider == Provider.Local) {
                 LocalAiPanel(vm, s)
@@ -2982,7 +3013,7 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
 /** Five small steps in the bold design: hello, file access, folders, look and feel, and the AI. */
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-private fun Welcome(vm: AgentViewModel, s: UiState, hasAccess: Boolean, onGrantAccess: () -> Unit) {
+private fun Welcome(vm: AgentViewModel, s: UiState, account: AccountUi, hasAccess: Boolean, onGrantAccess: () -> Unit) {
     val c = LocalSui.current
     var step by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var showKey by remember { mutableStateOf(false) }
@@ -3130,7 +3161,7 @@ private fun Welcome(vm: AgentViewModel, s: UiState, hasAccess: Boolean, onGrantA
             }
         }
     }
-    if (showKey) KeySheet(vm, s) { showKey = false }
+    if (showKey) KeySheet(vm, s, account) { showKey = false }
 }
 
 /** A big tappable AI option with a round tick. */
@@ -3273,9 +3304,9 @@ private fun AiChoice(icon: ImageVector, title: String, meta: String, on: Boolean
 
 /** File Agent AI: messages left, the plan and top-up, and the account backup. */
 @Composable
-private fun HostedPanel(vm: AgentViewModel, s: UiState) {
+private fun HostedPanel(account: AccountUi) {
     val c = LocalSui.current
-    val h = s.hosted
+    val h = account.state.hosted
     val ctx = LocalContext.current
     var restore by remember { mutableStateOf(false) }
     var restoreKey by remember { mutableStateOf("") }
@@ -3287,15 +3318,15 @@ private fun HostedPanel(vm: AgentViewModel, s: UiState) {
             if (e ==
                 androidx.lifecycle.Lifecycle.Event.ON_RESUME
             ) {
-                vm.refreshHosted()
+                account.onIntent(AccountIntent.Refresh())
             }
         }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
     LaunchedEffect(Unit) {
-        vm.refreshHosted(create = true)
-        vm.syncStore()
+        account.onIntent(AccountIntent.Refresh(create = true))
+        account.onIntent(AccountIntent.SyncStore)
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
@@ -3319,7 +3350,7 @@ private fun HostedPanel(vm: AgentViewModel, s: UiState) {
             }
         }
         if (h.signedUp) {
-            val prices by vm.store.prices.collectAsState()
+            val prices = account.state.prices
             val activity = ctx.findActivity()
             // Not signed in: the buttons open sign-in first (buying needs an account).
             // Always tappable: a tap opens sign-in, the payment, or says why it can't (never nothing).
@@ -3349,24 +3380,22 @@ private fun HostedPanel(vm: AgentViewModel, s: UiState) {
                             Text(it, style = SuiType.label, color = Ink)
                         }
                     }
-                    InkButton("Get Plus", { activity?.let { vm.buy(it, dev.fileagent.app.Product.Plus) } }, enabled = canPlus)
+                    InkButton("Get Plus", { account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus)) }, enabled = canPlus)
                 }
             }
             PillButton(
                 prices[dev.fileagent.app.Product.TopUp]?.let { "Top up · $it for ${h.packMessages}" } ?: "Top up ${h.packMessages}",
-                { activity?.let { vm.buy(it, dev.fileagent.app.Product.TopUp) } },
+                { account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.TopUp)) },
                 Modifier.fillMaxWidth(),
                 enabled = canTop,
             )
             Text("Top-ups never expire. One message can take a few AI steps; it counts as one.", style = SuiType.bodySm, color = c.textSoft)
-            s.payNote?.let { Text(it, style = SuiType.bodySm, color = c.textSub) }
+            account.state.payNote?.let { Text(it, style = SuiType.bodySm, color = c.textSub) }
 
             // Backup, so a reinstall or a new phone keeps what was paid for.
             Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                 PillButton("Copy account key", {
-                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("File Agent account key", vm.hostedKey()))
-                    android.widget.Toast.makeText(ctx, "Copied. Keep it somewhere safe.", android.widget.Toast.LENGTH_SHORT).show()
+                    account.onIntent(AccountIntent.CopyAccountKey)
                 }, small = true)
                 PillButton("Restore", { restore = !restore }, small = true)
             }
@@ -3380,7 +3409,8 @@ private fun HostedPanel(vm: AgentViewModel, s: UiState) {
                 PillButton(
                     "Restore account",
                     {
-                        problem = vm.restoreHosted(restoreKey)
+                        problem = AccountViewModel.keyProblem(restoreKey)
+                        if (problem == null) account.onIntent(AccountIntent.RestoreKey(restoreKey))
                         if (problem == null) restore = false
                     },
                     Modifier.fillMaxWidth(),

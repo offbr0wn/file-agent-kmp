@@ -57,22 +57,6 @@ data class UiState(
     val places: List<PlaceConfig> = emptyList(),
     val placeTest: String? = null,
     val memory: List<String> = emptyList(),
-    /** The paid File Agent AI account: messages left and where to pay. */
-    val hosted: HostedState = HostedState(),
-    /** A short message about a payment (pending, failed, thank you). */
-    val payNote: String? = null,
-    /** Encrypted cloud backup. */
-    val backup: BackupState = BackupState(),
-    /** Result of "Delete my data". */
-    val deleteNote: String? = null,
-    /** The plan and messages sheet is open (Get Plus, top up). */
-    val usageSheet: Boolean = false,
-    /** The sign-in page is open, and why (shown under the title). Null when closed. */
-    val signInFor: String? = null,
-    val signingIn: Boolean = false,
-    val signInError: String? = null,
-    /** Email sign-in: the address a code was sent to (null until sent). */
-    val codeSentTo: String? = null,
     /** The on-phone AI model: not there, downloading, or ready. */
     val localModel: LocalModelState = LocalModelState(),
     /** Phone memory in GB, to warn when the on-phone AI may not fit. */
@@ -105,6 +89,7 @@ data class UiState(
 class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = AppGraph.get(app)
     private val runner = graph.runner
+    private val account = graph.accountRepository
     private val updater = Updater(app)
 
     /** Executes plans on the saved places (same paths the AI used). */
@@ -134,7 +119,6 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             .getOrNull()?.let { text -> _state.update { it.copy(crash = text) } }
         _state.update { it.copy(appVersion = updater.installedName, ramGb = graph.localModel.ramGb) }
         watchLocalModel()
-        refreshHosted()
         if (BuildConfig.SELF_UPDATE) checkUpdate(quiet = true) // Play updates the Play version itself
         // Pin the answer, so leaving the first-run guide half way shows it again next time.
         if (!graph.onboarded) graph.onboarded = false
@@ -178,23 +162,17 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     // ---- chats -------------------------------------------------------------
 
     /** Sends a message. Runs in a foreground service so it keeps going when you switch apps. */
-    fun openUsage() = _state.update { it.copy(usageSheet = true) }
-    fun closeUsage() = _state.update { it.copy(usageSheet = false) }
-
     fun send(text: String, images: List<android.net.Uri> = emptyList()) {
         if ((text.isBlank() && images.isEmpty()) || _state.value.busy) return
-        val h = _state.value.hosted
+        val h = account.hosted.value
         if (_state.value.provider == Provider.Hosted && h.signedUp && h.left <= 0) {
             // Out of File Agent AI messages: check once more (maybe just paid), else show how to get more.
             viewModelScope.launch {
-                val fresh = runCatching { graph.hosted.refresh() }.getOrNull()
-                if (fresh != null) _state.update { it.copy(hosted = fresh) }
+                val fresh = account.fresh()
                 if (fresh != null && fresh.left > 0) {
                     sendNow(text, images)
                 } else {
-                    _state.update {
-                        it.copy(usageSheet = true, payNote = "You've used all your messages. Get Plus or a top-up to keep chatting.")
-                    }
+                    account.openUsage("You've used all your messages. Get Plus or a top-up to keep chatting.")
                 }
             }
             return
@@ -253,197 +231,16 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    // ---- File Agent AI (paid) ---------------------------------------------------------
+    // ---- File Agent AI (paid): the account itself lives in AccountViewModel ----------
 
-    /** Makes the private account if needed, then loads messages left. */
-    fun refreshHosted(create: Boolean = false) {
-        if (_state.value.hosted.loading) return
-        if (!create && graph.hosted.token.isBlank()) return
-        _state.update { it.copy(hosted = it.hosted.copy(loading = true, error = null)) }
-        viewModelScope.launch {
-            val r = runCatching {
-                if (create) graph.hosted.ensure()
-                graph.hosted.refresh()
-            }
-            _state.update {
-                it.copy(hosted = r.getOrElse { e -> it.hosted.copy(loading = false, error = e.message ?: "Can't reach File Agent AI") })
-            }
-        }
-    }
-
-    // ---- Backup and privacy --------------------------------------------------------------
-
-    init {
-        viewModelScope.launch { graph.backup.state.collect { b -> _state.update { it.copy(backup = b) } } }
-    }
-
-    fun backupOn() {
-        if (!_state.value.hosted.signedIn) return askSignIn("Sign in to back up your chats.")
-        viewModelScope.launch { graph.backup.turnOn() }
-    }
-    fun backupNow() = viewModelScope.launch { graph.backup.sync() }
-    fun backupOff(deleteCloud: Boolean) = viewModelScope.launch { graph.backup.turnOff(deleteCloud) }
-    fun backupRestore() {
-        if (!_state.value.hosted.signedIn) return askSignIn("Sign in to bring back your chats.")
-        viewModelScope.launch { if (graph.backup.restore() != null) runner.reloadChats() }
-    }
-
-    // ---- Account (Sign in with Google) ---------------------------------------------------
-
-    /** Opens the sign-in page. Only Plus, top-ups and cloud backup need an account. */
-    fun askSignIn(reason: String = "Sign in to get Plus and back up your chats.") =
-        _state.update { it.copy(signInFor = reason, signInError = null) }
-
-    fun closeSignIn() {
-        pendingBuy = null
-        _state.update { it.copy(signInFor = null, signInError = null, codeSentTo = null) }
-    }
-
-    /** What the person tapped before sign-in got in the way, so the payment carries on after. */
-    private var pendingBuy: Product? = null
-
-    /** Email sign-in, step 1: send the code. */
-    fun emailStart(email: String) {
-        if (_state.value.signingIn) return
-        _state.update { it.copy(signingIn = true, signInError = null) }
-        viewModelScope.launch {
-            val r = runCatching { graph.hosted.emailStart(email) }
-            _state.update {
-                it.copy(
-                    signingIn = false,
-                    signInError = r.exceptionOrNull()?.message,
-                    codeSentTo = if (r.isSuccess) email.trim() else it.codeSentTo,
-                )
-            }
-        }
-    }
-
-    /** Email sign-in, step 2: check the code. */
-    fun emailVerify(code: String) {
-        val email = _state.value.codeSentTo ?: return
-        if (_state.value.signingIn) return
-        _state.update { it.copy(signingIn = true, signInError = null) }
-        viewModelScope.launch {
-            val r = runCatching { graph.hosted.emailVerify(email, code) }
-            _state.update { it.copy(signingIn = false, signInError = r.exceptionOrNull()?.message) }
-            if (r.isSuccess) afterSignIn()
-        }
-    }
-
-    /** After either kind of sign-in: reload the account, bring back a backup, finish purchases. */
-    private suspend fun afterSignIn(activity: android.app.Activity? = null) {
-        val buying = pendingBuy
-        closeSignIn()
-        refreshHosted()
-        if (graph.backup.restore(quiet = true) != null) runner.reloadChats()
-        syncStore()
-        // Carry on with Get Plus or Top up, unless the account already has Plus.
-        if (buying != null && activity != null) {
-            val fresh = runCatching { graph.hosted.refresh() }.getOrNull() ?: return
-            _state.update { it.copy(hosted = fresh) }
-            if (fresh.signedIn && !(buying == Product.Plus && fresh.plan == "plus")) buy(activity, buying)
-        }
-    }
-
-    /** The GitHub version signs in by email code; the Play version by Google. */
-    val usesEmailSignIn: Boolean get() = BuildConfig.STORE == "github"
-
-    fun signIn(activity: android.app.Activity) {
-        if (_state.value.signingIn) return
-        _state.update { it.copy(signingIn = true, signInError = null) }
-        viewModelScope.launch {
-            val r = runCatching {
-                val picked = GoogleSignIn.pick(activity) ?: return@runCatching false
-                graph.hosted.signInWithGoogle(picked.first, picked.second)
-                true
-            }
-            _state.update { it.copy(signingIn = false, signInError = r.exceptionOrNull()?.message) }
-            if (r.getOrNull() == true) afterSignIn(activity)
-        }
-    }
-
-    fun signOut(activity: android.app.Activity) = viewModelScope.launch {
-        graph.backup.turnOff(deleteCloud = false)
-        graph.backup.forget()
-        graph.hosted.signOut()
-        GoogleSignIn.forget(activity)
-        _state.update { it.copy(hosted = HostedState()) }
-        refreshHosted(create = true)
-    }
-
-    /** "Delete my data": the account, messages left and cloud backup. Chats on the phone stay. */
-    fun deleteMyData() = viewModelScope.launch {
-        val r = runCatching { graph.hosted.deleteEverything() }
-        if (r.isSuccess) {
-            graph.backup.forget()
-            runCatching { graph.hosted.ensure() }
-        }
-        _state.update {
-            it.copy(
-                hosted = if (r.isSuccess) HostedState() else it.hosted,
-                deleteNote = r.exceptionOrNull()?.message ?: "Deleted. Your File Agent AI account and cloud backup are gone.",
-            )
-        }
-    }
-
-    /** Payments: Stripe links in the GitHub version, Google Play Billing in the Play version. */
-    val store: Store = makeStore(app, graph.hosted)
-
-    /** Starts buying Plus or a top-up. */
-    fun buy(activity: android.app.Activity, product: Product) {
-        // Purchases belong to a Google-linked account, so they're never lost with a phone.
-        if (!_state.value.hosted.signedIn) {
-            pendingBuy = product
-            return askSignIn(
-                if (product ==
-                    Product.Plus
-                ) {
-                    "Sign in to get Plus. It stays with you on any phone."
-                } else {
-                    "Sign in to top up. Your messages stay with you on any phone."
-                },
-            )
-        }
-        viewModelScope.launch {
-            val note = store.buy(activity, product, _state.value.hosted)
-            _state.update { it.copy(payNote = note) }
-        }
+    /** Reloads messages left, e.g. after a File Agent AI reply. */
+    private fun refreshHosted(create: Boolean = false) {
+        viewModelScope.launch { account.refresh(create) }
     }
 
     /** Sends a bad AI reply to be checked. Calls back with true when it was sent. */
     fun reportReply(text: String, done: (Boolean) -> Unit) {
-        viewModelScope.launch { done(graph.hosted.report(text)) }
-    }
-
-    /** Opens Stripe's page to change card or cancel Plus (GitHub version). */
-    fun manageSubscription(activity: android.app.Activity) {
-        viewModelScope.launch {
-            val r = runCatching { graph.hosted.stripePortal() }
-            r.onSuccess { url ->
-                runCatching {
-                    activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-                }
-            }
-            r.onFailure { e -> _state.update { it.copy(payNote = e.message) } }
-        }
-    }
-
-    /** Loads prices and finishes half-done purchases. Called when the AI panel opens. */
-    fun syncStore() = store.sync { note ->
-        if (note != null) _state.update { it.copy(payNote = note) }
-        refreshHosted()
-    }
-
-    /** The account key, for the user to keep as a backup. */
-    fun hostedKey(): String = graph.hosted.token
-
-    /** Signs in with a backed-up account key (after a reinstall or on a new phone). */
-    fun restoreHosted(key: String): String? {
-        val k = key.trim()
-        if (!k.startsWith("fa_") || k.length < 40) return "That doesn't look like an account key"
-        graph.hosted.setToken(k)
-        refreshHosted()
-        return null
+        viewModelScope.launch { done(account.api.report(text)) }
     }
 
     // ---- on-phone AI ----------------------------------------------------------------
