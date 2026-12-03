@@ -135,6 +135,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.app.AgentViewModel
@@ -144,6 +145,8 @@ import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.Provider
 import dev.fileagent.app.R
 import dev.fileagent.app.UiState
+import dev.fileagent.app.viewer.ViewerIntent
+import dev.fileagent.app.viewer.ViewerViewModel
 import kotlinx.coroutines.launch
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -151,12 +154,20 @@ private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 // ---- entry --------------------------------------------------------------------------
 
 @Composable
-fun AgentScreen(vm: AgentViewModel, hasAccess: Boolean, onGrantAccess: () -> Unit) {
+fun AgentScreen(
+    vm: AgentViewModel,
+    hasAccess: Boolean,
+    onGrantAccess: () -> Unit,
+    viewer: ViewerViewModel = viewModel(factory = ViewerViewModel.Factory),
+) {
     val s by vm.state.collectAsStateWithLifecycle()
     val c = LocalSui.current
     val d = LocalDensity.current
-    // Reading size from Settings scales every text in the app.
-    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * s.textScale)) {
+    // Reading size from Settings scales every text in the app; any screen can open the viewer.
+    CompositionLocalProvider(
+        LocalDensity provides Density(d.density, d.fontScale * s.textScale),
+        LocalFileViewer provides { path -> viewer.onIntent(ViewerIntent.Open(path)) },
+    ) {
         Box(Modifier.fillMaxSize().background(c.page)) {
             when {
                 !s.onboarded -> Welcome(vm, s, hasAccess, onGrantAccess)
@@ -166,7 +177,7 @@ fun AgentScreen(vm: AgentViewModel, hasAccess: Boolean, onGrantAccess: () -> Uni
                 else -> ChatShell(vm, s)
             }
             // The built-in viewer sits over whatever screen opened it.
-            s.viewer?.let { ViewerScreen(vm, it) }
+            ViewerRoute(viewer)
             s.crash?.let { CrashNote(it, onClose = vm::clearCrash) }
             // In its own window, so it shows over the plan sheet that opened it (Get Plus, Top up).
             s.signInFor?.let { reason ->
@@ -1236,6 +1247,7 @@ private fun FilesGrid(
     onPicked: (Set<String>) -> Unit,
 ) {
     val c = LocalSui.current
+    val viewFile = LocalFileViewer.current
     val ctx = LocalContext.current
     // Ticks live in the chat (saved, and sent to the AI), not just on screen.
     val picked = picks
@@ -1281,7 +1293,7 @@ private fun FilesGrid(
                         path,
                         on = path in picked,
                         modifier = Modifier.weight(1f),
-                        onOpen = { vm.viewFile(path) },
+                        onOpen = { viewFile(path) },
                         onTick = { if (enabled) pick(if (path in picked) picked - path else picked + path) },
                     )
                 }

@@ -83,7 +83,7 @@ fun FilesRoute(app: AgentViewModel, s: UiState, vm: FilesViewModel = viewModel(f
             }
         }
     }
-    FilesScreen(files, s.places, s.nasOffline, vm::onIntent, onView = app::viewFile, localFile = app::localFileFor)
+    FilesScreen(files, s.places, s.nasOffline, vm::onIntent, onView = LocalFileViewer.current, localFile = app::localFileFor)
 }
 
 /**
