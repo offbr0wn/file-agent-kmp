@@ -23,7 +23,21 @@ data class FilesState(
     val kind: FileKind? = null,
     /** Big tiles with previews instead of rows. */
     val grid: Boolean = false,
+    /** Files home: what was typed in the search box. */
+    val query: String = "",
+    /** Files home: the quick filter that is on, if any. */
+    val find: FindFilter? = null,
+    /** Files home: matches for [query] or [find]. Null when neither is set. */
+    val found: List<FileEntry>? = null,
+    /** True while the places are being looked through for search. */
+    val indexing: Boolean = false,
+    /** Files home: how many things are directly in each place, by place name. */
+    val counts: Map<String, Int> = emptyMap(),
+    /** Files home: the newest files across all places. */
+    val recent: List<FileEntry> = emptyList(),
 ) {
+    val searching: Boolean get() = query.isNotBlank() || find != null
+
     val atRoot: Boolean get() = path.isEmpty()
     val picking: Boolean get() = picked.isNotEmpty()
 
@@ -42,6 +56,17 @@ data class FilesState(
 
 /** How a folder is ordered. Folders always come first. */
 enum class FileSort { Name, Newest, Largest }
+
+/** The quick filters on the Files home, across every place. */
+enum class FindFilter(val kind: FileKind?) {
+    Photos(FileKind.Photos),
+    Videos(FileKind.Videos),
+    Documents(FileKind.Documents),
+    Installers(FileKind.Installers),
+
+    /** Files of 100 MB or more, largest first. */
+    BigFiles(null),
+}
 
 /** The quick filters inside a folder, by file extension. */
 enum class FileKind(val extensions: Set<String>) {
@@ -119,6 +144,15 @@ sealed interface FilesIntent {
 
     /** Sends the picked files to another app. */
     data object SharePicked : FilesIntent
+
+    /** Files home: the search box changed. */
+    data class Search(val query: String) : FilesIntent
+
+    /** Files home: a quick filter was tapped. Tapping the one that is on turns it off. */
+    data class Find(val filter: FindFilter) : FilesIntent
+
+    /** Files home: clears the search and the quick filter. */
+    data object ClearSearch : FilesIntent
 }
 
 /** One-off things the screen does. */

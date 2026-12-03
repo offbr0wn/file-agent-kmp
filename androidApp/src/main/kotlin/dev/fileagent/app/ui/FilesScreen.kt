@@ -248,6 +248,7 @@ fun FilesScreen(
         val entries = s.shown
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
+                atRoot && !picking -> FilesHome(s, places, nasOffline, onIntent, onView, localFile)
                 entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.textSoft, trackColor = c.tile)
                 entries.isEmpty() -> Text(
                     when {
@@ -396,15 +397,20 @@ fun FilesScreen(
     }
 }
 
+/** "Phone", "NAS · HOME-NAS" or "NAS offline" for a place. */
 @Composable
-private fun metaFor(e: FileEntry, atRoot: Boolean, places: List<PlaceConfig>, nasOffline: Set<String>): String = when {
-    atRoot -> places.firstOrNull { it.name == e.name }.let { p ->
+internal fun placeMeta(e: FileEntry, places: List<PlaceConfig>, nasOffline: Set<String>): String =
+    places.firstOrNull { it.name == e.name }.let { p ->
         when {
             p == null || p.type != "smb" -> stringResource(R.string.files_phone)
             p.host in nasOffline -> stringResource(R.string.files_nas_offline)
             else -> stringResource(R.string.files_nas_named, p.server.ifBlank { p.host })
         }
     }
+
+@Composable
+private fun metaFor(e: FileEntry, atRoot: Boolean, places: List<PlaceConfig>, nasOffline: Set<String>): String = when {
+    atRoot -> placeMeta(e, places, nasOffline)
     e.isDir -> stringResource(R.string.files_folder)
     else -> {
         val date = if (e.modifiedMillis > 0) {

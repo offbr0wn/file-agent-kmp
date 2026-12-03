@@ -50,6 +50,15 @@
     <string name="files_show_list">Show as list</string>
     <string name="files_tidy_this_folder">Tidy this folder</string>
     <string name="files_share">Share</string>
+    <string name="files_search_hint">Search your files</string>
+    <string name="files_clear_search">Clear search</string>
+    <string name="files_find_big">Big files</string>
+    <string name="files_your_places">Your places</string>
+    <string name="files_recently_added">Recently added</string>
+    <string name="files_looking">Looking through your files…</string>
+    <string name="files_matches_for">Matches for “%1$s”</string>
+    <string name="files_no_results">No files match</string>
+    <string name="files_in_place">%1$s · %2$s</string>
     <string name="files_no_matches">Nothing of this kind here</string>
     <string name="chat_recents">Recents</string>
     <string name="chat_your_chats_will_show_up">Your chats will show up here.</string>
@@ -167,6 +176,10 @@
     <string name="composer_add_a_picture">Add a picture</string>
     <string name="composer_send">Send</string>
 
+    <plurals name="files_items">
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s items</item>
+    </plurals>
     <plurals name="chat_stopped_after_steps">
         <item quantity="one">Stopped after %1$d step</item>
         <item quantity="other">Stopped after %1$d steps</item>

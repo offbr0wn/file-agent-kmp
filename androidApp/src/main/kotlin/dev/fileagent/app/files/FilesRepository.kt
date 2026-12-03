@@ -19,6 +19,12 @@ interface FilesRepository {
 
     /** Reverses [batch]. Returns the steps that could not be put back. */
     fun undo(batch: UndoBatch): List<String>
+
+    /**
+     * Every file under [root] (not folders), skipping the bin and hidden files.
+     * Stops after looking at [max] entries so a huge NAS share can't stall the app.
+     */
+    fun walk(root: String, max: Int): List<FileEntry>
 }
 
 /** The saved places (phone folders and NAS shares), through the same executor as plans. */
@@ -31,4 +37,21 @@ class PlacesFilesRepository(private val fs: () -> FileSystemGateway) : FilesRepo
         PlanExecutor(fs()).apply(Plan("Files", "Files", actions), nowMillis, onProgress)
 
     override fun undo(batch: UndoBatch): List<String> = PlanExecutor(fs()).undo(batch)
+
+    override fun walk(root: String, max: Int): List<FileEntry> {
+        val gateway = fs()
+        val out = mutableListOf<FileEntry>()
+        val todo = ArrayDeque(listOf(root))
+        var seen = 0
+        while (todo.isNotEmpty() && seen < max) {
+            val dir = todo.removeFirst()
+            val items = runCatching { gateway.list(dir) }.getOrDefault(emptyList())
+            for (e in items) {
+                if (seen++ >= max) break
+                if (e.name == BIN_FOLDER || e.name.startsWith(".")) continue
+                if (e.isDir) todo += e.path else out += e
+            }
+        }
+        return out
+    }
 }
