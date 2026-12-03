@@ -4,6 +4,11 @@ import android.content.Context
 import android.os.Environment
 import dev.fileagent.agent.FileAgent
 import dev.fileagent.agent.UndoBatch
+import dev.fileagent.app.data.FileWorkRunner
+import dev.fileagent.app.data.ForegroundFileWork
+import dev.fileagent.app.data.UndoHistory
+import dev.fileagent.app.files.FilesRepository
+import dev.fileagent.app.files.PlacesFilesRepository
 import dev.fileagent.fs.AndroidFileSystem
 import dev.fileagent.fs.PlacesFileSystem
 import dev.fileagent.fs.RootBackend
@@ -230,6 +235,15 @@ class AppGraph(context: Context) {
 
     /** Lives as long as the app process, so a file move isn't cut off when the screen closes. */
     val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+
+    /** Changes that can be undone, shared by chat plans and the file manager. */
+    val undoHistory by lazy { UndoHistory(::loadUndo, ::saveUndo) }
+
+    /** Runs file work held open by the foreground service. */
+    val fileWork: FileWorkRunner = ForegroundFileWork(context.applicationContext, appScope)
+
+    /** The file manager's view of the saved places. */
+    val filesRepository: FilesRepository = PlacesFilesRepository { placesFs() }
 
     /** True while the screen is showing. Backups only run then. */
     @Volatile var inForeground = false
