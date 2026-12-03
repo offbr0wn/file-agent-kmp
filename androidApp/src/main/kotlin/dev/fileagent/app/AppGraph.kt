@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Environment
 import dev.fileagent.agent.FileAgent
 import dev.fileagent.agent.UndoBatch
+import dev.fileagent.app.account.AccountRepository
+import dev.fileagent.app.account.HostedAccountApi
 import dev.fileagent.app.data.FileWorkRunner
 import dev.fileagent.app.data.ForegroundFileWork
 import dev.fileagent.app.data.PlacesRepository
@@ -339,6 +341,12 @@ class AppGraph(context: Context) {
 
     /** Lives as long as the app process, so a file move isn't cut off when the screen closes. */
     val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+
+    /** The File Agent AI account (plan, messages left), shared by the chat and account screens. */
+    val accountRepository by lazy { AccountRepository(HostedAccountApi(hosted)) }
+
+    /** Payments: Stripe in the GitHub version, Google Play Billing in the Play version. */
+    val store: Store by lazy { makeStore(context.applicationContext as android.app.Application, hosted) }
 
     /** The saved places, shared by every feature. */
     val placesRepository by lazy { PlacesRepository(::loadPlaces, ::savePlaces) }
