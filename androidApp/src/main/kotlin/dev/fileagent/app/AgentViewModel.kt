@@ -1162,7 +1162,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 graph.setModel(provider, fresh.first().id)
             }
             _state.update {
-                it.copy(modelsLoading = false, modelsFailed = fresh == null, modelLists = it.modelLists + (provider to graph.models.list(provider)))
+                it.copy(
+                    modelsLoading = false,
+                    modelsFailed = fresh == null,
+                    modelLists = it.modelLists + (provider to graph.models.list(provider)),
+                )
             }
             syncModel()
         }
