@@ -215,6 +215,13 @@ class FilesViewModelTest {
         send(FilesIntent.Browse("Phone/A"), FilesIntent.TidyHere)
         assertEquals(FilesEffect.TidyFolder("Phone/A"), vm.effects.first())
     }
+
+    @Test
+    fun shareSendsOnlyPickedFilesAndClearsPicks() = runTest(dispatcher) {
+        send(FilesIntent.Browse("Phone"), FilesIntent.TogglePick("Phone/A"), FilesIntent.TogglePick("Phone/a.txt"), FilesIntent.SharePicked)
+        assertEquals(FilesEffect.Share(listOf("Phone/a.txt")), vm.effects.first())
+        assertTrue(state.picked.isEmpty())
+    }
 }
 
 private fun dir(path: String) = FileEntry(path, path.substringAfterLast('/'), isDir = true, sizeBytes = 0, modifiedMillis = 0)

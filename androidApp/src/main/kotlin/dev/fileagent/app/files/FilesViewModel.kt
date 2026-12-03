@@ -63,6 +63,13 @@ class FilesViewModel(
             is FilesIntent.SetKind -> setState { copy(kind = if (intent.kind == kind) null else intent.kind, picked = emptySet()) }
             FilesIntent.ToggleGrid -> setState { copy(grid = !grid) }
             FilesIntent.TidyHere -> if (!current.atRoot) sendEffect(FilesEffect.TidyFolder(current.path))
+            FilesIntent.SharePicked -> {
+                val files = current.entries.orEmpty().filter { !it.isDir && it.path in current.picked }.map { it.path }
+                if (files.isNotEmpty()) {
+                    sendEffect(FilesEffect.Share(files))
+                    setState { copy(picked = emptySet()) }
+                }
+            }
         }
     }
 

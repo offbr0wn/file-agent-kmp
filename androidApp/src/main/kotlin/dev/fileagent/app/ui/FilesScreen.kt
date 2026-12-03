@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -69,6 +71,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -107,6 +110,7 @@ fun FilesRoute(
             nas.onIntent(NasIntent.CheckOnline)
         }
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(vm) {
         vm.effects.collect { effect ->
             when (effect) {
@@ -116,6 +120,7 @@ fun FilesRoute(
                     chat.onIntent(ChatIntent.QuickSortFolder(effect.path))
                     chat.onIntent(ChatIntent.ShowFiles(false))
                 }
+                is FilesEffect.Share -> shareFiles(context, effect.paths.mapNotNull(chat.localFileFor))
             }
         }
     }
@@ -336,23 +341,28 @@ fun FilesScreen(
                 )
             }
         } else if (picking) {
-            Row(Modifier.fillMaxWidth().padding(SuiSpace.pad), horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                PillButton(stringResource(R.string.files_move), {
+            // Only phone files can be shared; NAS files would need copying to the phone first.
+            val canShare = s.picked.all { p -> s.entries.orEmpty().any { it.path == p && !it.isDir } && localFile(p) != null }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = SuiSpace.inner, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PickAction(Icons.Outlined.DriveFileMove, stringResource(R.string.files_move), enabled = !busy) {
                     onIntent(FilesIntent.Cut)
-                }, Modifier.weight(1f), icon = Icons.Outlined.DriveFileMove, enabled = !busy)
-                if (s.picked.size == 1) {
-                    PillButton(stringResource(R.string.files_rename), {
-                        onIntent(FilesIntent.StartRename(s.picked.first()))
-                    }, Modifier.weight(1f), icon = Icons.Outlined.Edit, enabled = !busy)
                 }
-                PillButton(
-                    stringResource(R.string.settings_bin),
-                    { onIntent(FilesIntent.BinPicked) },
-                    Modifier.weight(1f),
-                    icon = Icons.Outlined.DeleteOutline,
-                    danger = true,
-                    enabled = !busy,
-                )
+                if (s.picked.size == 1) {
+                    PickAction(Icons.Outlined.Edit, stringResource(R.string.files_rename), enabled = !busy) {
+                        onIntent(FilesIntent.StartRename(s.picked.first()))
+                    }
+                }
+                if (canShare) {
+                    PickAction(Icons.Outlined.Share, stringResource(R.string.files_share), enabled = !busy) {
+                        onIntent(FilesIntent.SharePicked)
+                    }
+                }
+                PickAction(Icons.Outlined.DeleteOutline, stringResource(R.string.settings_bin), danger = true, enabled = !busy) {
+                    onIntent(FilesIntent.BinPicked)
+                }
             }
         }
         tabs()
@@ -596,5 +606,53 @@ private fun TidyButton(modifier: Modifier, onClick: () -> Unit) {
         Icon(Icons.Outlined.AutoAwesome, null, tint = Ink, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Text(stringResource(R.string.files_tidy_this_folder), style = SuiType.label, color = Ink)
+    }
+}
+
+/** One action in the bar shown while files are picked: icon over a short label. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.PickAction(
+    icon: ImageVector,
+    label: String,
+    danger: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val c = LocalSui.current
+    val fg = when {
+        !enabled -> c.textSoft
+        danger -> c.errorDark
+        else -> c.text
+    }
+    Column(
+        Modifier.weight(1f).heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp))
+            .background(if (danger && enabled) c.errorLighter else c.tile)
+            .clickable(enabled = enabled, onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold), color = fg, maxLines = 1)
+    }
+}
+
+/** Android's share sheet for phone files, through the app's file provider. */
+private fun shareFiles(context: android.content.Context, files: List<java.io.File>) {
+    if (files.isEmpty()) return
+    runCatching {
+        val uris = ArrayList(files.map { androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", it) })
+        val types = files.map { android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.extension.lowercase()) ?: "*/*" }
+        val type =
+            types.distinct().singleOrNull() ?: types.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
+        val send = if (uris.size == 1) {
+            android.content.Intent(android.content.Intent.ACTION_SEND).putExtra(android.content.Intent.EXTRA_STREAM, uris.first())
+        } else {
+            android.content.Intent(
+                android.content.Intent.ACTION_SEND_MULTIPLE,
+            ).putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris)
+        }
+        send.setType(type).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(android.content.Intent.createChooser(send, null))
     }
 }
