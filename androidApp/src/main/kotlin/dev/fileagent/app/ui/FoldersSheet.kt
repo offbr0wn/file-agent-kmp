@@ -43,12 +43,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.fileagent.app.FoundNas
 import dev.fileagent.app.PlaceConfig
+import dev.fileagent.app.R
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
 import dev.fileagent.app.chat.ChatViewModel
@@ -76,17 +79,26 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, onClose: () 
         ) {
             when (page) {
                 "phone" -> {
-                    SheetHeader("Add a phone folder", onBack = { page = "list" })
+                    SheetHeader(stringResource(R.string.folders_add_a_phone_folder), onBack = { page = "list" })
                     PhoneFolderPicker(chat) { page = "list" }
                 }
                 "nas" -> {
-                    SheetHeader("Local network", "Looking for drives on your Wi-Fi", onBack = { page = "list" })
+                    SheetHeader(
+                        stringResource(
+                            R.string.folders_local_network,
+                        ),
+                        stringResource(R.string.folders_looking_for_drives_on_your),
+                        onBack = {
+                            page =
+                                "list"
+                        },
+                    )
                     NasScanList(nasUi.state.scanning, nas, onPick = { connect = it }, onManual = { connect = FoundNas("", "") })
                 }
                 else -> {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Folders for this chat", style = SuiType.title, color = c.text)
-                        Text("File Agent only sees what you tick.", style = SuiType.bodySm, color = c.textSoft)
+                        Text(stringResource(R.string.folders_folders_for_this_chat), style = SuiType.title, color = c.text)
+                        Text(stringResource(R.string.folders_file_agent_only_sees_what), style = SuiType.bodySm, color = c.textSoft)
                     }
                     // A NAS that is off, or on another network, is hidden unless this chat uses it.
                     fun offline(p: PlaceConfig) = p.type == "smb" && p.host in nasUi.state.offline
@@ -94,13 +106,13 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, onClose: () 
                     val hidden = s.places.size - shownPlaces.size
                     if (shownPlaces.isNotEmpty()) {
                         Column {
-                            SectionLabel("Saved")
+                            SectionLabel(stringResource(R.string.settings_saved))
                             shownPlaces.forEachIndexed { i, p ->
                                 if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
                                 val on = p.name in s.chatPlaces
                                 PlainRow(
                                     p.name,
-                                    if (offline(p)) "Offline. Not on this network." else p.description,
+                                    if (offline(p)) stringResource(R.string.folders_offline_not_on_this_network) else p.description,
                                     leading = { IconTile(if (p.type == "smb") Icons.Outlined.Dns else Icons.Outlined.PhoneAndroid) },
                                     onClick = { chat.onIntent(ChatIntent.ToggleChatPlace(p.name)) },
                                     trailing = { RoundTick(on) },
@@ -110,7 +122,7 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, onClose: () 
                     }
                     if (hidden > 0) {
                         Text(
-                            "$hidden NAS ${if (hidden == 1) "folder" else "folders"} hidden. They show when you're on that Wi-Fi.",
+                            pluralStringResource(R.plurals.folders_nas_hidden, hidden, hidden),
                             style = SuiType.bodySm,
                             color = c.textSoft,
                         )
@@ -121,7 +133,7 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, onClose: () 
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner),
                             ) {
-                                Text("On your Wi-Fi", style = SuiType.sub, color = c.textSoft)
+                                Text(stringResource(R.string.chat_on_your_wi_fi), style = SuiType.sub, color = c.textSoft)
                                 if (nasUi.state.scanning) {
                                     Spacer(Modifier.width(8.dp))
                                     CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
@@ -134,17 +146,17 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, onClose: () 
                                     f.host,
                                     leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
                                     onClick = { connect = f },
-                                    trailing = { PillButton("Connect", { connect = f }, small = true) },
+                                    trailing = { PillButton(stringResource(R.string.chat_connect), { connect = f }, small = true) },
                                 )
                             }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                        PillButton("Phone folder", { page = "phone" }, icon = Icons.Outlined.Add)
-                        PillButton("NAS", { page = "nas" }, icon = Icons.Outlined.Dns)
+                        PillButton(stringResource(R.string.folders_phone_folder), { page = "phone" }, icon = Icons.Outlined.Add)
+                        PillButton(stringResource(R.string.folders_nas), { page = "nas" }, icon = Icons.Outlined.Dns)
                     }
                     PillButton(
-                        "Done · ${s.chatPlaces.size} ${if (s.chatPlaces.size == 1) "folder" else "folders"}",
+                        pluralStringResource(R.plurals.folders_done, s.chatPlaces.size, s.chatPlaces.size),
                         onClose,
                         Modifier.fillMaxWidth(),
                         primary = true,
@@ -166,7 +178,7 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, onClose: () 
 internal fun SheetHeader(title: String, sub: String? = null, onBack: () -> Unit) {
     val c = LocalSui.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(Icons.Outlined.ArrowBack, "Back", onClick = onBack)
+        IconButton(Icons.Outlined.ArrowBack, stringResource(R.string.settings_back), onClick = onBack)
         Spacer(Modifier.width(4.dp))
         Column {
             Text(title, style = SuiType.title, color = c.text)
@@ -213,20 +225,28 @@ private fun NasScanList(scanning: Boolean, nas: List<FoundNas>, onPick: (FoundNa
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.section)) {
         if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.successDark, trackColor = c.tile)
         Column {
-            SectionLabel(if (nas.isEmpty() && !scanning) "Nothing found" else "Found")
+            SectionLabel(
+                if (nas.isEmpty() &&
+                    !scanning
+                ) {
+                    stringResource(R.string.folders_nothing_found)
+                } else {
+                    stringResource(R.string.folders_found)
+                },
+            )
             nas.forEachIndexed { i, f ->
                 if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
                 PlainRow(
                     f.name,
-                    "${f.host} · file sharing",
+                    stringResource(R.string.folders_file_sharing, f.host),
                     leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
                     onClick = { onPick(f) },
                     trailing = { Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft) },
                 )
             }
         }
-        Text("Not listed? Check it's on the same Wi-Fi, or type its address.", style = SuiType.bodySm, color = c.textSoft)
-        PillButton("Type address", onManual, Modifier.fillMaxWidth())
+        Text(stringResource(R.string.folders_not_listed_check_it_s), style = SuiType.bodySm, color = c.textSoft)
+        PillButton(stringResource(R.string.folders_type_address), onManual, Modifier.fillMaxWidth())
     }
 }
 
@@ -238,6 +258,7 @@ internal fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: 
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(foundName.ifBlank { "NAS" }) }
     var host by remember { mutableStateOf(foundHost) }
+    val pickShare = stringResource(R.string.folders_pick_a_share)
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf(setOf<String>()) }
@@ -260,7 +281,7 @@ internal fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: 
     fun save() {
         val chosen = if (picked.isNotEmpty()) picked.toList() else listOf(manualShare.trim()).filter { it.isNotBlank() }
         if (chosen.isEmpty()) {
-            error = "Pick a share"
+            error = pickShare
             return
         }
         // The NAS's own name (like SHASHANK-NAS), never a bare address when we can help it.
@@ -295,24 +316,30 @@ internal fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: 
                 .padding(horizontal = SuiSpace.page + 4.dp).padding(bottom = SuiSpace.section),
             verticalArrangement = Arrangement.spacedBy(SuiSpace.section),
         ) {
-            SheetHeader(if (foundName.isNotBlank()) foundName else "Connect a NAS", foundHost.ifBlank { null }, onBack = onClose)
+            SheetHeader(
+                if (foundName.isNotBlank()) foundName else stringResource(R.string.folders_connect_a_nas),
+                foundHost.ifBlank {
+                    null
+                },
+                onBack = onClose,
+            )
             Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                 if (foundHost.isBlank()) {
-                    Field(name, { name = it }, "Name")
+                    Field(name, { name = it }, stringResource(R.string.folders_name))
                     Field(host, {
                         host = it
                         edited()
-                    }, "Address, e.g. 192.168.1.20")
+                    }, stringResource(R.string.folders_address_e_g_192_168))
                 }
                 Field(user, {
                     user = it
                     edited()
-                }, "Username")
+                }, stringResource(R.string.folders_username))
                 Field(password, {
                     password = it
                     edited()
-                }, "Password", secret = true)
-                Text("Blank username signs in as guest.", style = SuiType.bodySm, color = c.textSoft)
+                }, stringResource(R.string.folders_password), secret = true)
+                Text(stringResource(R.string.folders_blank_username_signs_in_as), style = SuiType.bodySm, color = c.textSoft)
             }
 
             // Why sign-in failed, in plain words.
@@ -331,16 +358,16 @@ internal fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Check, null, tint = c.successDark, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Signed in", style = SuiType.labelSm, color = c.successDark)
+                    Text(stringResource(R.string.settings_signed_in), style = SuiType.labelSm, color = c.successDark)
                 }
                 if (shares.isNullOrEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                        Text("Type the share name.", style = SuiType.bodySm, color = c.textSoft)
-                        Field(manualShare, { manualShare = it }, "Share name, e.g. Photos")
+                        Text(stringResource(R.string.folders_type_the_share_name), style = SuiType.bodySm, color = c.textSoft)
+                        Field(manualShare, { manualShare = it }, stringResource(R.string.folders_share_name_e_g_photos))
                     }
                 } else {
                     Column {
-                        SectionLabel("Pick shares")
+                        SectionLabel(stringResource(R.string.folders_pick_shares))
                         shares.forEachIndexed { i, sh ->
                             if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
                             val on = sh in picked
@@ -359,7 +386,7 @@ internal fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: 
 
             if (!signedIn) {
                 PillButton(
-                    if (nas.state.signingIn) "Signing in" else "Sign in",
+                    if (nas.state.signingIn) stringResource(R.string.folders_signing_in) else stringResource(R.string.folders_sign_in),
                     { nas.onIntent(NasIntent.SignIn(host.trim(), user.trim(), password)) },
                     Modifier.fillMaxWidth(),
                     primary = true,
@@ -374,7 +401,20 @@ internal fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: 
                 } else {
                     0
                 }
-                PillButton(if (n > 1) "Connect $n shares" else "Connect", ::save, Modifier.fillMaxWidth(), primary = true, enabled = n > 0)
+                PillButton(
+                    if (n >
+                        1
+                    ) {
+                        stringResource(R.string.folders_connect_shares, n)
+                    } else {
+                        stringResource(R.string.chat_connect)
+                    },
+                    ::save,
+                    Modifier.fillMaxWidth(),
+                    primary = true,
+                    enabled =
+                    n > 0,
+                )
             }
         }
     }
@@ -406,8 +446,8 @@ private fun PhoneFolderPicker(chat: ChatUi, onAdded: () -> Unit) {
     val folders = remember { chat.phoneFolders() }
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
         PlainRow(
-            "Whole phone",
-            "All folders. App data stays blocked.",
+            stringResource(R.string.folders_whole_phone),
+            stringResource(R.string.folders_all_folders_app_data_stays),
             leading = { IconTile(Icons.Outlined.PhoneAndroid) },
             onClick = {
                 chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = "Phone", type = "local", localPath = "")))
@@ -416,9 +456,9 @@ private fun PhoneFolderPicker(chat: ChatUi, onAdded: () -> Unit) {
             trailing = { Icon(Icons.Outlined.Add, null, tint = c.textSoft) },
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Field(custom, { custom = it }, "Nested folder, e.g. DCIM/Camera", modifier = Modifier.weight(1f))
+            Field(custom, { custom = it }, stringResource(R.string.folders_nested_folder_e_g_dcim), modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
-            PillButton("Add", {
+            PillButton(stringResource(R.string.settings_add), {
                 val path = custom.trim().trim('/')
                 chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = path.substringAfterLast('/'), type = "local", localPath = path)))
                 onAdded()

@@ -87,18 +87,18 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
 
     Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(Icons.Outlined.ArrowBack, "Back") { chat.onIntent(ChatIntent.ShowSettings(false)) }
+            IconButton(Icons.Outlined.ArrowBack, stringResource(R.string.settings_back)) { chat.onIntent(ChatIntent.ShowSettings(false)) }
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = SuiSpace.page, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(SuiSpace.section),
         ) {
-            BoldHeadline("Settings", "", size = 40)
+            BoldHeadline(stringResource(R.string.chat_settings), "", size = 40)
             // Your plan, front and centre.
             if (s.provider == Provider.Hosted && account.state.hosted.signedUp) {
                 OrangePanel {
                     Text(
-                        "YOUR PLAN",
+                        stringResource(R.string.settings_your_plan),
                         style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
                         color = Ink.copy(alpha = 0.7f),
                     )
@@ -106,9 +106,9 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
                         if (account.state.hosted.plan ==
                             "plus"
                         ) {
-                            "Plus · ${account.state.hosted.left} left"
+                            stringResource(R.string.chat_plus_left, account.state.hosted.left)
                         } else {
-                            "${account.state.hosted.left} messages left"
+                            stringResource(R.string.settings_messages_left, account.state.hosted.left)
                         },
                         style = TextStyle(
                             fontSize = 26.sp,
@@ -118,27 +118,40 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
                         ),
                         color = Ink,
                     )
-                    InkButton(if (account.state.hosted.plan == "plus") "Manage" else "Get Plus or top up", {
-                        if (account.state.hosted.plan == "plus" &&
-                            account.state.hosted.canManage &&
-                            activity != null
+                    InkButton(
+                        if (account.state.hosted.plan ==
+                            "plus"
                         ) {
-                            account.onIntent(AccountIntent.ManageSubscription)
+                            stringResource(R.string.settings_manage)
                         } else {
-                            account.onIntent(AccountIntent.OpenUsage)
-                        }
-                    }, arrow = account.state.hosted.plan != "plus")
+                            stringResource(R.string.chat_get_plus_or_top_up)
+                        },
+                        {
+                            if (account.state.hosted.plan == "plus" &&
+                                account.state.hosted.canManage &&
+                                activity != null
+                            ) {
+                                account.onIntent(AccountIntent.ManageSubscription)
+                            } else {
+                                account.onIntent(AccountIntent.OpenUsage)
+                            }
+                        },
+                        arrow = account.state.hosted.plan != "plus",
+                    )
                 }
             }
             Column {
-                SectionLabel("AI (optional)")
+                SectionLabel(stringResource(R.string.settings_ai_optional))
                 ListCard {
-                    SettingRow("AI", s.provider.label) { showKey = true }
+                    SettingRow(stringResource(R.string.settings_ai), s.provider.label) { showKey = true }
                     ListDivider(inset = SuiSpace.pad)
-                    if (s.provider != Provider.Hosted) SettingRow("Model", s.modelName) { showKey = true }
+                    if (s.provider != Provider.Hosted) SettingRow(stringResource(R.string.settings_model), s.modelName) { showKey = true }
                     ListDivider(inset = SuiSpace.pad)
                     if (s.provider == Provider.Hosted) {
-                        SettingRow("Messages left", if (account.state.hosted.signedUp) "${account.state.hosted.left}" else "") {
+                        SettingRow(
+                            stringResource(R.string.settings_messages_left_2),
+                            if (account.state.hosted.signedUp) "${account.state.hosted.left}" else "",
+                        ) {
                             showKey =
                                 true
                         }
@@ -155,11 +168,17 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
                                 true
                         }
                     } else {
-                        SettingRow("API key", if (s.hasApiKey) "Saved" else "Not set") { showKey = true }
+                        SettingRow(
+                            stringResource(R.string.settings_api_key),
+                            if (s.hasApiKey) stringResource(R.string.settings_saved) else stringResource(R.string.settings_not_set),
+                        ) {
+                            showKey =
+                                true
+                        }
                     }
                 }
                 Text(
-                    "Needed for chat. Quick sort works without it.",
+                    stringResource(R.string.settings_needed_for_chat_quick_sort),
                     style = SuiType.bodySm,
                     color = c.textSoft,
                     modifier = Modifier.padding(start = 4.dp, top = 8.dp),
@@ -181,11 +200,11 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
                             if (it <
                                 1.1f
                             ) {
-                                "A"
+                                stringResource(R.string.text_size_a)
                             } else if (it < 1.2f) {
-                                "A+"
+                                stringResource(R.string.text_size_a_plus)
                             } else {
-                                "A++"
+                                stringResource(R.string.text_size_a_plus_plus)
                             }
                         }) { settings.onIntent(SettingsIntent.SetTextScale(it)) }
                     }
@@ -199,58 +218,92 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
                 }
             }
             Column {
-                SectionLabel("Storage")
+                SectionLabel(stringResource(R.string.settings_storage))
                 ListCard {
-                    SettingRow("Folders", "${s.places.size}") { showFolders = true }
+                    SettingRow(stringResource(R.string.settings_folders), "${s.places.size}") { showFolders = true }
                     ListDivider(inset = SuiSpace.pad)
                     SettingRow(
-                        "Bin",
+                        stringResource(R.string.settings_bin),
                         if (settings.state.bin ==
                             null
                         ) {
                             ""
                         } else if (files == 0) {
-                            "Empty"
+                            stringResource(R.string.settings_empty)
                         } else {
-                            "$files files · ${sizeLabel(bytes)}"
+                            stringResource(R.string.settings_files, files, sizeLabel(bytes))
                         },
                         chevron = false,
                     )
                     ListDivider(inset = SuiSpace.pad)
-                    SettingRow("Clear bin after", "7 days", chevron = false)
+                    SettingRow(stringResource(R.string.settings_clear_bin_after), stringResource(R.string.settings_7_days), chevron = false)
                     ListDivider(inset = SuiSpace.pad)
-                    SettingRow("Empty bin now", "", chevron = false, color = c.errorDark, enabled = files > 0) { confirmBin = true }
+                    SettingRow(
+                        stringResource(R.string.settings_empty_bin_now),
+                        "",
+                        chevron = false,
+                        color = c.errorDark,
+                        enabled =
+                        files > 0,
+                    ) { confirmBin = true }
                 }
             }
             Column {
-                SectionLabel("Account")
+                SectionLabel(stringResource(R.string.settings_account))
                 ListCard {
                     if (account.state.hosted.signedIn) {
                         SettingRow(
-                            "Signed in",
+                            stringResource(R.string.settings_signed_in),
                             account.state.hosted.email.ifBlank {
-                                if (account.state.usesEmailSignIn) "Email" else "Google"
+                                if (account.state.usesEmailSignIn) {
+                                    stringResource(
+                                        R.string.settings_email,
+                                    )
+                                } else {
+                                    stringResource(R.string.settings_google)
+                                }
                             },
                             chevron = false,
                         )
                         ListDivider(inset = SuiSpace.pad)
                         if (account.state.hosted.plan == "plus") {
-                            SettingRow("Plan", "Plus · ${account.state.hosted.left} messages left", chevron = false)
+                            SettingRow(
+                                stringResource(R.string.plan_plan),
+                                stringResource(R.string.settings_plus_messages_left, account.state.hosted.left),
+                                chevron = false,
+                            )
                             if (account.state.hosted.canManage) {
                                 ListDivider(inset = SuiSpace.pad)
-                                SettingRow("Manage Plus", "Change card or cancel") { account.onIntent(AccountIntent.ManageSubscription) }
+                                SettingRow(
+                                    stringResource(R.string.settings_manage_plus),
+                                    stringResource(R.string.settings_change_card_or_cancel),
+                                ) {
+                                    account.onIntent(AccountIntent.ManageSubscription)
+                                }
                             }
                         } else {
-                            SettingRow("Get Plus", "£4.99 a month · 1,000 messages", color = c.primary) {
+                            SettingRow(
+                                stringResource(R.string.settings_get_plus),
+                                stringResource(R.string.settings_4_99_a_month_1),
+                                color = c.primary,
+                            ) {
                                 account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus))
                             }
                         }
                         ListDivider(inset = SuiSpace.pad)
-                        SettingRow("Sign out", "", chevron = false) { account.onIntent(AccountIntent.SignOut) }
+                        SettingRow(stringResource(R.string.settings_sign_out), "", chevron = false) {
+                            account.onIntent(AccountIntent.SignOut)
+                        }
                     } else {
                         SettingRow(
-                            if (account.state.usesEmailSignIn) "Sign in with email" else "Sign in with Google",
-                            "For Plus and backup",
+                            if (account.state.usesEmailSignIn) {
+                                stringResource(
+                                    R.string.settings_sign_in_with_email,
+                                )
+                            } else {
+                                stringResource(R.string.settings_sign_in_with_google)
+                            },
+                            stringResource(R.string.settings_for_plus_and_backup),
                         ) {
                             account.onIntent(AccountIntent.AskSignIn())
                         }
@@ -261,17 +314,19 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
                 }
             }
             Column {
-                SectionLabel("Backup")
+                SectionLabel(stringResource(R.string.settings_backup))
                 BackupCard(account) { confirmBackupOff = true }
             }
             Column {
-                SectionLabel("Privacy")
+                SectionLabel(stringResource(R.string.settings_privacy))
                 ListCard {
-                    SettingRow("Delete my data", "", chevron = false, color = c.errorDark) { confirmDelete = true }
+                    SettingRow(stringResource(R.string.settings_delete_my_data), "", chevron = false, color = c.errorDark) {
+                        confirmDelete =
+                            true
+                    }
                 }
                 Text(
-                    "Deletes your File Agent AI account, messages left and cloud backup. Chats on this phone stay. " +
-                        "You can also do this at file-agent.shashank201011.workers.dev/delete",
+                    stringResource(R.string.settings_delete_my_data_note),
                     style = SuiType.bodySm,
                     color = c.textSoft,
                     modifier = Modifier.padding(start = 4.dp, top = 8.dp),
@@ -281,15 +336,15 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
                 }
             }
             Column {
-                SectionLabel("Automation")
+                SectionLabel(stringResource(R.string.settings_automation))
                 ListCard {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Daily auto-sort", style = SuiType.body, color = c.text)
-                            Text("Sorts new Downloads once a day.", style = SuiType.bodySm, color = c.textSoft)
+                            Text(stringResource(R.string.settings_daily_auto_sort), style = SuiType.body, color = c.text)
+                            Text(stringResource(R.string.settings_sorts_new_downloads_once_a), style = SuiType.bodySm, color = c.textSoft)
                         }
                         Switch(
                             checked = settings.state.autoSort,
@@ -307,16 +362,20 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
                 }
             }
             Column {
-                SectionLabel("App")
+                SectionLabel(stringResource(R.string.settings_app))
                 if (settings.state.update != null) {
                     UpdateCard(settings)
                 } else {
                     ListCard {
-                        SettingRow("Version", settings.state.appVersion, chevron = false)
+                        SettingRow(stringResource(R.string.settings_version), settings.state.appVersion, chevron = false)
                         // The Play version is updated by Google Play, so it has no update button.
                         if (dev.fileagent.app.BuildConfig.SELF_UPDATE) {
                             ListDivider(inset = SuiSpace.pad)
-                            SettingRow("Check for updates", settings.state.updateStatus.orEmpty(), enabled = !settings.state.updateBusy) {
+                            SettingRow(
+                                stringResource(R.string.settings_check_for_updates),
+                                settings.state.updateStatus.orEmpty(),
+                                enabled = !settings.state.updateBusy,
+                            ) {
                                 settings.onIntent(SettingsIntent.CheckUpdate())
                             }
                         }
@@ -324,10 +383,16 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
                 }
             }
             Column {
-                SectionLabel("Memory")
-                ListCard { SettingRow("Things File Agent remembers", "${s.memory.size}") { showMemory = true } }
+                SectionLabel(stringResource(R.string.settings_memory))
+                ListCard {
+                    SettingRow(stringResource(R.string.settings_things_file_agent_remembers), "${s.memory.size}") { showMemory = true }
+                }
             }
-            if (s.undo.isNotEmpty()) PillButton("Undo last change", { chat.onIntent(ChatIntent.UndoLast) }, icon = Icons.Outlined.Undo)
+            if (s.undo.isNotEmpty()) {
+                PillButton(stringResource(R.string.settings_undo_last_change), {
+                    chat.onIntent(ChatIntent.UndoLast)
+                }, icon = Icons.Outlined.Undo)
+            }
         }
     }
 
@@ -338,22 +403,22 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
         AlertDialog(
             onDismissRequest = { confirmBackupOff = false },
             containerColor = c.card,
-            title = { Text("Turn off cloud backup?", style = SuiType.title, color = c.text) },
+            title = { Text(stringResource(R.string.settings_turn_off_cloud_backup), style = SuiType.title, color = c.text) },
             text = {
                 Text(
-                    "Keep what's already in the cloud, or delete it too. Chats on this phone stay either way.",
+                    stringResource(R.string.settings_keep_what_s_already_in),
                     style = SuiType.body,
                     color = c.textSub,
                 )
             },
             confirmButton = {
-                PillButton("Delete cloud copy", {
+                PillButton(stringResource(R.string.settings_delete_cloud_copy), {
                     account.onIntent(AccountIntent.BackupOff(deleteCloud = true))
                     confirmBackupOff = false
                 }, danger = true, small = true)
             },
             dismissButton = {
-                PillButton("Keep it", {
+                PillButton(stringResource(R.string.settings_keep_it), {
                     account.onIntent(AccountIntent.BackupOff(deleteCloud = false))
                     confirmBackupOff = false
                 }, primary = true, small = true)
@@ -364,37 +429,36 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             containerColor = c.card,
-            title = { Text("Delete my data?", style = SuiType.title, color = c.text) },
+            title = { Text(stringResource(R.string.settings_delete_my_data_2), style = SuiType.title, color = c.text) },
             text = {
                 Text(
-                    "This deletes your File Agent AI account, messages left and cloud backup straight away. It can't be undone. " +
-                        "Chats on this phone stay. A Google Play subscription is cancelled in the Play Store.",
+                    stringResource(R.string.settings_delete_my_data_warning),
                     style = SuiType.body,
                     color = c.textSub,
                 )
             },
             confirmButton = {
-                PillButton("Delete", {
+                PillButton(stringResource(R.string.model_delete), {
                     account.onIntent(AccountIntent.DeleteMyData)
                     confirmDelete = false
                 }, danger = true, small = true)
             },
-            dismissButton = { PillButton("Cancel", { confirmDelete = false }, primary = true, small = true) },
+            dismissButton = { PillButton(stringResource(R.string.model_cancel), { confirmDelete = false }, primary = true, small = true) },
         )
     }
     if (confirmBin) {
         AlertDialog(
             onDismissRequest = { confirmBin = false },
             containerColor = c.card,
-            title = { Text("Empty the bin?", style = SuiType.title, color = c.text) },
-            text = { Text("Files in the bin go for good. This can't be undone.", style = SuiType.body, color = c.textSub) },
+            title = { Text(stringResource(R.string.settings_empty_the_bin), style = SuiType.title, color = c.text) },
+            text = { Text(stringResource(R.string.settings_files_in_the_bin_go), style = SuiType.body, color = c.textSub) },
             confirmButton = {
-                PillButton("Empty", {
+                PillButton(stringResource(R.string.settings_empty), {
                     settings.onIntent(SettingsIntent.EmptyBin)
                     confirmBin = false
                 }, primary = true, small = true)
             },
-            dismissButton = { PillButton("Cancel", { confirmBin = false }, small = true) },
+            dismissButton = { PillButton(stringResource(R.string.model_cancel), { confirmBin = false }, small = true) },
         )
     }
 }
@@ -406,32 +470,43 @@ private fun BackupCard(account: AccountUi, onTurnOff: () -> Unit) {
     val b = account.state.backup
     val plus = account.state.hosted.plan == "plus"
     val signedIn = account.state.hosted.signedIn
+    val signInReason = stringResource(R.string.settings_sign_in_to_back_up_reason)
     ListCard {
         Column(Modifier.fillMaxWidth().padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Phone backup", style = SuiType.body, color = c.text)
+            Text(stringResource(R.string.settings_phone_backup), style = SuiType.body, color = c.text)
             Text(
-                "Your chats are in your Google backup, locked with your screen lock. Keys and passwords are left out.",
+                stringResource(R.string.settings_your_chats_are_in_your),
                 style = SuiType.bodySm,
                 color = c.textSoft,
             )
             ListDivider()
-            Text("Cloud backup" + if (!plus && !b.on) " · Plus" else "", style = SuiType.body, color = c.text)
+            Text(
+                stringResource(R.string.settings_cloud_backup) + if (!plus &&
+                    !b.on
+                ) {
+                    stringResource(R.string.settings_plus)
+                } else {
+                    ""
+                },
+                style = SuiType.body,
+                color = c.text,
+            )
             if (!b.on) {
                 Text(
-                    "Chats and pictures, encrypted and kept with your account. Sign in on a new phone and they come back.",
+                    stringResource(R.string.settings_chats_and_pictures_encrypted_and),
                     style = SuiType.bodySm,
                     color = c.textSoft,
                 )
                 val label = when {
-                    !signedIn -> "Sign in to back up"
-                    plus -> "Turn on cloud backup"
-                    else -> "Get Plus to turn on"
+                    !signedIn -> stringResource(R.string.settings_sign_in_to_back_up)
+                    plus -> stringResource(R.string.settings_turn_on_cloud_backup)
+                    else -> stringResource(R.string.settings_get_plus_to_turn_on)
                 }
                 PillButton(
                     label,
                     {
                         when {
-                            !signedIn -> account.onIntent(AccountIntent.AskSignIn("Sign in to back up your chats."))
+                            !signedIn -> account.onIntent(AccountIntent.AskSignIn(signInReason))
                             plus -> account.onIntent(AccountIntent.BackupOn)
                             else -> account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus))
                         }
@@ -444,25 +519,25 @@ private fun BackupCard(account: AccountUi, onTurnOff: () -> Unit) {
                 val last = if (b.lastSync ==
                     0L
                 ) {
-                    "Not yet"
+                    stringResource(R.string.settings_not_yet)
                 } else {
                     android.text.format.DateUtils.getRelativeTimeSpanString(b.lastSync).toString()
                 }
                 Text(
-                    (if (b.busy) "Backing up…" else "Last backup: $last") +
-                        (if (b.quota > 0) " · ${sizeLabel(b.used)} of ${sizeLabel(b.quota)}" else ""),
+                    (if (b.busy) stringResource(R.string.settings_backing_up) else stringResource(R.string.settings_last_backup, last)) +
+                        (if (b.quota > 0) stringResource(R.string.settings_of, sizeLabel(b.used), sizeLabel(b.quota)) else ""),
                     style = SuiType.bodySm,
                     color = c.textSub,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton("Back up now", {
+                    PillButton(stringResource(R.string.settings_back_up_now), {
                         account.onIntent(AccountIntent.BackupNow)
                     }, Modifier.weight(1f), enabled = !b.busy, small = true)
-                    PillButton("Turn off", onTurnOff, Modifier.weight(1f), enabled = !b.busy, small = true)
+                    PillButton(stringResource(R.string.settings_turn_off), onTurnOff, Modifier.weight(1f), enabled = !b.busy, small = true)
                 }
             }
             if (signedIn) {
-                PillButton("Restore from cloud", {
+                PillButton(stringResource(R.string.settings_restore_from_cloud), {
                     account.onIntent(AccountIntent.BackupRestore)
                 }, Modifier.fillMaxWidth(), enabled = !b.busy, small = true)
             }
@@ -528,27 +603,35 @@ private fun MemorySheet(chat: ChatUi, s: ChatState, onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(SuiSpace.section),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Memory", style = SuiType.title, color = c.text)
+                Text(stringResource(R.string.settings_memory), style = SuiType.title, color = c.text)
                 Text(
-                    "Facts File Agent keeps across chats. Say \"remember that\" in a chat to add one.",
+                    stringResource(R.string.settings_facts_file_agent_keeps_across),
                     style = SuiType.bodySm,
                     color = c.textSoft,
                 )
             }
             Column {
-                if (s.memory.isEmpty()) Text("Nothing saved yet.", style = SuiType.bodySm, color = c.textSoft)
+                if (s.memory.isEmpty()) {
+                    Text(
+                        stringResource(R.string.settings_nothing_saved_yet),
+                        style = SuiType.bodySm,
+                        color = c.textSoft,
+                    )
+                }
                 s.memory.forEachIndexed { i, m ->
                     if (i > 0) ListDivider(inset = 0.dp)
                     Row(Modifier.fillMaxWidth().heightIn(min = SuiSpace.row), verticalAlignment = Alignment.CenterVertically) {
                         Text(m, style = SuiType.body, color = c.text, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-                        IconButton(Icons.Outlined.Close, "Forget") { chat.onIntent(ChatIntent.RemoveMemory(m)) }
+                        IconButton(Icons.Outlined.Close, stringResource(R.string.settings_forget)) {
+                            chat.onIntent(ChatIntent.RemoveMemory(m))
+                        }
                     }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Field(fact, { fact = it }, "Add a fact", modifier = Modifier.weight(1f))
+                Field(fact, { fact = it }, stringResource(R.string.settings_add_a_fact), modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
-                PillButton("Add", {
+                PillButton(stringResource(R.string.settings_add), {
                     chat.onIntent(ChatIntent.AddMemory(fact))
                     fact = ""
                 }, small = true, enabled = fact.isNotBlank())
@@ -572,13 +655,15 @@ internal const val SUPPORT_EMAIL = "rbremoveapp@gmail.com"
 internal fun CrashNote(text: String, onClose: () -> Unit) {
     val c = LocalSui.current
     val ctx = LocalContext.current
+    val subject = stringResource(R.string.settings_crash_subject)
+    val copied = stringResource(R.string.settings_crash_copied, SUPPORT_EMAIL)
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = c.card,
-        title = { Text("The app closed last time", style = SuiType.title, color = c.text) },
+        title = { Text(stringResource(R.string.settings_the_app_closed_last_time), style = SuiType.title, color = c.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Email us these details so we can fix it.", style = SuiType.bodySm, color = c.textSub)
+                Text(stringResource(R.string.settings_email_us_these_details_so), style = SuiType.bodySm, color = c.textSub)
                 Box(
                     Modifier.heightIn(
                         max = 220.dp,
@@ -589,10 +674,10 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            PillButton("Email us", {
+            PillButton(stringResource(R.string.settings_email_us), {
                 val email = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
                 email.putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
-                email.putExtra(android.content.Intent.EXTRA_SUBJECT, "File Agent closed unexpectedly")
+                email.putExtra(android.content.Intent.EXTRA_SUBJECT, subject)
                 email.putExtra(android.content.Intent.EXTRA_TEXT, text)
                 try {
                     ctx.startActivity(email)
@@ -600,12 +685,12 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
                     // No email app: copy the details so they can be pasted anywhere.
                     val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("File Agent crash", text))
-                    android.widget.Toast.makeText(ctx, "Copied. Send it to $SUPPORT_EMAIL", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(ctx, copied, android.widget.Toast.LENGTH_LONG).show()
                 }
                 onClose()
             }, primary = true, small = true)
         },
-        dismissButton = { PillButton("Close", onClose, small = true) },
+        dismissButton = { PillButton(stringResource(R.string.settings_close), onClose, small = true) },
     )
 }
 
@@ -621,8 +706,12 @@ internal fun UpdateCard(settings: SettingsUi) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ArrowUpward, null, tint = c.brandDark, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Update ready", style = SuiType.label, color = c.brandDark, modifier = Modifier.weight(1f))
-            Text("Build ${info.build} · ${info.bytes / (1024 * 1024)} MB", style = SuiType.bodySm, color = c.brandDark)
+            Text(stringResource(R.string.settings_update_ready), style = SuiType.label, color = c.brandDark, modifier = Modifier.weight(1f))
+            Text(
+                stringResource(R.string.settings_build_mb, info.build, info.bytes / (1024 * 1024)),
+                style = SuiType.bodySm,
+                color = c.brandDark,
+            )
         }
         val firstLine = info.notes.lineSequence().firstOrNull { it.isNotBlank() }
         if (firstLine != null) Text(firstLine, style = SuiType.bodySm, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -634,7 +723,7 @@ internal fun UpdateCard(settings: SettingsUi) {
                 trackColor = c.tile,
             )
         }
-        PillButton("Update", {
+        PillButton(stringResource(R.string.settings_update), {
             settings.onIntent(SettingsIntent.InstallUpdate)
         }, Modifier.fillMaxWidth(), primary = true, enabled = !settings.state.updateBusy)
     }
