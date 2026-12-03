@@ -41,8 +41,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.fileagent.app.R
 import dev.fileagent.app.chat.ChatState
 import kotlinx.coroutines.launch
 
@@ -75,9 +77,9 @@ internal fun Composer(
         }
     }
     val chipLabel = when {
-        s.chatPlaces.isEmpty() -> "Choose folders"
+        s.chatPlaces.isEmpty() -> stringResource(R.string.composer_choose_folders)
         s.chatPlaces.size == 1 -> s.chatPlaces.first()
-        else -> "${s.chatPlaces.first()} +${s.chatPlaces.size - 1}"
+        else -> stringResource(R.string.composer_places_more, s.chatPlaces.first(), s.chatPlaces.size - 1)
     }
     val shape = RoundedCornerShape(28.dp)
     Column(Modifier.fillMaxWidth().padding(start = SuiSpace.inner, end = SuiSpace.inner, bottom = SuiSpace.pad, top = 8.dp)) {
@@ -90,7 +92,7 @@ internal fun Composer(
                 Icon(Icons.Outlined.Image, null, tint = c.brandDark, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "${s.modelName} can't see pictures",
+                    stringResource(R.string.composer_no_pictures, s.modelName),
                     style = SuiType.labelSm,
                     color = c.brandDark,
                     maxLines = 1,
@@ -98,7 +100,7 @@ internal fun Composer(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
-                PillButton("Switch", onSwitchModel, small = true)
+                PillButton(stringResource(R.string.composer_switch), onSwitchModel, small = true)
             }
         }
         Column(
@@ -116,7 +118,7 @@ internal fun Composer(
             Box(Modifier.fillMaxWidth().padding(end = 8.dp)) {
                 if (text.isEmpty()) {
                     Text(
-                        if (images.isNotEmpty()) "Ask about the picture" else placeholder,
+                        if (images.isNotEmpty()) stringResource(R.string.composer_ask_about_the_picture) else placeholder,
                         style = SuiType.body,
                         color = c.textSoft,
                     )
@@ -137,11 +139,18 @@ internal fun Composer(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier.size(SuiSpace.tapSm).clip(CircleShape).border(1.dp, c.stroke, CircleShape)
-                        .clickable(enabled = enabled && images.size < 4, onClickLabel = "Add a picture") {
+                        .clickable(enabled = enabled && images.size < 4, onClickLabel = stringResource(R.string.composer_add_a_picture)) {
                             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.AddPhotoAlternate, "Add a picture", tint = c.textSub, modifier = Modifier.size(20.dp)) }
+                ) {
+                    Icon(
+                        Icons.Outlined.AddPhotoAlternate,
+                        stringResource(R.string.composer_add_a_picture),
+                        tint = c.textSub,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
                 Row(
                     Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill).border(1.dp, c.stroke, SuiShape.pill)
                         .clickable(enabled = enabled, onClick = onFolders).padding(start = 12.dp, end = 10.dp),
@@ -167,10 +176,15 @@ internal fun Composer(
                 Spacer(Modifier.weight(1f))
                 Box(
                     Modifier.size(SuiSpace.tapSm).clip(CircleShape).background(if (ready) c.primary else c.tile)
-                        .clickable(enabled = ready, onClickLabel = "Send", onClick = ::send),
+                        .clickable(enabled = ready, onClickLabel = stringResource(R.string.composer_send), onClick = ::send),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.ArrowUpward, "Send", tint = if (ready) c.onStrong else c.textSoft, modifier = Modifier.size(20.dp))
+                    Icon(
+                        Icons.Outlined.ArrowUpward,
+                        stringResource(R.string.composer_send),
+                        tint = if (ready) c.onStrong else c.textSoft,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
