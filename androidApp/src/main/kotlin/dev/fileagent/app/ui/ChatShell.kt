@@ -85,7 +85,15 @@ import kotlinx.coroutines.launch
 // ---- chat shell --------------------------------------------------------------------
 
 @Composable
-internal fun ChatShell(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, account: AccountUi, settings: SettingsUi) {
+internal fun ChatShell(
+    chat: ChatUi,
+    s: ChatState,
+    nas: NasUi,
+    ai: AiUi,
+    account: AccountUi,
+    settings: SettingsUi,
+    tabs: @Composable () -> Unit = {},
+) {
     val c = LocalSui.current
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -140,10 +148,6 @@ internal fun ChatShell(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, account
                         close()
                     },
                     onDelete = { chat.onIntent(ChatIntent.DeleteChat(it)) },
-                    onFiles = {
-                        chat.onIntent(ChatIntent.ShowFiles(true))
-                        close()
-                    },
                     onSettings = {
                         chat.onIntent(ChatIntent.ShowSettings(true))
                         close()
@@ -178,6 +182,7 @@ internal fun ChatShell(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, account
                 onFolders = { showFolders = true },
                 onSwitchModel = ::switchToVision,
             )
+            tabs()
         }
     }
 
@@ -186,14 +191,7 @@ internal fun ChatShell(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, account
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Sidebar(
-    s: ChatState,
-    onNew: () -> Unit,
-    onOpen: (String) -> Unit,
-    onDelete: (String) -> Unit,
-    onFiles: () -> Unit,
-    onSettings: () -> Unit,
-) {
+private fun Sidebar(s: ChatState, onNew: () -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit, onSettings: () -> Unit) {
     val c = LocalSui.current
     var confirm by remember { mutableStateOf<String?>(null) }
 
@@ -208,7 +206,6 @@ private fun Sidebar(
             Text(stringResource(R.string.app_name), style = SuiType.title, color = c.text)
         }
         SideRow(Icons.Outlined.Add, stringResource(R.string.chat_new_chat), enabled = !s.busy, onClick = onNew)
-        SideRow(Icons.Outlined.Folder, stringResource(R.string.chat_files), onClick = onFiles)
         Spacer(Modifier.height(SuiSpace.section))
         Text(
             stringResource(R.string.chat_recents),

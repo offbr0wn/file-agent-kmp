@@ -50,6 +50,16 @@ class ComponentSnapshotTest {
     }
 
     @Test
+    fun mainTabsChat() = snap("main_tabs_chat") {
+        MainTabsBar(MainTab.Chat, onSelect = {})
+    }
+
+    @Test
+    fun mainTabsFilesDark() = snap("main_tabs_files_dark", dark = true) {
+        MainTabsBar(MainTab.Files, onSelect = {})
+    }
+
+    @Test
     fun chatUserBubble() = snap("chat_user_bubble") {
         UserBubble("Sort my Downloads folder by type, please")
     }
