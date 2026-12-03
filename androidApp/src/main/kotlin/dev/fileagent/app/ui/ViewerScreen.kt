@@ -66,11 +66,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.fileagent.app.R
 import dev.fileagent.app.viewer.ViewerEffect
 import dev.fileagent.app.viewer.ViewerIntent
 import dev.fileagent.app.viewer.ViewerViewModel
@@ -120,7 +122,7 @@ fun ViewerScreen(v: Viewing, onIntent: (ViewerIntent) -> Unit, mediaSource: (Str
     BackHandler { onIntent(ViewerIntent.Close) }
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIcon(Icons.Outlined.Close, "Close") { onIntent(ViewerIntent.Close) }
+            RoundIcon(Icons.Outlined.Close, stringResource(R.string.settings_close)) { onIntent(ViewerIntent.Close) }
             Text(
                 v.name,
                 style = SuiType.label,
@@ -129,7 +131,11 @@ fun ViewerScreen(v: Viewing, onIntent: (ViewerIntent) -> Unit, mediaSource: (Str
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            v.file?.let { f -> RoundIcon(Icons.Outlined.OpenInNew, "Open in another app") { onIntent(ViewerIntent.OpenWith(f)) } }
+            v.file?.let { f ->
+                RoundIcon(Icons.Outlined.OpenInNew, stringResource(R.string.viewer_open_in_another_app)) {
+                    onIntent(ViewerIntent.OpenWith(f))
+                }
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val file = v.file
@@ -143,7 +149,7 @@ fun ViewerScreen(v: Viewing, onIntent: (ViewerIntent) -> Unit, mediaSource: (Str
                     Text(v.loading, style = SuiType.label, color = Color.White)
                 }
                 v.kind == "video" || v.kind == "audio" -> MediaView(v, mediaSource)
-                file == null -> Text("Can't open this file", style = SuiType.body, color = Color.White)
+                file == null -> Text(stringResource(R.string.viewer_can_t_open_this_file), style = SuiType.body, color = Color.White)
                 v.kind == "image" -> PhotoView(file)
                 v.kind == "text" -> TextView(file)
                 v.kind == "pdf" -> PdfView(file)
@@ -152,8 +158,8 @@ fun ViewerScreen(v: Viewing, onIntent: (ViewerIntent) -> Unit, mediaSource: (Str
                     verticalArrangement = Arrangement.spacedBy(SuiSpace.pad),
                 ) {
                     Icon(iconForExtension(file.extension), null, tint = Color.White, modifier = Modifier.size(56.dp))
-                    Text("No preview for this type", style = SuiType.body, color = Color.White)
-                    PillButton("Open in another app", {
+                    Text(stringResource(R.string.viewer_no_preview_for_this_type), style = SuiType.body, color = Color.White)
+                    PillButton(stringResource(R.string.viewer_open_in_another_app), {
                         onIntent(ViewerIntent.OpenWith(file))
                     }, icon = Icons.Outlined.OpenInNew, primary = true)
                 }
@@ -223,6 +229,7 @@ private fun MediaView(v: Viewing, mediaSource: (String) -> MediaDataSource?) {
     var playing by remember(v.path) { mutableStateOf(false) }
     var position by remember(v.path) { mutableStateOf(0) }
     var duration by remember(v.path) { mutableStateOf(0) }
+    val cantPlay = stringResource(R.string.viewer_cant_play)
     var seeking by remember(v.path) { mutableStateOf<Float?>(null) }
     var aspect by remember(v.path) { mutableStateOf(16f / 9f) }
     var problem by remember(v.path) { mutableStateOf<String?>(null) }
@@ -236,7 +243,7 @@ private fun MediaView(v: Viewing, mediaSource: (String) -> MediaDataSource?) {
                 player.setDataSource(local.path)
             } else {
                 // Plays straight from the NAS: only the parts being watched are read.
-                val source = withContext(Dispatchers.IO) { mediaSource(v.path) } ?: error("Can't play this file")
+                val source = withContext(Dispatchers.IO) { mediaSource(v.path) } ?: error(cantPlay)
                 player.setDataSource(source)
             }
             player.setOnVideoSizeChangedListener { _, w, h -> if (w > 0 && h > 0) aspect = w / h.toFloat() }
@@ -248,11 +255,11 @@ private fun MediaView(v: Viewing, mediaSource: (String) -> MediaDataSource?) {
             }
             player.setOnCompletionListener { playing = false }
             player.setOnErrorListener { _, _, _ ->
-                problem = "Can't play this file"
+                problem = cantPlay
                 true
             }
             player.prepareAsync()
-        }.onFailure { problem = it.message ?: "Can't play this file" }
+        }.onFailure { problem = it.message ?: cantPlay }
     }
     LaunchedEffect(ready, playing) {
         while (ready && playing) {
@@ -269,7 +276,7 @@ private fun MediaView(v: Viewing, mediaSource: (String) -> MediaDataSource?) {
 
     Column(Modifier.fillMaxSize()) {
         Box(
-            Modifier.weight(1f).fillMaxWidth().clickable(onClickLabel = "Play or pause") {
+            Modifier.weight(1f).fillMaxWidth().clickable(onClickLabel = stringResource(R.string.viewer_play_or_pause)) {
                 toggle()
             },
             contentAlignment = Alignment.Center,
@@ -305,11 +312,18 @@ private fun MediaView(v: Viewing, mediaSource: (String) -> MediaDataSource?) {
                 !playing -> Box(
                     Modifier.size(72.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.PlayArrow, "Play", tint = Color.White, modifier = Modifier.size(40.dp)) }
+                ) {
+                    Icon(Icons.Outlined.PlayArrow, stringResource(R.string.chat_play), tint = Color.White, modifier = Modifier.size(40.dp))
+                }
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = SuiSpace.pad, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIcon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) "Pause" else "Play") { toggle() }
+            RoundIcon(
+                if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                if (playing) stringResource(R.string.viewer_pause) else stringResource(R.string.chat_play),
+            ) {
+                toggle()
+            }
             Text(clock(seeking?.let { (it * duration).toInt() } ?: position), style = SuiType.bodySm, color = Color.White)
             Slider(
                 value = seeking ?: if (duration > 0) position / duration.toFloat() else 0f,
@@ -345,15 +359,17 @@ private fun clock(ms: Int): String {
 
 @Composable
 private fun TextView(file: File) {
+    val firstPart = stringResource(R.string.viewer_first_part_only)
+    val cantRead = stringResource(R.string.viewer_cant_read)
     val text by produceState<String?>(null, file) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 file.inputStream().use { input ->
                     val buf = ByteArray(200_000)
                     val n = input.read(buf).coerceAtLeast(0)
-                    String(buf, 0, n, Charsets.UTF_8) + if (file.length() > n) "\n\n… (first part only)" else ""
+                    String(buf, 0, n, Charsets.UTF_8) + if (file.length() > n) "\n\n$firstPart" else ""
                 }
-            }.getOrDefault("Can't read this file")
+            }.getOrDefault(cantRead)
         }
     }
     val t = text
@@ -376,7 +392,7 @@ private fun PdfView(file: File) {
     val lock = remember(file) { Mutex() } // PdfRenderer shows one page at a time
     DisposableEffect(file) { onDispose { runCatching { renderer?.close() } } }
     if (renderer == null) {
-        Text("Can't open this PDF", style = SuiType.body, color = Color.White)
+        Text(stringResource(R.string.viewer_can_t_open_this_pdf), style = SuiType.body, color = Color.White)
         return
     }
     val pages = renderer.pageCount
@@ -404,7 +420,7 @@ private fun PdfView(file: File) {
             ) {
                 Image(
                     img,
-                    contentDescription = "Page ${index + 1}",
+                    contentDescription = stringResource(R.string.viewer_page, index + 1),
                     contentScale = ContentScale.FillWidth,
                     modifier = Modifier.fillMaxWidth(),
                 )

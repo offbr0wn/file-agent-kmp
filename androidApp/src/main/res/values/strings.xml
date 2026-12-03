@@ -100,7 +100,7 @@
     <string name="chat_space_you_can_free">Space you can free</string>
     <string name="chat_the_bin_clears_itself_in">The bin clears itself in 7 days. Or free it now.</string>
     <string name="chat_delete_for_good">Delete for good</string>
-    <string name="chat_delete_for_good_2">Delete for good?</string>
+    <string name="chat_delete_for_good_title">Delete for good?</string>
     <string name="chat_empties_the_bin_you_can">Empties the bin. You can\'t undo this.</string>
 
     <string name="chat_sort_in_one_tap">Sort %1$s\nin one tap.</string>
@@ -169,7 +169,7 @@
     <string name="settings_ai_optional">AI (optional)</string>
     <string name="settings_ai">AI</string>
     <string name="settings_model">Model</string>
-    <string name="settings_messages_left_2">Messages left</string>
+    <string name="settings_messages_left_label">Messages left</string>
     <string name="settings_api_key">API key</string>
     <string name="settings_saved">Saved</string>
     <string name="settings_not_set">Not set</string>
@@ -193,7 +193,7 @@
     <string name="settings_manage_plus">Manage Plus</string>
     <string name="settings_change_card_or_cancel">Change card or cancel</string>
     <string name="settings_get_plus">Get Plus</string>
-    <string name="settings_4_99_a_month_1">£4.99 a month · 1,000 messages</string>
+    <string name="settings_plus_price">£4.99 a month · 1,000 messages</string>
     <string name="settings_sign_out">Sign out</string>
     <string name="settings_sign_in_with_email">Sign in with email</string>
     <string name="settings_sign_in_with_google">Sign in with Google</string>
@@ -214,7 +214,7 @@
     <string name="settings_keep_what_s_already_in">Keep what\'s already in the cloud, or delete it too. Chats on this phone stay either way.</string>
     <string name="settings_delete_cloud_copy">Delete cloud copy</string>
     <string name="settings_keep_it">Keep it</string>
-    <string name="settings_delete_my_data_2">Delete my data?</string>
+    <string name="settings_delete_my_data_title">Delete my data?</string>
     <string name="settings_empty_the_bin">Empty the bin?</string>
     <string name="settings_files_in_the_bin_go">Files in the bin go for good. This can\'t be undone.</string>
     <string name="settings_phone_backup">Phone backup</string>
@@ -289,4 +289,143 @@
         <item quantity="other">Done · %1$d folders</item>
     </plurals>
     <string name="folders_pick_a_share">Pick a share</string>
+
+    <!-- welcome -->
+    <string name="welcome_of">%1$s of %2$s</string>
+    <string name="welcome_messy_phone">Messy phone?</string>
+    <string name="welcome_sorted">Sorted.</string>
+    <string name="welcome_one_tap_to_let_file">One tap to let File Agent see your files. You stay in charge of every move.</string>
+    <string name="welcome_next">Next</string>
+    <string name="welcome_allow_file_access">Allow file access</string>
+    <string name="welcome_your_files_never_leave_your">Your files never leave your phone.</string>
+    <string name="welcome_allow_access">Allow access</string>
+    <string name="welcome_ask_me_to_tidy">Ask me to tidy</string>
+    <string name="welcome_approve_the_plan">Approve the plan</string>
+    <string name="welcome_your_files">Your files,</string>
+    <string name="welcome_finally_tidy">finally tidy.</string>
+    <string name="welcome_file_agent_sorts_your_phone">File Agent sorts your phone and NAS with AI. You say yes to every change.</string>
+    <string name="welcome_get_started">Get started</string>
+    <string name="welcome_takes_about_a_minute">Takes about a minute.</string>
+    <string name="welcome_file_agent_logo">File Agent logo</string>
+    <string name="welcome_sort_in_one_tap">Sort in one tap</string>
+    <string name="welcome_ask_in_plain_words">Ask in plain words</string>
+    <string name="welcome_undo_anything">Undo anything</string>
+    <string name="welcome_works_with_your_nas">Works with your NAS</string>
+    <string name="welcome_where_should">Where should</string>
+    <string name="welcome_i_look">I look?</string>
+    <string name="welcome_i_only_open_the_folders">I only open the folders you tick.</string>
+    <string name="welcome_use_1_folder">Use 1 folder</string>
+    <string name="welcome_use_folders">Use %1$s folders</string>
+    <string name="welcome_no_folders_found_yet">No folders found yet.</string>
+    <string name="welcome_have_a_nas_add_it">Have a NAS? Add it later from any chat.</string>
+    <string name="welcome_make_it">Make it</string>
+    <string name="welcome_change_these_any_time_in">Change these any time in Settings.</string>
+    <string name="welcome_pick_your">Pick your</string>
+    <string name="welcome_ai">AI.</string>
+    <string name="welcome_quick_tidy_works_without_it">Quick tidy works without it. To chat, pick one.</string>
+    <string name="welcome_start_tidying">Start tidying</string>
+    <string name="welcome_skip_for_now">Skip for now</string>
+    <string name="welcome_file_agent_ai">File Agent AI</string>
+    <string name="welcome_25_free_messages_no_sign">25 free messages, no sign-in needed</string>
+    <string name="welcome_your_own_key">Your own key</string>
+    <string name="welcome_key_saved">%1$s key saved</string>
+    <string name="welcome_claude_openai_gemini_and_more">Claude, OpenAI, Gemini and more</string>
+    <string name="welcome_on_this_phone">On this phone</string>
+    <string name="welcome_free_and_private_slower">Free and private, slower</string>
+
+    <!-- ai -->
+    <string name="ai_provider">Provider</string>
+    <string name="ai_choose_provider">Choose provider</string>
+    <string name="ai_key_saved">Key saved</string>
+    <string name="ai_any_openai_compatible_server">Any OpenAI-compatible server</string>
+    <string name="ai_pick_how_file_agent_thinks">Pick how File Agent thinks.</string>
+    <string name="ai_no_setup_monthly_plan_or">No setup. Monthly plan or top-ups.</string>
+    <string name="ai_claude_openai_gemini_and_more">Claude, OpenAI, Gemini and more. You pay them.</string>
+    <string name="ai_on_phone">On phone</string>
+    <string name="ai_free_and_private_big_download">Free and private. Big download.</string>
+    <string name="ai_use_file_agent_ai">Use File Agent AI</string>
+    <string name="ai_server_address_e_g_https">Server address, e.g. https://api.together.xyz/v1</string>
+    <string name="ai_api_key">%1$s API key</string>
+    <string name="ai_any_server_that_works_like">Any server that works like OpenAI\'s API and supports tools.</string>
+    <string name="ai_get_a_key_at">Get a key at %1$s</string>
+    <string name="ai_key_and_address">key and address</string>
+    <string name="ai_couldn_t_load_the_models">Couldn\'t load the models. Check the %1$s.</string>
+    <string name="ai_loading">Loading…</string>
+    <string name="ai_add_your_key_and_its">Add your key and its models load here.</string>
+    <string name="ai_search_models">Search %1$s models</string>
+    <string name="ai_sees_pictures">Sees pictures</string>
+    <string name="ai_text_only">Text only</string>
+    <string name="ai_model_id">Model id</string>
+    <string name="ai_other_model">Other model</string>
+    <string name="ai_use">Use %1$s</string>
+    <string name="ai_save">Save</string>
+    <string name="ai_setting_up">Setting up</string>
+    <plurals name="ai_messages">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+    <string name="ai_left">left.</string>
+    <string name="ai_plus_renews">Plus · renews %1$s</string>
+    <string name="ai_plus">Plus</string>
+    <string name="ai_month">%1$s /month</string>
+    <string name="ai_messages_every_month">%1$s messages every month</string>
+    <string name="ai_cloud_backup_of_your_chats">Cloud backup of your chats</string>
+    <string name="ai_cancel_any_time">Cancel any time</string>
+    <string name="ai_top_up_for">Top up · %1$s for %2$s</string>
+    <string name="ai_top_up">Top up %1$s</string>
+    <string name="ai_top_ups_never_expire_one">Top-ups never expire. One message can take a few AI steps; it counts as one.</string>
+    <string name="ai_copy_account_key">Copy account key</string>
+    <string name="ai_restore">Restore</string>
+    <string name="ai_save_your_account_key_you">Save your account key. You need it to keep your plan after a reinstall.</string>
+    <string name="ai_paste_account_key">Paste account key</string>
+    <string name="ai_restore_account">Restore account</string>
+
+    <!-- signin -->
+    <string name="signin_plus_and_top_ups">Plus and top-ups</string>
+    <string name="signin_back_up_your_chats">Back up your chats</string>
+    <string name="signin_keep_them_on_any_phone">Keep them on any phone</string>
+    <string name="signin_no_password_we_don_t">No password. We don\'t keep your email</string>
+    <string name="signin_no_email_or_name_kept">No email or name kept on our server</string>
+    <string name="signin_signing_in">Signing in…</string>
+    <string name="signin_continue_with_google">Continue with Google</string>
+    <string name="signin_use_email_instead">Use email instead</string>
+    <string name="signin_everything_else_in_file_agent">Everything else in File Agent works without an account.</string>
+    <string name="signin_sending">Sending…</string>
+    <string name="signin_email_me_a_code">Email me a code</string>
+    <string name="signin_we_sent_a_6_digit">We sent a 6-digit code to %1$s</string>
+    <string name="signin_code">Code</string>
+    <string name="signin_checking">Checking…</string>
+    <string name="signin_send_a_new_code">Send a new code</string>
+
+    <!-- files -->
+    <string name="files_clear_picks">Clear picks</string>
+    <string name="files_new_folder">New folder</string>
+    <string name="files_undo">Undo</string>
+    <string name="files_no_folders_yet_add_one">No folders yet. Add one in a chat.</string>
+    <string name="files_empty_folder">Empty folder</string>
+    <string name="files_open_a_folder">Open a folder</string>
+    <string name="files_move_here">Move %1$s here</string>
+    <string name="files_move">Move</string>
+    <string name="files_rename">Rename</string>
+    <string name="files_make">Make</string>
+
+    <!-- viewer -->
+    <string name="viewer_open_in_another_app">Open in another app</string>
+    <string name="viewer_can_t_open_this_file">Can\'t open this file</string>
+    <string name="viewer_no_preview_for_this_type">No preview for this type</string>
+    <string name="viewer_play_or_pause">Play or pause</string>
+    <string name="viewer_pause">Pause</string>
+    <string name="viewer_can_t_open_this_pdf">Can\'t open this PDF</string>
+    <string name="viewer_page">Page %1$s</string>
+
+    <!-- more -->
+    <string name="ai_key_saved_ending">Key saved (…%1$s). Paste to replace.</string>
+    <string name="ai_key_saved_replace">Key saved. Paste to replace.</string>
+    <string name="viewer_cant_play">Can\'t play this file</string>
+    <string name="viewer_first_part_only">… (first part only)</string>
+    <string name="viewer_cant_read">Can\'t read this file</string>
+    <string name="files_phone">Phone</string>
+    <string name="files_nas_offline">NAS · offline</string>
+    <string name="files_nas_named">NAS · %1$s</string>
+    <string name="files_folder">Folder</string>
 </resources>

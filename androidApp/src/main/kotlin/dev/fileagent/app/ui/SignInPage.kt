@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,20 +59,26 @@ internal fun SignInPage(account: AccountUi, reason: String) {
     ) {
         Image(
             painterResource(R.drawable.ic_logo),
-            contentDescription = "File Agent logo",
+            contentDescription = stringResource(R.string.welcome_file_agent_logo),
             modifier = Modifier.size(80.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF161616)),
         )
         Spacer(Modifier.height(SuiSpace.section))
-        Text("Sign in", style = SuiType.display, color = c.text)
+        Text(stringResource(R.string.folders_sign_in), style = SuiType.display, color = c.text)
         Spacer(Modifier.height(8.dp))
         Text(reason, style = SuiType.body, color = c.textSub)
         Spacer(Modifier.height(SuiSpace.section))
-        GateLine(Icons.Outlined.AutoAwesome, "Plus and top-ups")
-        GateLine(Icons.Outlined.CloudUpload, "Back up your chats")
-        GateLine(Icons.Outlined.PhoneAndroid, "Keep them on any phone")
+        GateLine(Icons.Outlined.AutoAwesome, stringResource(R.string.signin_plus_and_top_ups))
+        GateLine(Icons.Outlined.CloudUpload, stringResource(R.string.signin_back_up_your_chats))
+        GateLine(Icons.Outlined.PhoneAndroid, stringResource(R.string.signin_keep_them_on_any_phone))
         GateLine(
             Icons.Outlined.Lock,
-            if (account.state.usesEmailSignIn) "No password. We don't keep your email" else "No email or name kept on our server",
+            if (account.state.usesEmailSignIn) {
+                stringResource(
+                    R.string.signin_no_password_we_don_t,
+                )
+            } else {
+                stringResource(R.string.signin_no_email_or_name_kept)
+            },
         )
         Spacer(Modifier.height(SuiSpace.section + 8.dp))
         // Play version: Google first, with email as a fallback (also how app reviewers sign in).
@@ -80,7 +87,13 @@ internal fun SignInPage(account: AccountUi, reason: String) {
             EmailSignIn(account)
         } else {
             PillButton(
-                if (account.state.signingIn) "Signing in…" else "Continue with Google",
+                if (account.state.signingIn) {
+                    stringResource(
+                        R.string.signin_signing_in,
+                    )
+                } else {
+                    stringResource(R.string.signin_continue_with_google)
+                },
                 { account.onIntent(AccountIntent.SignInWithGoogle) },
                 Modifier.fillMaxWidth(),
                 primary = true,
@@ -88,16 +101,16 @@ internal fun SignInPage(account: AccountUi, reason: String) {
                 enabled = !account.state.signingIn && activity != null,
             )
             Spacer(Modifier.height(8.dp))
-            PillButton("Use email instead", { useEmail = true }, Modifier.fillMaxWidth())
+            PillButton(stringResource(R.string.signin_use_email_instead), { useEmail = true }, Modifier.fillMaxWidth())
         }
         Spacer(Modifier.height(8.dp))
-        PillButton("Not now", { account.onIntent(AccountIntent.CloseSignIn) }, Modifier.fillMaxWidth())
+        PillButton(stringResource(R.string.plan_not_now), { account.onIntent(AccountIntent.CloseSignIn) }, Modifier.fillMaxWidth())
         account.state.signInError?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, style = SuiType.bodySm, color = c.errorDark)
         }
         Spacer(Modifier.height(12.dp))
-        Text("Everything else in File Agent works without an account.", style = SuiType.bodySm, color = c.textSoft)
+        Text(stringResource(R.string.signin_everything_else_in_file_agent), style = SuiType.bodySm, color = c.textSoft)
     }
 }
 
@@ -118,38 +131,38 @@ private fun EmailSignIn(account: AccountUi) {
         if (account.state.codeSentTo == null) {
             OutlinedTextField(
                 email, { email = it.trim() }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Email") }, shape = SuiShape.row, colors = fieldColors,
+                label = { Text(stringResource(R.string.settings_email)) }, shape = SuiShape.row, colors = fieldColors,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { account.onIntent(AccountIntent.EmailStart(email)) }),
             )
             PillButton(
-                if (account.state.signingIn) "Sending…" else "Email me a code",
+                if (account.state.signingIn) stringResource(R.string.signin_sending) else stringResource(R.string.signin_email_me_a_code),
                 { account.onIntent(AccountIntent.EmailStart(email)) },
                 Modifier.fillMaxWidth(),
                 primary = true,
                 enabled = !account.state.signingIn && "@" in email,
             )
         } else {
-            Text("We sent a 6-digit code to ${account.state.codeSentTo}", style = SuiType.body, color = c.textSub)
+            Text(stringResource(R.string.signin_we_sent_a_6_digit, account.state.codeSentTo), style = SuiType.body, color = c.textSub)
             OutlinedTextField(
                 code, { v ->
                     code = v.filter { it.isDigit() }.take(6)
                     if (code.length == 6) account.onIntent(AccountIntent.EmailVerify(code))
                 },
                 Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Code") }, shape = SuiShape.row, colors = fieldColors,
+                label = { Text(stringResource(R.string.signin_code)) }, shape = SuiShape.row, colors = fieldColors,
                 textStyle = SuiType.title.copy(letterSpacing = 6.sp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { account.onIntent(AccountIntent.EmailVerify(code)) }),
             )
             PillButton(
-                if (account.state.signingIn) "Checking…" else "Sign in",
+                if (account.state.signingIn) stringResource(R.string.signin_checking) else stringResource(R.string.folders_sign_in),
                 { account.onIntent(AccountIntent.EmailVerify(code)) },
                 Modifier.fillMaxWidth(),
                 primary = true,
                 enabled = !account.state.signingIn && code.length == 6,
             )
-            PillButton("Send a new code", {
+            PillButton(stringResource(R.string.signin_send_a_new_code), {
                 code = ""
                 account.onIntent(AccountIntent.EmailStart(account.state.codeSentTo))
             }, Modifier.fillMaxWidth(), small = true, enabled = !account.state.signingIn)

@@ -100,12 +100,14 @@ internal fun BoldStep(
                     Box(
                         Modifier.offset(
                             x = (-12).dp,
-                        ).size(SuiSpace.tap).clip(CircleShape).clickable(onClickLabel = "Back", onClick = onBack),
+                        ).size(
+                            SuiSpace.tap,
+                        ).clip(CircleShape).clickable(onClickLabel = stringResource(R.string.settings_back), onClick = onBack),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Outlined.ArrowBack, "Back", tint = c.text) }
+                    ) { Icon(Icons.Outlined.ArrowBack, stringResource(R.string.settings_back), tint = c.text) }
                 }
                 Spacer(Modifier.weight(1f))
-                if (step != null) Text("$step of $total", style = SuiType.sub, color = c.textSoft)
+                if (step != null) Text(stringResource(R.string.welcome_of, step, total), style = SuiType.sub, color = c.textSoft)
             }
             Text(
                 androidx.compose.ui.text.buildAnnotatedString {
@@ -185,12 +187,29 @@ internal fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Un
     val c = LocalSui.current
     val ink = Color(0xFF161616)
     BoldStep(
-        "Messy phone?", "Sorted.", "One tap to let File Agent see your files. You stay in charge of every move.",
-        button = if (granted) "Next" else "Allow file access", onButton = onGrant, step = step, onBack = onBack,
-        note = "Your files never leave your phone.",
+        stringResource(
+            R.string.welcome_messy_phone,
+        ),
+        stringResource(R.string.welcome_sorted), stringResource(R.string.welcome_one_tap_to_let_file),
+        button = if (granted) {
+            stringResource(
+                R.string.welcome_next,
+            )
+        } else {
+            stringResource(R.string.welcome_allow_file_access)
+        },
+        onButton = onGrant, step = step, onBack = onBack,
+        note = stringResource(R.string.welcome_your_files_never_leave_your),
         panel = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf("Allow access", "Ask me to tidy", "Approve the plan").forEachIndexed { i, label ->
+                listOf(
+                    stringResource(R.string.welcome_allow_access),
+                    stringResource(R.string.welcome_ask_me_to_tidy),
+                    stringResource(R.string.welcome_approve_the_plan),
+                ).forEachIndexed {
+                        i,
+                        label,
+                    ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // Steps still to come get an ink ring rather than a tinted fill, so their
                         // numbers sit on the panel colour itself (4.6:1 instead of 3.6:1).
@@ -266,24 +285,29 @@ internal fun Welcome(
 
     when (step) {
         0 -> BoldStep(
-            "Your files,",
-            "finally tidy.",
-            "File Agent sorts your phone and NAS with AI. You say yes to every change.",
-            button = "Get started",
+            stringResource(R.string.welcome_your_files),
+            stringResource(R.string.welcome_finally_tidy),
+            stringResource(R.string.welcome_file_agent_sorts_your_phone),
+            button = stringResource(R.string.welcome_get_started),
             onButton = { step++ },
             step = 1,
-            note = "Takes about a minute.",
+            note = stringResource(R.string.welcome_takes_about_a_minute),
         ) {
             Image(
                 painterResource(R.drawable.ic_logo),
-                contentDescription = "File Agent logo",
+                contentDescription = stringResource(R.string.welcome_file_agent_logo),
                 modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF161616)),
             )
             androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf("Sort in one tap", "Ask in plain words", "Undo anything", "Works with your NAS").forEach {
+                listOf(
+                    stringResource(R.string.welcome_sort_in_one_tap),
+                    stringResource(R.string.welcome_ask_in_plain_words),
+                    stringResource(R.string.welcome_undo_anything),
+                    stringResource(R.string.welcome_works_with_your_nas),
+                ).forEach {
                     Text(
                         it,
                         style = SuiType.sub,
@@ -299,13 +323,13 @@ internal fun Welcome(
             val folders = remember(hasAccess) { chat.phoneFolders() }
             val picked = s.places.count { it.type == "local" }
             BoldStep(
-                "Where should",
-                "I look?",
-                "I only open the folders you tick.",
+                stringResource(R.string.welcome_where_should),
+                stringResource(R.string.welcome_i_look),
+                stringResource(R.string.welcome_i_only_open_the_folders),
                 button = when (picked) {
-                    0 -> "Pick a folder"
-                    1 -> "Use 1 folder"
-                    else -> "Use $picked folders"
+                    0 -> stringResource(R.string.chat_pick_a_folder)
+                    1 -> stringResource(R.string.welcome_use_1_folder)
+                    else -> stringResource(R.string.welcome_use_folders, picked)
                 },
                 onButton = { step++ },
                 enabled = picked > 0,
@@ -315,7 +339,7 @@ internal fun Welcome(
                 Column(Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card)) {
                     if (folders.isEmpty()) {
                         Text(
-                            "No folders found yet.",
+                            stringResource(R.string.welcome_no_folders_found_yet),
                             style = SuiType.bodySm,
                             color = c.textSoft,
                             modifier = Modifier.padding(SuiSpace.pad),
@@ -333,14 +357,14 @@ internal fun Welcome(
                         )
                     }
                 }
-                Text("Have a NAS? Add it later from any chat.", style = SuiType.bodySm, color = c.textSoft)
+                Text(stringResource(R.string.welcome_have_a_nas_add_it), style = SuiType.bodySm, color = c.textSoft)
             }
         }
         3 -> BoldStep(
-            "Make it",
+            stringResource(R.string.welcome_make_it),
             "yours.",
-            "Change these any time in Settings.",
-            button = "Next",
+            stringResource(R.string.welcome_change_these_any_time_in),
+            button = stringResource(R.string.welcome_next),
             onButton = { step++ },
             step = 4,
             onBack = back,
@@ -357,11 +381,11 @@ internal fun Welcome(
                     if (it <
                         1.1f
                     ) {
-                        "A"
+                        stringResource(R.string.text_size_a)
                     } else if (it < 1.2f) {
-                        "A+"
+                        stringResource(R.string.text_size_a_plus)
                     } else {
-                        "A++"
+                        stringResource(R.string.text_size_a_plus_plus)
                     }
                 }) { settings.onIntent(SettingsIntent.SetTextScale(it)) }
             }
@@ -376,28 +400,43 @@ internal fun Welcome(
             val hosted = s.provider == Provider.Hosted
             val own = s.provider.ownKey
             BoldStep(
-                "Pick your",
-                "AI.",
-                "Quick tidy works without it. To chat, pick one.",
-                button = "Start tidying",
+                stringResource(R.string.welcome_pick_your),
+                stringResource(R.string.welcome_ai),
+                stringResource(R.string.welcome_quick_tidy_works_without_it),
+                button = stringResource(R.string.welcome_start_tidying),
                 onButton = { settings.onIntent(SettingsIntent.FinishOnboarding) },
                 step = 5,
                 onBack = back,
-                alt = if (s.hasApiKey) null else "Skip for now" to { settings.onIntent(SettingsIntent.FinishOnboarding) },
+                alt = if (s.hasApiKey) {
+                    null
+                } else {
+                    stringResource(R.string.welcome_skip_for_now) to
+                        { settings.onIntent(SettingsIntent.FinishOnboarding) }
+                },
             ) {
-                AiChoice("File Agent AI", "25 free messages, no sign-in needed", hosted) { ai.onIntent(AiIntent.SaveKey(Provider.Hosted)) }
                 AiChoice(
-                    "Your own key",
+                    stringResource(R.string.welcome_file_agent_ai),
+                    stringResource(R.string.welcome_25_free_messages_no_sign),
+                    hosted,
+                ) {
+                    ai.onIntent(AiIntent.SaveKey(Provider.Hosted))
+                }
+                AiChoice(
+                    stringResource(R.string.welcome_your_own_key),
                     if (own &&
                         s.hasApiKey
                     ) {
-                        "${s.provider.label} key saved"
+                        stringResource(R.string.welcome_key_saved, s.provider.label)
                     } else {
-                        "Claude, OpenAI, Gemini and more"
+                        stringResource(R.string.welcome_claude_openai_gemini_and_more)
                     },
                     own,
                 ) { showKey = true }
-                AiChoice("On this phone", "Free and private, slower", s.provider == Provider.Local) { showKey = true }
+                AiChoice(
+                    stringResource(R.string.welcome_on_this_phone),
+                    stringResource(R.string.welcome_free_and_private_slower),
+                    s.provider == Provider.Local,
+                ) { showKey = true }
             }
         }
     }
