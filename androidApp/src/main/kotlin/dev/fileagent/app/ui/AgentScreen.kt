@@ -420,7 +420,8 @@ internal fun BoldStep(
                 Text(
                     note,
                     style = SuiType.bodySm,
-                    color = ink.copy(alpha = 0.8f),
+                    // Full ink: at 80% it was 3.7:1 on the orange panel, under WCAG AA (4.5:1).
+                    color = ink,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
@@ -442,16 +443,15 @@ internal fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Un
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf("Allow access", "Ask me to tidy", "Approve the plan").forEachIndexed { i, label ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Steps still to come get an ink ring rather than a tinted fill, so their
+                        // numbers sit on the panel colour itself (4.6:1 instead of 3.6:1).
+                        val circle = Modifier.size(28.dp).clip(CircleShape)
                         Box(
-                            Modifier.size(28.dp).clip(CircleShape).background(
-                                if (i ==
-                                    0
-                                ) {
-                                    ink
-                                } else {
-                                    ink.copy(alpha = 0.15f)
-                                },
-                            ),
+                            if (i == 0) {
+                                circle.background(ink)
+                            } else {
+                                circle.border(1.5.dp, ink, CircleShape)
+                            },
                             contentAlignment = Alignment.Center,
                         ) {
                             if (i == 0 && granted) {
