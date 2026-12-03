@@ -2823,7 +2823,10 @@ private fun sizeLabel(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-/** Shown once after a crash, so the reason can be screenshotted or copied. */
+/** Where crash details and feedback go (the Play support address). */
+internal const val SUPPORT_EMAIL = "rbremoveapp@gmail.com"
+
+/** Shown once after a crash, so the reason can be emailed to us (or copied if there's no email app). */
 @Composable
 internal fun CrashNote(text: String, onClose: () -> Unit) {
     val c = LocalSui.current
@@ -2834,7 +2837,7 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
         title = { Text("The app closed last time", style = SuiType.title, color = c.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Send this to get it fixed.", style = SuiType.bodySm, color = c.textSub)
+                Text("Email us these details so we can fix it.", style = SuiType.bodySm, color = c.textSub)
                 Box(
                     Modifier.heightIn(
                         max = 220.dp,
@@ -2845,9 +2848,19 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            PillButton("Copy", {
-                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("File Agent crash", text))
+            PillButton("Email us", {
+                val email = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
+                email.putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
+                email.putExtra(android.content.Intent.EXTRA_SUBJECT, "File Agent closed unexpectedly")
+                email.putExtra(android.content.Intent.EXTRA_TEXT, text)
+                try {
+                    ctx.startActivity(email)
+                } catch (e: android.content.ActivityNotFoundException) {
+                    // No email app: copy the details so they can be pasted anywhere.
+                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("File Agent crash", text))
+                    android.widget.Toast.makeText(ctx, "Copied. Send it to $SUPPORT_EMAIL", android.widget.Toast.LENGTH_LONG).show()
+                }
                 onClose()
             }, primary = true, small = true)
         },
