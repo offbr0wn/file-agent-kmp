@@ -158,6 +158,8 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SA }}
           packageName: dev.fileagent.app
           releaseFiles: /tmp/out/FileAgent-play.aab
+          # R8 renames the code. Play uses this file to turn crash reports back into real names.
+          mappingFile: androidApp/build/outputs/mapping/playRelease/mapping.txt
           track: alpha
           status: draft
 
