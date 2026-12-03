@@ -145,6 +145,8 @@ import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.Provider
 import dev.fileagent.app.R
 import dev.fileagent.app.UiState
+import dev.fileagent.app.nas.NasIntent
+import dev.fileagent.app.nas.NasViewModel
 import dev.fileagent.app.viewer.ViewerIntent
 import dev.fileagent.app.viewer.ViewerViewModel
 import kotlinx.coroutines.launch
@@ -159,8 +161,11 @@ fun AgentScreen(
     hasAccess: Boolean,
     onGrantAccess: () -> Unit,
     viewer: ViewerViewModel = viewModel(factory = ViewerViewModel.Factory),
+    nasVm: NasViewModel = viewModel(factory = NasViewModel.Factory),
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
+    val nasState by nasVm.state.collectAsStateWithLifecycle()
+    val nas = NasUi(nasState, nasVm::onIntent)
     val c = LocalSui.current
     val d = LocalDensity.current
     // Reading size from Settings scales every text in the app; any screen can open the viewer.
@@ -172,9 +177,9 @@ fun AgentScreen(
             when {
                 !s.onboarded -> Welcome(vm, s, hasAccess, onGrantAccess)
                 !hasAccess -> Gate(onGrantAccess)
-                s.showSettings -> SettingsScreen(vm, s)
-                s.showFiles -> FilesRoute(vm, s)
-                else -> ChatShell(vm, s)
+                s.showSettings -> SettingsScreen(vm, s, nas)
+                s.showFiles -> FilesRoute(vm, s, nas)
+                else -> ChatShell(vm, s, nas)
             }
             // The built-in viewer sits over whatever screen opened it.
             ViewerRoute(viewer)
@@ -511,7 +516,7 @@ private fun GateLine(icon: ImageVector, text: String) {
 // ---- chat shell --------------------------------------------------------------------
 
 @Composable
-private fun ChatShell(vm: AgentViewModel, s: UiState) {
+private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi) {
     val c = LocalSui.current
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -592,7 +597,7 @@ private fun ChatShell(vm: AgentViewModel, s: UiState) {
             )
             Box(Modifier.weight(1f)) {
                 if (s.items.isEmpty() && !s.busy) {
-                    Home(vm, s, onSend = { send(it, emptyList()) }, onQuick = ::quick, onFolders = { showFolders = true })
+                    Home(vm, s, nas, onSend = { send(it, emptyList()) }, onQuick = ::quick, onFolders = { showFolders = true })
                 } else {
                     Thread(vm, s, speak)
                 }
@@ -607,7 +612,7 @@ private fun ChatShell(vm: AgentViewModel, s: UiState) {
         }
     }
 
-    if (showFolders) FoldersSheet(vm, s, onClose = { showFolders = false })
+    if (showFolders) FoldersSheet(vm, s, nas, onClose = { showFolders = false })
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -763,15 +768,15 @@ private fun UsagePill(s: UiState, onClick: () -> Unit) {
 // ---- home (empty chat) ----------------------------------------------------------------
 
 @Composable
-private fun Home(vm: AgentViewModel, s: UiState, onSend: (String) -> Unit, onQuick: () -> Unit, onFolders: () -> Unit) {
+private fun Home(vm: AgentViewModel, s: UiState, nasUi: NasUi, onSend: (String) -> Unit, onQuick: () -> Unit, onFolders: () -> Unit) {
     val c = LocalSui.current
     val place = s.chatPlaces.firstOrNull()
     val cfg = s.places.firstOrNull { it.name == place }
-    val nas = s.nasFound.filter { f -> s.places.none { it.type == "smb" && it.host == f.host } }
+    val nas = nasUi.state.found.filter { f -> s.places.none { it.type == "smb" && it.host == f.host } }
     var connect by remember { mutableStateOf<FoundNas?>(null) }
 
-    LaunchedEffect(Unit) { vm.startNasScan() }
-    DisposableEffect(Unit) { onDispose { vm.stopNasScan() } }
+    LaunchedEffect(Unit) { nasUi.onIntent(NasIntent.StartScan) }
+    DisposableEffect(Unit) { onDispose { nasUi.onIntent(NasIntent.StopScan) } }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = SuiSpace.page, vertical = 8.dp),
@@ -853,11 +858,11 @@ private fun Home(vm: AgentViewModel, s: UiState, onSend: (String) -> Unit, onQui
         }
 
         // NAS on the Wi-Fi
-        if (nas.isNotEmpty() || s.nasScanning) {
+        if (nas.isNotEmpty() || nasUi.state.scanning) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner)) {
                     Text("On your Wi-Fi", style = SuiType.sub, color = c.textSoft)
-                    if (s.nasScanning) {
+                    if (nasUi.state.scanning) {
                         Spacer(Modifier.width(8.dp))
                         CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
                     }
@@ -884,7 +889,7 @@ private fun Home(vm: AgentViewModel, s: UiState, onSend: (String) -> Unit, onQui
         }
     }
 
-    connect?.let { f -> NasConnectSheet(vm, s, f.name, f.host, onClose = { connect = null }) }
+    connect?.let { f -> NasConnectSheet(vm, s, nasUi, f.name, f.host, onClose = { connect = null }) }
 }
 
 // ---- thread --------------------------------------------------------------------------
@@ -1802,15 +1807,15 @@ private fun Composer(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FoldersSheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
+private fun FoldersSheet(vm: AgentViewModel, s: UiState, nasUi: NasUi, onClose: () -> Unit) {
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var page by remember { mutableStateOf("list") } // list, phone, nas
     var connect by remember { mutableStateOf<FoundNas?>(null) }
-    val nas = s.nasFound.filter { f -> s.places.none { it.type == "smb" && it.host == f.host } }
+    val nas = nasUi.state.found.filter { f -> s.places.none { it.type == "smb" && it.host == f.host } }
 
-    LaunchedEffect(Unit) { vm.startNasScan() }
-    DisposableEffect(Unit) { onDispose { vm.stopNasScan() } }
+    LaunchedEffect(Unit) { nasUi.onIntent(NasIntent.StartScan) }
+    DisposableEffect(Unit) { onDispose { nasUi.onIntent(NasIntent.StopScan) } }
 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
         Column(
@@ -1825,7 +1830,7 @@ private fun FoldersSheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                 }
                 "nas" -> {
                     SheetHeader("Local network", "Looking for drives on your Wi-Fi", onBack = { page = "list" })
-                    NasScanList(s, nas, onPick = { connect = it }, onManual = { connect = FoundNas("", "") })
+                    NasScanList(nasUi.state.scanning, nas, onPick = { connect = it }, onManual = { connect = FoundNas("", "") })
                 }
                 else -> {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1833,7 +1838,7 @@ private fun FoldersSheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                         Text("File Agent only sees what you tick.", style = SuiType.bodySm, color = c.textSoft)
                     }
                     // A NAS that is off, or on another network, is hidden unless this chat uses it.
-                    fun offline(p: PlaceConfig) = p.type == "smb" && p.host in s.nasOffline
+                    fun offline(p: PlaceConfig) = p.type == "smb" && p.host in nasUi.state.offline
                     val shownPlaces = s.places.filter { !offline(it) || it.name in s.chatPlaces }
                     val hidden = s.places.size - shownPlaces.size
                     if (shownPlaces.isNotEmpty()) {
@@ -1859,14 +1864,14 @@ private fun FoldersSheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                             color = c.textSoft,
                         )
                     }
-                    if (nas.isNotEmpty() || s.nasScanning) {
+                    if (nas.isNotEmpty() || nasUi.state.scanning) {
                         Column {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner),
                             ) {
                                 Text("On your Wi-Fi", style = SuiType.sub, color = c.textSoft)
-                                if (s.nasScanning) {
+                                if (nasUi.state.scanning) {
                                     Spacer(Modifier.width(8.dp))
                                     CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
                                 }
@@ -1899,7 +1904,7 @@ private fun FoldersSheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
     }
 
     connect?.let { f ->
-        NasConnectSheet(vm, s, f.name, f.host, onClose = {
+        NasConnectSheet(vm, s, nasUi, f.name, f.host, onClose = {
             connect = null
             if (f.host.isNotEmpty()) page = "list"
         })
@@ -1952,12 +1957,12 @@ private fun PlainRow(
 }
 
 @Composable
-private fun NasScanList(s: UiState, nas: List<FoundNas>, onPick: (FoundNas) -> Unit, onManual: () -> Unit) {
+private fun NasScanList(scanning: Boolean, nas: List<FoundNas>, onPick: (FoundNas) -> Unit, onManual: () -> Unit) {
     val c = LocalSui.current
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.section)) {
-        if (s.nasScanning) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.successDark, trackColor = c.tile)
+        if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.successDark, trackColor = c.tile)
         Column {
-            SectionLabel(if (nas.isEmpty() && !s.nasScanning) "Nothing found" else "Found")
+            SectionLabel(if (nas.isEmpty() && !scanning) "Nothing found" else "Found")
             nas.forEachIndexed { i, f ->
                 if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
                 PlainRow(
@@ -1977,7 +1982,7 @@ private fun NasScanList(s: UiState, nas: List<FoundNas>, onPick: (FoundNas) -> U
 /** Sign in to a NAS, tick the shares to use, save them as places. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NasConnectSheet(vm: AgentViewModel, s: UiState, foundName: String, foundHost: String, onClose: () -> Unit) {
+private fun NasConnectSheet(vm: AgentViewModel, s: UiState, nas: NasUi, foundName: String, foundHost: String, onClose: () -> Unit) {
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(foundName.ifBlank { "NAS" }) }
@@ -1987,16 +1992,16 @@ private fun NasConnectSheet(vm: AgentViewModel, s: UiState, foundName: String, f
     var picked by remember { mutableStateOf(setOf<String>()) }
     var manualShare by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    val shares = s.nasShares
+    val shares = nas.state.shares
     val signedIn = shares != null
 
-    DisposableEffect(Unit) { onDispose { vm.clearShares() } }
+    DisposableEffect(Unit) { onDispose { nas.onIntent(NasIntent.ClearSignIn) } }
     // One share only: tick it for them.
     LaunchedEffect(shares) { if (shares?.size == 1) picked = shares.toSet() }
 
     // Changing the login means signing in again.
     fun edited() {
-        if (signedIn || s.nasError != null) vm.clearShares()
+        if (signedIn || nas.state.error != null) nas.onIntent(NasIntent.ClearSignIn)
         picked = emptySet()
         error = null
     }
@@ -2009,7 +2014,7 @@ private fun NasConnectSheet(vm: AgentViewModel, s: UiState, foundName: String, f
         }
         // The NAS's own name (like SHASHANK-NAS), never a bare address when we can help it.
         val isAddress = name.trim().all { it.isDigit() || it == '.' }
-        val server = s.nasServerName ?: name.trim().takeIf { !isAddress && it != "NAS" }.orEmpty()
+        val server = nas.state.serverName ?: name.trim().takeIf { !isAddress && it != "NAS" }.orEmpty()
         chosen.forEach { share ->
             // Folders are called by their share name. Add the NAS name only if that name is taken.
             val clash = s.places.any { it.name == share && !(it.type == "smb" && it.host == host.trim() && it.share == share) }
@@ -2058,7 +2063,7 @@ private fun NasConnectSheet(vm: AgentViewModel, s: UiState, foundName: String, f
             }
 
             // Why sign-in failed, in plain words.
-            s.nasError?.let { msg ->
+            nas.state.error?.let { msg ->
                 Row(
                     Modifier.fillMaxWidth().clip(SuiShape.row).background(c.errorLighter).padding(SuiSpace.inner),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2101,13 +2106,13 @@ private fun NasConnectSheet(vm: AgentViewModel, s: UiState, foundName: String, f
 
             if (!signedIn) {
                 PillButton(
-                    if (s.nasSigningIn) "Signing in" else "Sign in",
-                    { vm.loadShares(host.trim(), user.trim(), password) },
+                    if (nas.state.signingIn) "Signing in" else "Sign in",
+                    { nas.onIntent(NasIntent.SignIn(host.trim(), user.trim(), password)) },
                     Modifier.fillMaxWidth(),
                     primary = true,
-                    enabled = host.isNotBlank() && !s.nasSigningIn,
+                    enabled = host.isNotBlank() && !nas.state.signingIn,
                 )
-                if (s.nasSigningIn) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.brand, trackColor = c.tile)
+                if (nas.state.signingIn) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.brand, trackColor = c.tile)
             } else {
                 val n = if (picked.isNotEmpty()) {
                     picked.size
@@ -2184,7 +2189,7 @@ private fun PhoneFolderPicker(vm: AgentViewModel, onAdded: () -> Unit) {
 // ---- settings -------------------------------------------------------------------------
 
 @Composable
-private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
+private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi) {
     val c = LocalSui.current
     // Load plan, messages left and payment links, so Get Plus is ready to tap.
     LaunchedEffect(Unit) {
@@ -2434,7 +2439,7 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState) {
     }
 
     if (showKey) KeySheet(vm, s) { showKey = false }
-    if (showFolders) FoldersSheet(vm, s) { showFolders = false }
+    if (showFolders) FoldersSheet(vm, s, nas) { showFolders = false }
     if (showMemory) MemorySheet(vm, s) { showMemory = false }
     if (confirmBackupOff) {
         AlertDialog(

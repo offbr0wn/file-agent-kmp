@@ -62,11 +62,12 @@ import dev.fileagent.app.files.FilesIntent
 import dev.fileagent.app.files.FilesState
 import dev.fileagent.app.files.FilesViewModel
 import dev.fileagent.app.files.NameDialog
+import dev.fileagent.app.nas.NasIntent
 import dev.fileagent.fs.FileEntry
 
 /** Hooks the file manager up to its [FilesViewModel] and to the app (viewer, places, closing). */
 @Composable
-fun FilesRoute(app: AgentViewModel, s: UiState, vm: FilesViewModel = viewModel(factory = FilesViewModel.Factory)) {
+fun FilesRoute(app: AgentViewModel, s: UiState, nas: NasUi, vm: FilesViewModel = viewModel(factory = FilesViewModel.Factory)) {
     val files by vm.state.collectAsStateWithLifecycle()
     // Once per opening (not again after a rotation): start fresh in the last folder.
     var opened by rememberSaveable { mutableStateOf(false) }
@@ -74,6 +75,7 @@ fun FilesRoute(app: AgentViewModel, s: UiState, vm: FilesViewModel = viewModel(f
         if (!opened) {
             opened = true
             vm.onIntent(FilesIntent.Opened)
+            nas.onIntent(NasIntent.CheckOnline)
         }
     }
     LaunchedEffect(vm) {
@@ -83,7 +85,7 @@ fun FilesRoute(app: AgentViewModel, s: UiState, vm: FilesViewModel = viewModel(f
             }
         }
     }
-    FilesScreen(files, s.places, s.nasOffline, vm::onIntent, onView = LocalFileViewer.current, localFile = app::localFileFor)
+    FilesScreen(files, s.places, nas.state.offline, vm::onIntent, onView = LocalFileViewer.current, localFile = app::localFileFor)
 }
 
 /**
