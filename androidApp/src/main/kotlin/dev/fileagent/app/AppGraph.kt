@@ -6,6 +6,8 @@ import dev.fileagent.agent.FileAgent
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.app.account.AccountRepository
 import dev.fileagent.app.account.HostedAccountApi
+import dev.fileagent.app.ai.AiRepository
+import dev.fileagent.app.ai.GraphAiSettings
 import dev.fileagent.app.data.FileWorkRunner
 import dev.fileagent.app.data.ForegroundFileWork
 import dev.fileagent.app.data.PlacesRepository
@@ -350,6 +352,9 @@ class AppGraph(context: Context) {
 
     /** The saved places, shared by every feature. */
     val placesRepository by lazy { PlacesRepository(::loadPlaces, ::savePlaces) }
+
+    /** The active AI, shared by the chat and the AI settings. */
+    val aiRepository by lazy { AiRepository(GraphAiSettings(this)) }
 
     /** Changes that can be undone, shared by chat plans and the file manager. */
     val undoHistory by lazy { UndoHistory(::loadUndo, ::saveUndo) }

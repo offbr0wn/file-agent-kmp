@@ -146,6 +146,8 @@ import dev.fileagent.app.R
 import dev.fileagent.app.UiState
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.account.AccountViewModel
+import dev.fileagent.app.ai.AiIntent
+import dev.fileagent.app.ai.AiViewModel
 import dev.fileagent.app.nas.NasIntent
 import dev.fileagent.app.nas.NasViewModel
 import dev.fileagent.app.settings.SettingsIntent
@@ -167,7 +169,10 @@ fun AgentScreen(
     nasVm: NasViewModel = viewModel(factory = NasViewModel.Factory),
     accountVm: AccountViewModel = viewModel(factory = AccountViewModel.Factory),
     settingsVm: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
+    aiVm: AiViewModel = viewModel(factory = AiViewModel.Factory),
 ) {
+    val aiState by aiVm.state.collectAsStateWithLifecycle()
+    val ai = AiUi(aiState, aiVm::onIntent)
     val settingsState by settingsVm.state.collectAsStateWithLifecycle()
     val settings = SettingsUi(settingsState, settingsVm::onIntent)
     val s by vm.state.collectAsStateWithLifecycle()
@@ -185,11 +190,11 @@ fun AgentScreen(
     ) {
         Box(Modifier.fillMaxSize().background(c.page)) {
             when {
-                !settings.state.onboarded -> Welcome(vm, s, account, settings, hasAccess, onGrantAccess)
+                !settings.state.onboarded -> Welcome(vm, s, ai, account, settings, hasAccess, onGrantAccess)
                 !hasAccess -> Gate(onGrantAccess)
-                s.showSettings -> SettingsScreen(vm, s, nas, account, settings)
+                s.showSettings -> SettingsScreen(vm, s, nas, ai, account, settings)
                 s.showFiles -> FilesRoute(vm, s, nas)
-                else -> ChatShell(vm, s, nas, account, settings)
+                else -> ChatShell(vm, s, nas, ai, account, settings)
             }
             // The built-in viewer sits over whatever screen opened it.
             ViewerRoute(viewer)
@@ -526,7 +531,7 @@ private fun GateLine(icon: ImageVector, text: String) {
 // ---- chat shell --------------------------------------------------------------------
 
 @Composable
-private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, account: AccountUi, settings: SettingsUi) {
+private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, ai: AiUi, account: AccountUi, settings: SettingsUi) {
     val c = LocalSui.current
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -534,7 +539,7 @@ private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, account: Accou
     val speak = rememberSpeaker()
     fun close() = scope.launch { drawer.close() }
     // Plan and messages left: opened by the usage pill, "Get messages", or sending with none left.
-    if (account.state.usageSheet) KeySheet(vm, s, account) { account.onIntent(AccountIntent.CloseUsage) }
+    if (account.state.usageSheet) KeySheet(ai, account) { account.onIntent(AccountIntent.CloseUsage) }
     // Back from Stripe checkout (or anywhere): reload messages left.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         if (s.provider == dev.fileagent.app.Provider.Hosted) account.onIntent(AccountIntent.Refresh())
@@ -554,8 +559,8 @@ private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, account: Accou
 
     // The picked model can't see pictures: move to one that can, or open Settings.
     fun switchToVision() {
-        val m = vm.modelsFor(s.provider).firstOrNull { it.vision == true }
-        if (m != null) vm.setModel(s.provider, m.id) else vm.showSettings(true)
+        val m = ai.state.modelsFor(s.provider).firstOrNull { it.vision == true }
+        if (m != null) ai.onIntent(AiIntent.SetModel(s.provider, m.id)) else vm.showSettings(true)
     }
 
     fun quick() {
@@ -2209,7 +2214,7 @@ private fun PhoneFolderPicker(vm: AgentViewModel, onAdded: () -> Unit) {
 // ---- settings -------------------------------------------------------------------------
 
 @Composable
-private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: AccountUi, settings: SettingsUi) {
+private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, ai: AiUi, account: AccountUi, settings: SettingsUi) {
     LaunchedEffect(Unit) { settings.onIntent(SettingsIntent.CountBin) }
     val c = LocalSui.current
     // Load plan, messages left and payment links, so Get Plus is ready to tap.
@@ -2287,9 +2292,9 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: 
                     } else if (s.provider == Provider.Local) {
                         SettingRow(
                             "Model file",
-                            when (s.localModel.status) {
+                            when (ai.state.localModel.status) {
                                 "ready" -> "Ready"
-                                "downloading" -> "${s.localModel.percent}%"
+                                "downloading" -> "${ai.state.localModel.percent}%"
                                 else -> "Not downloaded"
                             },
                         ) {
@@ -2479,7 +2484,7 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: 
         }
     }
 
-    if (showKey) KeySheet(vm, s, account) { showKey = false }
+    if (showKey) KeySheet(ai, account) { showKey = false }
     if (showFolders) FoldersSheet(vm, s, nas) { showFolders = false }
     if (showMemory) MemorySheet(vm, s) { showMemory = false }
     if (confirmBackupOff) {
@@ -2711,19 +2716,20 @@ private fun ProviderPicker(selected: Provider, hasKey: (Provider) -> Boolean, on
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun KeySheet(vm: AgentViewModel, s: UiState, account: AccountUi, onClose: () -> Unit) {
+private fun KeySheet(ai: AiUi, account: AccountUi, onClose: () -> Unit) {
+    val s = ai.state
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var provider by remember(s.provider) { mutableStateOf(s.provider) }
+    var provider by remember(s.active.provider) { mutableStateOf(s.active.provider) }
     var key by remember { mutableStateOf("") }
-    var model by remember(provider) { mutableStateOf(vm.modelFor(provider)) }
+    var model by remember(provider) { mutableStateOf(s.modelFor(provider)) }
     var showOther by remember(provider) { mutableStateOf(false) }
-    var baseUrl by remember { mutableStateOf(vm.customBaseUrl()) }
+    var baseUrl by remember { mutableStateOf(s.customBaseUrl) }
     var search by remember(provider) { mutableStateOf("") }
-    val hasKey = vm.hasKeyFor(provider)
-    val fetched = s.modelLists[provider] ?: vm.modelsFor(provider)
+    val hasKey = s.hasKey(provider)
+    val fetched = s.modelsFor(provider)
     // Keep a typed model in the list so it shows as picked.
-    val all = if (model.isBlank() || fetched.any { it.id == model }) fetched else fetched + vm.modelInfo(provider, model)
+    val all = if (model.isBlank() || fetched.any { it.id == model }) fetched else fetched + s.modelInfo(provider, model)
     // Long lists (OpenRouter has hundreds) get a search box; show the picked one plus the first matches.
     val models = if (all.size <= MODEL_LIST_MAX) {
         all
@@ -2736,26 +2742,26 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, account: AccountUi, onClose
     LaunchedEffect(s.modelLists[provider]) {
         val live = s.modelLists[provider] ?: return@LaunchedEffect
         if (live.none { it.id == model } && (model.isBlank() || provider.defaults.any { it.id == model })) {
-            model = vm.modelFor(provider)
+            model = s.modelFor(provider)
         }
     }
 
     // Ask the provider for its models: on open, and once a new key looks complete.
-    LaunchedEffect(provider) { if (hasKey) vm.refreshModels(provider) }
+    LaunchedEffect(provider) { if (hasKey) ai.onIntent(AiIntent.RefreshModels(provider)) }
     LaunchedEffect(provider, key, baseUrl) {
         // Other servers may take short keys; the rest are long, so wait until it looks pasted in full.
         val ready = if (provider == Provider.Custom) key.isNotBlank() && baseUrl.isNotBlank() else key.trim().length >= 20
         if (ready) {
             kotlinx.coroutines.delay(700)
-            if (provider == Provider.Custom) vm.setCustomBaseUrl(baseUrl)
-            vm.refreshModels(provider, key.trim())
+            if (provider == Provider.Custom) ai.onIntent(AiIntent.SetCustomBaseUrl(baseUrl))
+            ai.onIntent(AiIntent.RefreshModels(provider, key.trim()))
         }
     }
 
     // Swiping the sheet away still keeps a key that was typed in.
     val dismiss = {
-        if (provider.ownKey) vm.keepKey(provider, key)
-        if (provider == Provider.Custom && baseUrl.isNotBlank()) vm.setCustomBaseUrl(baseUrl)
+        if (provider.ownKey) ai.onIntent(AiIntent.KeepKey(provider, key))
+        if (provider == Provider.Custom && baseUrl.isNotBlank()) ai.onIntent(AiIntent.SetCustomBaseUrl(baseUrl))
         onClose()
     }
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
@@ -2782,7 +2788,7 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, account: AccountUi, onClose
                     provider.ownKey,
                 ) {
                     if (!provider.ownKey) {
-                        provider = vm.ownKeyProvider()
+                        provider = s.ownKeyProvider
                         key = ""
                     }
                 }
@@ -2796,8 +2802,8 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, account: AccountUi, onClose
                 PillButton(
                     "Use File Agent AI",
                     {
-                        vm.setModel(provider, model)
-                        vm.saveKey(provider, "")
+                        ai.onIntent(AiIntent.SetModel(provider, model))
+                        ai.onIntent(AiIntent.SaveKey(provider))
                         onClose()
                     },
                     Modifier.fillMaxWidth(),
@@ -2805,12 +2811,12 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, account: AccountUi, onClose
                     enabled = account.state.hosted.signedUp,
                 )
             } else if (provider == Provider.Local) {
-                LocalAiPanel(vm, s)
+                LocalAiPanel(ai)
                 PillButton(
                     "Use on-phone AI",
                     {
-                        vm.setModel(provider, model)
-                        vm.saveKey(provider, "")
+                        ai.onIntent(AiIntent.SetModel(provider, model))
+                        ai.onIntent(AiIntent.SaveKey(provider))
                         onClose()
                     },
                     Modifier.fillMaxWidth(),
@@ -2818,8 +2824,8 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, account: AccountUi, onClose
                     enabled = s.localModel.status == "ready",
                 )
             } else {
-                ProviderPicker(provider, hasKey = { vm.hasKeyFor(it) }) {
-                    vm.keepKey(provider, key) // switching provider keeps what was typed
+                ProviderPicker(provider, hasKey = { s.hasKey(it) }) {
+                    ai.onIntent(AiIntent.KeepKey(provider, key)) // switching provider keeps what was typed
                     provider = it
                     key = ""
                 }
@@ -2827,7 +2833,7 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, account: AccountUi, onClose
                     if (provider == Provider.Custom) {
                         Field(baseUrl, { baseUrl = it }, "Server address, e.g. https://api.together.xyz/v1")
                     }
-                    val ending = vm.keyEnding(provider)
+                    val ending = s.keyEnding(provider)
                     val keyLabel = if (hasKey) {
                         "Key saved${if (ending.isNotEmpty()) " (…$ending)" else ""}. Paste to replace."
                     } else {
@@ -2917,8 +2923,8 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, account: AccountUi, onClose
                 PillButton(
                     if (key.isBlank() && hasKey) "Use ${provider.label}" else "Save",
                     {
-                        vm.setModel(provider, model)
-                        vm.saveKey(provider, key)
+                        ai.onIntent(AiIntent.SetModel(provider, model))
+                        ai.onIntent(AiIntent.SaveKey(provider, key))
                         onClose()
                     },
                     Modifier.fillMaxWidth(),
@@ -3032,6 +3038,7 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
 private fun Welcome(
     vm: AgentViewModel,
     s: UiState,
+    ai: AiUi,
     account: AccountUi,
     settings: SettingsUi,
     hasAccess: Boolean,
@@ -3170,7 +3177,7 @@ private fun Welcome(
                 onBack = back,
                 alt = if (s.hasApiKey) null else "Skip for now" to { settings.onIntent(SettingsIntent.FinishOnboarding) },
             ) {
-                AiChoice("File Agent AI", "25 free messages, no sign-in needed", hosted) { vm.saveKey(Provider.Hosted, "") }
+                AiChoice("File Agent AI", "25 free messages, no sign-in needed", hosted) { ai.onIntent(AiIntent.SaveKey(Provider.Hosted)) }
                 AiChoice(
                     "Your own key",
                     if (own &&
@@ -3186,7 +3193,7 @@ private fun Welcome(
             }
         }
     }
-    if (showKey) KeySheet(vm, s, account) { showKey = false }
+    if (showKey) KeySheet(ai, account) { showKey = false }
 }
 
 /** A big tappable AI option with a round tick. */
@@ -3250,10 +3257,10 @@ private fun UpdateCard(settings: SettingsUi) {
 
 /** The on-phone AI: what it is, the one-time download, and its state. */
 @Composable
-private fun LocalAiPanel(vm: AgentViewModel, s: UiState) {
+private fun LocalAiPanel(ai: AiUi) {
+    val s = ai.state
     val c = LocalSui.current
     val m = s.localModel
-    var problem by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
         Column {
             GateLine(Icons.Outlined.Lock, "Private. Nothing leaves your phone.")
@@ -3278,7 +3285,7 @@ private fun LocalAiPanel(vm: AgentViewModel, s: UiState) {
                     style = SuiType.labelSm,
                     color = c.errorDark,
                     modifier = Modifier.clip(SuiShape.pill).clickable {
-                        vm.removeLocalModel()
+                        ai.onIntent(AiIntent.RemoveLocalModel)
                     }.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
@@ -3290,7 +3297,7 @@ private fun LocalAiPanel(vm: AgentViewModel, s: UiState) {
                         style = SuiType.labelSm,
                         color = c.textSub,
                         modifier = Modifier.clip(SuiShape.pill).clickable {
-                            vm.removeLocalModel()
+                            ai.onIntent(AiIntent.RemoveLocalModel)
                         }.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
@@ -3303,10 +3310,10 @@ private fun LocalAiPanel(vm: AgentViewModel, s: UiState) {
                 Text("You can leave the app. It keeps going.", style = SuiType.bodySm, color = c.textSoft)
             }
             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (problem ?: m.note)?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
+                (s.localProblem ?: m.note)?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
                 PillButton(
                     if (m.status == "failed") "Try again" else "Download · 2.6 GB",
-                    { problem = vm.downloadLocalModel() },
+                    { ai.onIntent(AiIntent.DownloadLocalModel) },
                     Modifier.fillMaxWidth(),
                     icon = Icons.Outlined.Download,
                 )

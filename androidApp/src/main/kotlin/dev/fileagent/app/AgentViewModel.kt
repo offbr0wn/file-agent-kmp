@@ -28,17 +28,13 @@ fun fileKind(name: String): String = when (name.substringAfterLast('.', "").lowe
 }
 
 data class UiState(
+    /** The active AI, mirrored from the AI settings. */
     val provider: Provider = Provider.Claude,
     val hasApiKey: Boolean = false,
     /** Model id sent to the selected provider, its short name, and whether it can see pictures (null: unknown). */
     val model: String = "",
     val modelName: String = "",
     val modelVision: Boolean? = null,
-    /** Models each provider offers, as last fetched. */
-    val modelLists: Map<Provider, List<ModelInfo>> = emptyMap(),
-    val modelsLoading: Boolean = false,
-    /** The last model list fetch failed (wrong key, wrong address, no internet). */
-    val modelsFailed: Boolean = false,
     val busy: Boolean = false,
     // ---- open chat
     val chatId: String? = null,
@@ -56,10 +52,6 @@ data class UiState(
     val places: List<PlaceConfig> = emptyList(),
     val placeTest: String? = null,
     val memory: List<String> = emptyList(),
-    /** The on-phone AI model: not there, downloading, or ready. */
-    val localModel: LocalModelState = LocalModelState(),
-    /** Phone memory in GB, to warn when the on-phone AI may not fit. */
-    val ramGb: Int = 0,
     /** The file manager is open. Its own state lives in FilesViewModel. */
     val showFiles: Boolean = false,
     /** Progress while a plan is being applied, e.g. "Moving 3 of 10". Null when idle. */
@@ -70,17 +62,18 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = AppGraph.get(app)
     private val runner = graph.runner
     private val account = graph.accountRepository
+    private val ai = graph.aiRepository
 
     /** Executes plans on the saved places (same paths the AI used). */
     private fun executor() = PlanExecutor(graph.placesFs())
 
     private val _state = MutableStateFlow(
         UiState(
-            provider = graph.provider,
-            hasApiKey = graph.keyFor(graph.provider).isNotBlank(),
-            model = graph.modelFor(graph.provider),
-            modelName = graph.models.info(graph.provider, graph.modelFor(graph.provider)).name,
-            modelVision = graph.models.info(graph.provider, graph.modelFor(graph.provider)).vision,
+            provider = ai.active.value.provider,
+            hasApiKey = ai.active.value.hasKey,
+            model = ai.active.value.model,
+            modelName = ai.active.value.modelName,
+            modelVision = ai.active.value.modelVision,
             undo = graph.undoHistory.batches.value,
             places = graph.placesRepository.places.value,
             memory = graph.loadMemory(),
@@ -89,10 +82,20 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state
 
     init {
-        _state.update { it.copy(ramGb = graph.localModel.ramGb) }
-        watchLocalModel()
-        // Keep the model list (and which ones see pictures) up to date.
-        if (graph.keyFor(graph.provider).isNotBlank()) refreshModels(graph.provider)
+        // The active AI is picked in the AI settings.
+        viewModelScope.launch {
+            ai.active.collect { a ->
+                _state.update {
+                    it.copy(
+                        provider = a.provider,
+                        hasApiKey = a.hasKey,
+                        model = a.model,
+                        modelName = a.modelName,
+                        modelVision = a.modelVision,
+                    )
+                }
+            }
+        }
         // Places are shared with the file manager and NAS.
         viewModelScope.launch { graph.placesRepository.places.collect { p -> _state.update { it.copy(places = p) } } }
         // Undo is shared with the file manager.
@@ -208,44 +211,6 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     /** Sends a bad AI reply to be checked. Calls back with true when it was sent. */
     fun reportReply(text: String, done: (Boolean) -> Unit) {
         viewModelScope.launch { done(account.api.report(text)) }
-    }
-
-    // ---- on-phone AI ----------------------------------------------------------------
-
-    private var localJob: kotlinx.coroutines.Job? = null
-
-    /** Keeps the model's state fresh while it downloads, and turns the AI on when it lands. */
-    private fun watchLocalModel() {
-        localJob?.cancel()
-        localJob = viewModelScope.launch {
-            while (true) {
-                val st = withContext(Dispatchers.IO) { graph.localModel.state() }
-                _state.update {
-                    it.copy(localModel = st, hasApiKey = if (it.provider == Provider.Local) st.status == "ready" else it.hasApiKey)
-                }
-                if (st.status != "downloading") break
-                kotlinx.coroutines.delay(1000)
-            }
-        }
-    }
-
-    /** Starts the one-time model download. Returns a short problem, or null when started. */
-    fun downloadLocalModel(): String? {
-        if (!graph.localModel.hasRoom) return "Not enough free space. It needs about 3 GB."
-        val r = runCatching { graph.localModel.start() }
-        if (r.isFailure) return "Couldn't start the download"
-        _state.update { it.copy(localModel = LocalModelState("downloading")) }
-        watchLocalModel()
-        return null
-    }
-
-    /** Stops a download, or deletes the model to free its space. */
-    fun removeLocalModel() {
-        viewModelScope.launch {
-            graph.localLlm.unload()
-            withContext(Dispatchers.IO) { graph.localModel.cancel() }
-            watchLocalModel()
-        }
     }
 
     /** Ticks or unticks a phone folder in the first-run guide. */
@@ -365,82 +330,6 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             paths.map { PlannedAction.Delete(it, "You picked it") },
         )
         runner.showQuickPlan(plan.request, plan)
-    }
-
-    /** Saves a key for [provider] and makes it the active AI. A blank key keeps the saved one. */
-    fun saveKey(provider: Provider, key: String) {
-        val newKey = key.isNotBlank()
-        if (newKey) graph.setKey(provider, key)
-        graph.provider = provider
-        _state.update { it.copy(provider = provider, hasApiKey = graph.keyFor(provider).isNotBlank()) }
-        syncModel()
-        if (newKey) refreshModels(provider)
-    }
-
-    fun hasKeyFor(provider: Provider) = graph.keyFor(provider).isNotBlank()
-
-    /** Saves a typed key without switching AI (the sheet was closed without tapping Save). */
-    fun keepKey(provider: Provider, key: String) {
-        if (key.isNotBlank()) graph.setKey(provider, key)
-    }
-
-    /** The own-key AI to show first: the one a key was last saved for. */
-    fun ownKeyProvider() = graph.ownKeyProvider
-
-    /** The last 4 characters of the saved key, so the user can see it's there. */
-    fun keyEnding(provider: Provider) = graph.keyFor(provider).takeIf { it.length >= 8 }?.takeLast(4).orEmpty()
-
-    fun modelFor(provider: Provider) = graph.modelFor(provider)
-
-    /** The models [provider] offers: the last fetched list, or the built-in one. */
-    fun modelsFor(provider: Provider): List<ModelInfo> = _state.value.modelLists[provider] ?: graph.models.list(provider)
-
-    fun modelInfo(provider: Provider, id: String): ModelInfo = graph.models.info(provider, id)
-
-    /** Asks the provider for its live model list. [key] lets the sheet try a key before saving it. */
-    fun refreshModels(provider: Provider, key: String? = null) {
-        val k = key?.takeIf { it.isNotBlank() } ?: graph.keyFor(provider)
-        if (k.isBlank()) return
-        _state.update { it.copy(modelsLoading = true, modelsFailed = false) }
-        viewModelScope.launch {
-            val fresh = graph.models.refresh(provider, k)
-            // A built-in pick the provider doesn't list (renamed or retired): move to its newest model.
-            // A model the user typed themselves is left alone.
-            val current = graph.modelFor(provider)
-            val builtIn = current.isBlank() || provider.defaults.any { it.id == current }
-            if (fresh != null && fresh.none { it.id == current } && builtIn) {
-                graph.setModel(provider, fresh.first().id)
-            }
-            _state.update {
-                it.copy(
-                    modelsLoading = false,
-                    modelsFailed = fresh == null,
-                    modelLists = it.modelLists + (provider to graph.models.list(provider)),
-                )
-            }
-            syncModel()
-        }
-    }
-
-    /** The address of an Other (OpenAI-compatible) server. */
-    fun customBaseUrl() = graph.customBaseUrl
-
-    fun setCustomBaseUrl(url: String) {
-        graph.customBaseUrl = url
-    }
-
-    /** Picks the model for [provider] by id. */
-    fun setModel(provider: Provider, model: String) {
-        if (model.isBlank()) return
-        graph.setModel(provider, model)
-        syncModel()
-    }
-
-    /** Copies the active model's id, short name and picture support into the screen state. */
-    private fun syncModel() {
-        val p = graph.provider
-        val info = graph.models.info(p, graph.modelFor(p))
-        _state.update { it.copy(model = info.id, modelName = info.name, modelVision = info.vision) }
     }
 
     fun removeMemory(fact: String) {
