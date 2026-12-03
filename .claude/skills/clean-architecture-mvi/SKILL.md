@@ -1,0 +1,76 @@
+---
+name: clean-architecture-mvi
+description: Use when adding or changing any Android feature, screen, ViewModel, repository or UI text in this repo, so the code follows the project's Clean Architecture and MVI patterns.
+---
+
+# Clean Architecture + MVI in File Agent
+
+The Android app (`androidApp/`) is split into one MVI ViewModel per feature. Follow these rules for every change, and copy the existing features rather than inventing a new shape.
+
+Paths below are relative to `androidApp/src/main/kotlin/dev/fileagent/app/`.
+
+## Layers
+
+| Layer | Where | Knows about |
+|---|---|---|
+| UI (Compose) | `ui/` | State, intents, `XxxUi` holders. Never a ViewModel or repository. |
+| Presentation | `<feature>/<Feature>ViewModel.kt` | Its contract and interfaces. Never an `Activity`, `Context` or Compose. |
+| Domain/data contracts | `<feature>/<Feature>Data.kt` or `<Feature>Repository.kt` | Interfaces plus plain data classes. |
+| Data implementations | same files, `Graph*` / `Hosted*` classes | `AppGraph`, Android, network, disk. |
+| Shared engine | `shared/` (KMP) | Agent, plans, file systems. No Android. |
+
+Dependencies point inward: UI → ViewModel → interfaces ← implementations. `AppGraph` is the only place that wires implementations together.
+
+## A feature, file by file
+
+Use `settings/` or `ai/` as the template.
+
+1. **`<Feature>Contract.kt`**: one immutable `data class <Feature>State`, a `sealed interface <Feature>Intent` (everything the user can do), and a `sealed interface <Feature>Effect` for one-off actions (close, open a link, need an Activity). Use `Nothing` when there are no effects. Example: `ai/AiContract.kt`.
+2. **`<Feature>Data.kt` / `<Feature>Repository.kt`**: interfaces for all I/O (disk, network, prefs, system services), plus the app implementations. Examples: `settings/SettingsData.kt` (`PreferenceStore` / `GraphPreferences`), `chat/ChatData.kt` (`ChatSession`, `ChatFiles`, `MemoryStore`).
+3. **`<Feature>ViewModel.kt`**: extends `mvi/MviViewModel<S, I, E>`.
+   - Take interfaces in the constructor, plus `io: CoroutineDispatcher = Dispatchers.IO` for blocking work.
+   - The only entry point is `override fun onIntent(intent)`, with a `when` over every intent.
+   - Change state only with `setState { copy(...) }`. Read it with `current`.
+   - Send one-off actions with `sendEffect(...)`.
+   - Put pure validation the UI needs before sending an intent in the companion. Examples: `ChatViewModel.placeProblem`, `AccountViewModel.keyProblem`.
+   - Add `companion object { val Factory = viewModelFactory { initializer { ... AppGraph.get(app) ... } } }`.
+4. **`ui/<Feature>Ui.kt`**: `class <Feature>Ui(val state: <Feature>State, val onIntent: (<Feature>Intent) -> Unit)`. Screens take this, never the ViewModel. Example: `ui/AiUi.kt`.
+5. **Screen**: create the ViewModel with `viewModel(factory = X.Factory)` in a route or in `ui/AgentScreen.kt`. Collect state with `collectAsStateWithLifecycle()`, build the `Ui` holder, and collect effects in a `LaunchedEffect`. Example: `AccountEffects` in `ui/AccountUi.kt`.
+6. **Register shared state on `AppGraph`** when two features need the same source of truth, as a `by lazy` repository exposing a `StateFlow`. Examples: `accountRepository`, `aiRepository`, `placesRepository`, `undoHistory`.
+
+## Rules
+
+- **No Activity or Context in a ViewModel.** Anything that needs one becomes an effect. `AccountEffect.WithActivity(block)` is run by the screen with `context.findActivity()`.
+- **Screens are dumb.** They take state + `onIntent` (and, at most, a read-only lookup like `ChatUi.localFileFor`). No business logic, no repositories, no `AppGraph`.
+- **One ViewModel per feature.** Don't grow one ViewModel to cover several screens. If a feature needs another's data, share a repository, not a ViewModel.
+- **Long file work** goes through `data/FileWorkRunner` (foreground service), and undo goes through `data/UndoHistory`.
+- **Enums over strings** for any fixed set of values. Keep a `key` for what's saved so old preferences still load. Examples: `ThemeMode`, `ReplyStyle`, `ModelStatus` in `Choices.kt`.
+- **All user-visible text lives in `res/values/strings.xml`.** That covers labels, dialogs, toasts and content descriptions.
+  - Use `stringResource(R.string.x, args)` in composables and `pluralStringResource` for counts.
+  - Text needed inside a click handler or coroutine is read into a `val` at the top of the composable first.
+  - Name keys `<screen>_<meaning>`. Reuse an existing key for the same word.
+  - Strings the code compares against (for example note text the chat parses) stay in code until they get a type.
+- **Small files.** One screen or sheet per file in `ui/`. Shared widgets go in `ui/Theme.kt`.
+
+## Tests
+
+Every ViewModel gets a unit test in `androidApp/src/test/kotlin/dev/fileagent/app/<feature>/`.
+
+- Write small fakes for the interfaces. Don't use mocking libraries.
+- Use `StandardTestDispatcher` with `Dispatchers.setMain` and pass the same dispatcher as `io`.
+- Send intents with a helper that calls `advanceUntilIdle()`, then assert on `vm.state.value` and on the fakes.
+- Only add Robolectric (`@Config(sdk = [35], application = Application::class)`) when Android classes can't be avoided.
+- Examples: `chat/ChatViewModelTest.kt`, `ai/AiViewModelTest.kt`.
+
+## Before pushing
+
+Run `./gradlew ktlintFormat` first. A Tidy bot commit blocks auto-merge.
+
+Then run:
+
+```
+./gradlew ktlintCheck :androidApp:testGithubDebugUnitTest :androidApp:testPlayDebugUnitTest \
+  :androidApp:verifyRoborazziGithubDebug :androidApp:assembleGithubDebug :androidApp:assemblePlayDebug --continue
+```
+
+Keep refactors behaviour-preserving and in small PRs. Change behaviour in a separate PR.
