@@ -1,15 +1,17 @@
 package dev.fileagent.app.settings
 
+import dev.fileagent.app.ReplyStyle
+import dev.fileagent.app.ThemeMode
 import dev.fileagent.app.UpdateInfo
 
 /** App preferences, updates, the bin and the crash note. */
 data class SettingsState(
     /** "system", "light" or "dark". */
-    val theme: String = "system",
+    val theme: ThemeMode = ThemeMode.System,
     /** Reading size multiplier. */
     val textScale: Float = 1f,
     /** "short" or "detailed" replies. */
-    val replyStyle: String = "short",
+    val replyStyle: ReplyStyle = ReplyStyle.Short,
     /** First-run guide finished. */
     val onboarded: Boolean = true,
     val autoSort: Boolean = false,
@@ -27,11 +29,11 @@ data class SettingsState(
 )
 
 sealed interface SettingsIntent {
-    data class SetTheme(val theme: String) : SettingsIntent
+    data class SetTheme(val theme: ThemeMode) : SettingsIntent
 
     data class SetTextScale(val scale: Float) : SettingsIntent
 
-    data class SetReplyStyle(val style: String) : SettingsIntent
+    data class SetReplyStyle(val style: ReplyStyle) : SettingsIntent
 
     data object FinishOnboarding : SettingsIntent
 

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.fileagent.app.ThemeMode
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,7 +30,7 @@ class ComponentSnapshotTest {
 
     private fun snap(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
         compose.setContent {
-            SuiTheme(if (dark) "dark" else "light") {
+            SuiTheme(if (dark) ThemeMode.Dark else ThemeMode.Light) {
                 Surface { Column { content() } }
             }
         }

@@ -2,6 +2,7 @@ package dev.fileagent.app.ai
 
 import dev.fileagent.app.LocalModelState
 import dev.fileagent.app.ModelInfo
+import dev.fileagent.app.ModelStatus
 import dev.fileagent.app.Provider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -68,7 +69,7 @@ class AiViewModelTest {
 
         override fun start() {
             started = true
-            status = LocalModelState("ready")
+            status = LocalModelState(ModelStatus.Ready)
         }
 
         override suspend fun remove() {
@@ -192,11 +193,11 @@ class AiViewModelTest {
         vm.send(AiIntent.DownloadLocalModel)
         assertTrue(local.started)
         assertNull(vm.state.value.localProblem)
-        assertEquals("ready", vm.state.value.localModel.status)
+        assertEquals(ModelStatus.Ready, vm.state.value.localModel.status)
         assertTrue(repo.active.value.hasKey)
         vm.send(AiIntent.RemoveLocalModel)
         assertTrue(local.removed)
-        assertEquals("none", vm.state.value.localModel.status)
+        assertEquals(ModelStatus.None, vm.state.value.localModel.status)
         assertFalse(repo.active.value.hasKey)
     }
 }

@@ -120,6 +120,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -139,9 +140,12 @@ import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.app.ChatItem
 import dev.fileagent.app.FoundNas
+import dev.fileagent.app.ModelStatus
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.Provider
 import dev.fileagent.app.R
+import dev.fileagent.app.ReplyStyle
+import dev.fileagent.app.ThemeMode
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.account.AccountViewModel
 import dev.fileagent.app.ai.AiIntent
@@ -2301,11 +2305,11 @@ private fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, acc
                         }
                     } else if (s.provider == Provider.Local) {
                         SettingRow(
-                            "Model file",
+                            stringResource(R.string.model_file),
                             when (ai.state.localModel.status) {
-                                "ready" -> "Ready"
-                                "downloading" -> "${ai.state.localModel.percent}%"
-                                else -> "Not downloaded"
+                                ModelStatus.Ready -> stringResource(R.string.model_ready)
+                                ModelStatus.Downloading -> stringResource(R.string.model_percent, ai.state.localModel.percent)
+                                else -> stringResource(R.string.model_not_downloaded)
                             },
                         ) {
                             showKey =
@@ -2323,17 +2327,17 @@ private fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, acc
                 )
             }
             Column {
-                SectionLabel("Look and feel")
+                SectionLabel(stringResource(R.string.look_and_feel))
                 ListCard {
                     Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                        Text("Theme", style = SuiType.body, color = c.text)
-                        Segmented(listOf("system", "light", "dark"), settings.state.theme, {
-                            it.replaceFirstChar { ch -> ch.uppercase() }
+                        Text(stringResource(R.string.theme), style = SuiType.body, color = c.text)
+                        Segmented(ThemeMode.entries, settings.state.theme, {
+                            stringResource(it.label)
                         }) { settings.onIntent(SettingsIntent.SetTheme(it)) }
                     }
                     ListDivider(inset = SuiSpace.pad)
                     Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                        Text("Text size", style = SuiType.body, color = c.text)
+                        Text(stringResource(R.string.text_size), style = SuiType.body, color = c.text)
                         Segmented(listOf(1f, 1.15f, 1.3f), settings.state.textScale, {
                             if (it <
                                 1.1f
@@ -2348,15 +2352,9 @@ private fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, acc
                     }
                     ListDivider(inset = SuiSpace.pad)
                     Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                        Text("AI replies", style = SuiType.body, color = c.text)
-                        Segmented(listOf("short", "detailed"), settings.state.replyStyle, {
-                            if (it ==
-                                "short"
-                            ) {
-                                "Short and simple"
-                            } else {
-                                "More detail"
-                            }
+                        Text(stringResource(R.string.ai_replies), style = SuiType.body, color = c.text)
+                        Segmented(ReplyStyle.entries, settings.state.replyStyle, {
+                            stringResource(it.label)
                         }) { settings.onIntent(SettingsIntent.SetReplyStyle(it)) }
                     }
                 }
@@ -2657,7 +2655,7 @@ internal fun SettingRow(
 }
 
 @Composable
-private fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onPick: (T) -> Unit) {
+private fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T) -> String, onPick: (T) -> Unit) {
     val c = LocalSui.current
     Row(Modifier.fillMaxWidth().clip(SuiShape.control).background(c.tile).padding(4.dp)) {
         options.forEach { o ->
@@ -2823,7 +2821,7 @@ private fun KeySheet(ai: AiUi, account: AccountUi, onClose: () -> Unit) {
             } else if (provider == Provider.Local) {
                 LocalAiPanel(ai)
                 PillButton(
-                    "Use on-phone AI",
+                    stringResource(R.string.use_on_phone_ai),
                     {
                         ai.onIntent(AiIntent.SetModel(provider, model))
                         ai.onIntent(AiIntent.SaveKey(provider))
@@ -2831,7 +2829,7 @@ private fun KeySheet(ai: AiUi, account: AccountUi, onClose: () -> Unit) {
                     },
                     Modifier.fillMaxWidth(),
                     primary = true,
-                    enabled = s.localModel.status == "ready",
+                    enabled = s.localModel.status == ModelStatus.Ready,
                 )
             } else {
                 ProviderPicker(provider, hasKey = { s.hasKey(it) }) {
@@ -3142,13 +3140,13 @@ private fun Welcome(
             onBack = back,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Theme", style = SuiType.label, color = c.text)
-                Segmented(listOf("system", "light", "dark"), settings.state.theme, {
-                    it.replaceFirstChar { ch -> ch.uppercase() }
+                Text(stringResource(R.string.theme), style = SuiType.label, color = c.text)
+                Segmented(ThemeMode.entries, settings.state.theme, {
+                    stringResource(it.label)
                 }) { settings.onIntent(SettingsIntent.SetTheme(it)) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Text size", style = SuiType.label, color = c.text)
+                Text(stringResource(R.string.text_size), style = SuiType.label, color = c.text)
                 Segmented(listOf(1f, 1.15f, 1.3f), settings.state.textScale, {
                     if (it <
                         1.1f
@@ -3162,15 +3160,9 @@ private fun Welcome(
                 }) { settings.onIntent(SettingsIntent.SetTextScale(it)) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("AI replies", style = SuiType.label, color = c.text)
-                Segmented(listOf("short", "detailed"), settings.state.replyStyle, {
-                    if (it ==
-                        "short"
-                    ) {
-                        "Short and simple"
-                    } else {
-                        "More detail"
-                    }
+                Text(stringResource(R.string.ai_replies), style = SuiType.label, color = c.text)
+                Segmented(ReplyStyle.entries, settings.state.replyStyle, {
+                    stringResource(it.label)
                 }) { settings.onIntent(SettingsIntent.SetReplyStyle(it)) }
             }
         }
@@ -3273,25 +3265,30 @@ private fun LocalAiPanel(ai: AiUi) {
     val m = s.localModel
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
         Column {
-            GateLine(Icons.Outlined.Lock, "Private. Nothing leaves your phone.")
-            GateLine(Icons.Outlined.Check, "Free. No key. Works offline.")
-            GateLine(Icons.Outlined.Bolt, "Best for simple jobs. Slower than cloud AI.")
+            GateLine(Icons.Outlined.Lock, stringResource(R.string.local_private))
+            GateLine(Icons.Outlined.Check, stringResource(R.string.local_free))
+            GateLine(Icons.Outlined.Bolt, stringResource(R.string.local_simple))
         }
         if (s.ramGb in 1..5) {
             Text(
-                "This phone has ${s.ramGb} GB of memory. The AI may be slow or may not run.",
+                stringResource(R.string.model_low_memory, s.ramGb),
                 style = SuiType.bodySm,
                 color = c.errorDark,
                 modifier = Modifier.fillMaxWidth().clip(SuiShape.row).background(c.errorLighter).padding(SuiSpace.inner),
             )
         }
         when (m.status) {
-            "ready" -> Row(verticalAlignment = Alignment.CenterVertically) {
+            ModelStatus.Ready -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Check, null, tint = c.successDark, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Downloaded and ready", style = SuiType.label, color = c.successDark, modifier = Modifier.weight(1f))
                 Text(
-                    "Delete",
+                    stringResource(R.string.model_downloaded),
+                    style = SuiType.label,
+                    color = c.successDark,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    stringResource(R.string.model_delete),
                     style = SuiType.labelSm,
                     color = c.errorDark,
                     modifier = Modifier.clip(SuiShape.pill).clickable {
@@ -3299,11 +3296,16 @@ private fun LocalAiPanel(ai: AiUi) {
                     }.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
-            "downloading" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ModelStatus.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(m.note ?: "Downloading ${m.percent}%", style = SuiType.label, color = c.text, modifier = Modifier.weight(1f))
                     Text(
-                        "Cancel",
+                        m.note ?: stringResource(R.string.model_downloading, m.percent),
+                        style = SuiType.label,
+                        color = c.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        stringResource(R.string.model_cancel),
                         style = SuiType.labelSm,
                         color = c.textSub,
                         modifier = Modifier.clip(SuiShape.pill).clickable {
@@ -3317,17 +3319,17 @@ private fun LocalAiPanel(ai: AiUi) {
                     color = c.brand,
                     trackColor = c.tile,
                 )
-                Text("You can leave the app. It keeps going.", style = SuiType.bodySm, color = c.textSoft)
+                Text(stringResource(R.string.model_keeps_going), style = SuiType.bodySm, color = c.textSoft)
             }
             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 (s.localProblem ?: m.note)?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
                 PillButton(
-                    if (m.status == "failed") "Try again" else "Download · 2.6 GB",
+                    stringResource(if (m.status == ModelStatus.Failed) R.string.model_try_again else R.string.model_download),
                     { ai.onIntent(AiIntent.DownloadLocalModel) },
                     Modifier.fillMaxWidth(),
                     icon = Icons.Outlined.Download,
                 )
-                Text("One time only. Use Wi-Fi.", style = SuiType.bodySm, color = c.textSoft)
+                Text(stringResource(R.string.model_one_time), style = SuiType.bodySm, color = c.textSoft)
             }
         }
     }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.LocalModelState
+import dev.fileagent.app.ModelStatus
 import dev.fileagent.app.Provider
 import dev.fileagent.app.mvi.MviViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -111,8 +112,8 @@ class AiViewModel(private val repo: AiRepository, private val local: LocalAi, pr
             while (true) {
                 val st = withContext(io) { local.state() }
                 setState { copy(localModel = st) }
-                repo.setLocalReady(st.status == "ready")
-                if (st.status != "downloading") break
+                repo.setLocalReady(st.status == ModelStatus.Ready)
+                if (st.status != ModelStatus.Downloading) break
                 delay(1000)
             }
             reload()
@@ -127,7 +128,7 @@ class AiViewModel(private val repo: AiRepository, private val local: LocalAi, pr
         }
         setState { copy(localProblem = problem) }
         if (problem != null) return
-        setState { copy(localModel = LocalModelState("downloading")) }
+        setState { copy(localModel = LocalModelState(ModelStatus.Downloading)) }
         watchLocalModel()
     }
 

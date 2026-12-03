@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.fileagent.app.ThemeMode
 
 /** Semantic colours for the whole app (from the design system's tokens). */
 data class SuiColors(
@@ -142,12 +143,12 @@ object SuiSpace {
 }
 
 @Composable
-fun SuiTheme(mode: String = "system", content: @Composable () -> Unit) {
+fun SuiTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> Unit) {
     // The user can follow the phone, or force light or dark.
     val dark = when (mode) {
-        "light" -> false
-        "dark" -> true
-        else -> isSystemInDarkTheme()
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+        ThemeMode.System -> isSystemInDarkTheme()
     }
     val c = if (dark) SuiDark else SuiLight
     // Material parts (switches, checkboxes, text fields) follow the kit: black primary, grey surfaces.

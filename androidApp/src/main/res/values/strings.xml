@@ -1,3 +1,33 @@
 <resources>
     <string name="app_name">File Agent</string>
+
+    <!-- Look and feel -->
+    <string name="look_and_feel">Look and feel</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="text_size">Text size</string>
+    <string name="ai_replies">AI replies</string>
+    <string name="reply_short">Short and simple</string>
+    <string name="reply_detailed">More detail</string>
+
+    <!-- On-phone AI -->
+    <string name="local_private">Private. Nothing leaves your phone.</string>
+    <string name="local_free">Free. No key. Works offline.</string>
+    <string name="local_simple">Best for simple jobs. Slower than cloud AI.</string>
+    <string name="model_file">Model file</string>
+    <string name="model_ready">Ready</string>
+    <string name="model_percent">%1$d%%</string>
+    <string name="model_not_downloaded">Not downloaded</string>
+    <string name="model_downloaded">Downloaded and ready</string>
+    <string name="model_downloading">Downloading %1$d%%</string>
+    <string name="model_download">Download · 2.6 GB</string>
+    <string name="model_try_again">Try again</string>
+    <string name="model_delete">Delete</string>
+    <string name="model_cancel">Cancel</string>
+    <string name="model_keeps_going">You can leave the app. It keeps going.</string>
+    <string name="model_one_time">One time only. Use Wi-Fi.</string>
+    <string name="model_low_memory">This phone has %1$d GB of memory. The AI may be slow or may not run.</string>
+    <string name="use_on_phone_ai">Use on-phone AI</string>
 </resources>
