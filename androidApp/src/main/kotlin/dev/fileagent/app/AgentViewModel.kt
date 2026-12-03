@@ -72,6 +72,8 @@ data class UiState(
     /** Models each provider offers, as last fetched. */
     val modelLists: Map<Provider, List<ModelInfo>> = emptyMap(),
     val modelsLoading: Boolean = false,
+    /** The last model list fetch failed (wrong key, wrong address, no internet). */
+    val modelsFailed: Boolean = false,
     val busy: Boolean = false,
     // ---- open chat
     val chatId: String? = null,
@@ -1149,12 +1151,28 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshModels(provider: Provider, key: String? = null) {
         val k = key?.takeIf { it.isNotBlank() } ?: graph.keyFor(provider)
         if (k.isBlank()) return
-        _state.update { it.copy(modelsLoading = true) }
+        _state.update { it.copy(modelsLoading = true, modelsFailed = false) }
         viewModelScope.launch {
-            graph.models.refresh(provider, k)
-            _state.update { it.copy(modelsLoading = false, modelLists = it.modelLists + (provider to graph.models.list(provider))) }
+            val fresh = graph.models.refresh(provider, k)
+            // A built-in pick the provider doesn't list (renamed or retired): move to its newest model.
+            // A model the user typed themselves is left alone.
+            val current = graph.modelFor(provider)
+            val builtIn = current.isBlank() || provider.defaults.any { it.id == current }
+            if (fresh != null && fresh.none { it.id == current } && builtIn) {
+                graph.setModel(provider, fresh.first().id)
+            }
+            _state.update {
+                it.copy(modelsLoading = false, modelsFailed = fresh == null, modelLists = it.modelLists + (provider to graph.models.list(provider)))
+            }
             syncModel()
         }
+    }
+
+    /** The address of an Other (OpenAI-compatible) server. */
+    fun customBaseUrl() = graph.customBaseUrl
+
+    fun setCustomBaseUrl(url: String) {
+        graph.customBaseUrl = url
     }
 
     /** Picks the model for [provider] by id. */

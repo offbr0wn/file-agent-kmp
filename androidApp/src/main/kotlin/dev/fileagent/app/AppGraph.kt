@@ -11,6 +11,7 @@ import dev.fileagent.fs.SmbFileSystem
 import dev.fileagent.llm.AnthropicClient
 import dev.fileagent.llm.AssistantTurn
 import dev.fileagent.llm.LlmClient
+import dev.fileagent.llm.OpenAiClient
 import dev.fileagent.llm.ToolSpec
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -22,13 +23,34 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+/** The request format a provider speaks. */
+enum class AiFormat { Anthropic, OpenAi }
+
 /**
- * AI providers. Both speak the Anthropic Messages format.
- * [defaults] are used until the live list is fetched from [modelsUrl].
+ * AI providers. Claude and DeepSeek speak the Anthropic Messages format; the rest speak OpenAI's.
+ * [defaults] are used until the live list is fetched from [modelsUrl] (fetched as soon as a key is typed).
+ * Enum names are saved in settings: don't rename them.
  */
-enum class Provider(val label: String, val keySite: String, val baseUrl: String, val modelsUrl: String, val defaults: List<ModelInfo>) {
+enum class Provider(
+    val label: String,
+    val keySite: String,
+    val baseUrl: String,
+    val modelsUrl: String,
+    val defaults: List<ModelInfo>,
+    val format: AiFormat = AiFormat.OpenAi,
+    /** True for providers the user brings their own key for. */
+    val ownKey: Boolean = true,
+) {
     /** Our paid AI: no setup, runs on our server, paid for with the plan or top-ups. */
-    Hosted("File Agent AI", "", HostedAccount.SERVER, "", listOf(ModelInfo("deepseek-flash", "File Agent AI", true))),
+    Hosted(
+        "File Agent AI",
+        "",
+        HostedAccount.SERVER,
+        "",
+        listOf(ModelInfo("deepseek-flash", "File Agent AI", true)),
+        AiFormat.Anthropic,
+        ownKey = false,
+    ),
     Claude(
         "Claude",
         "console.anthropic.com",
@@ -39,6 +61,7 @@ enum class Provider(val label: String, val keySite: String, val baseUrl: String,
             ModelInfo("claude-haiku-5-5", "Claude Haiku 5.5", true),
             ModelInfo("claude-opus-5-5", "Claude Opus 5.5", true),
         ),
+        AiFormat.Anthropic,
     ),
     DeepSeek(
         "DeepSeek",
@@ -49,13 +72,75 @@ enum class Provider(val label: String, val keySite: String, val baseUrl: String,
             ModelInfo("deepseek-flash", "DeepSeek V4.1 Flash", true),
             ModelInfo("deepseek-v4-pro", "DeepSeek V4 Pro", false),
         ),
+        AiFormat.Anthropic,
+    ),
+    OpenAI(
+        "OpenAI",
+        "platform.openai.com/api-keys",
+        "https://api.openai.com/v1",
+        "https://api.openai.com/v1/models",
+        listOf(ModelInfo("gpt-5.5", "GPT 5.5", true)),
+    ),
+    Gemini(
+        "Gemini",
+        "aistudio.google.com/apikey",
+        "https://generativelanguage.googleapis.com/v1beta/openai",
+        "https://generativelanguage.googleapis.com/v1beta/openai/models",
+        listOf(
+            ModelInfo("gemini-flash-latest", "Gemini Flash", true),
+            ModelInfo("gemini-pro-latest", "Gemini Pro", true),
+        ),
+    ),
+    Mistral(
+        "Mistral",
+        "console.mistral.ai/api-keys",
+        "https://api.mistral.ai/v1",
+        "https://api.mistral.ai/v1/models",
+        listOf(
+            ModelInfo("mistral-medium-latest", "Mistral Medium", true),
+            ModelInfo("mistral-large-latest", "Mistral Large", null),
+            ModelInfo("mistral-small-latest", "Mistral Small", null),
+        ),
+    ),
+    Groq(
+        "Groq",
+        "console.groq.com/keys",
+        "https://api.groq.com/openai/v1",
+        "https://api.groq.com/openai/v1/models",
+        listOf(
+            ModelInfo("openai/gpt-oss-120b", "GPT OSS 120b", false),
+            ModelInfo("llama-3.3-70b-versatile", "Llama 3.3 70b Versatile", false),
+        ),
+    ),
+    OpenRouter(
+        "OpenRouter",
+        "openrouter.ai/keys",
+        "https://openrouter.ai/api/v1",
+        "https://openrouter.ai/api/v1/models",
+        listOf(ModelInfo("openrouter/auto", "Auto (OpenRouter picks)", null)),
+    ),
+    XAI(
+        "Grok (xAI)",
+        "console.x.ai",
+        "https://api.x.ai/v1",
+        "https://api.x.ai/v1/models",
+        listOf(ModelInfo("grok-4-latest", "Grok 4", true)),
     ),
 
+    /** Any OpenAI-compatible server (Together, Fireworks, Perplexity, LM Studio...): the user types its address. */
+    Custom("Other", "", "", "", emptyList()),
+
     /** Runs on the phone itself: no key, no internet, nothing sent anywhere. */
-    Local("On phone", "", "", "", listOf(ModelInfo("gemma-4-e2b", "Gemma 4 (on this phone)", false))),
+    Local("On phone", "", "", "", listOf(ModelInfo("gemma-4-e2b", "Gemma 4 (on this phone)", false)), ownKey = false),
     ;
 
-    val model: String get() = defaults.first().id
+    /** The first built-in model, or "" when the provider has none (Other). */
+    val model: String get() = defaults.firstOrNull()?.id.orEmpty()
+
+    companion object {
+        /** The bring-your-own-key providers, in the order the picker shows them. */
+        val ownKeyProviders: List<Provider> get() = entries.filter { it.ownKey }
+    }
 }
 
 /** A folder the AI is allowed to use: on the phone, or an SMB share on a NAS. */
@@ -138,6 +223,17 @@ class AppGraph(context: Context) {
                     extraHeaders = { mapOf("x-request-id" to id) },
                 ).complete(system, messages, tools)
             }
+            if (p.format == AiFormat.OpenAi) {
+                return OpenAiClient(
+                    http,
+                    apiKey = { keyFor(p) },
+                    model = modelFor(p),
+                    baseUrl = baseUrlFor(p),
+                    // OpenAI's newer models refuse max_tokens.
+                    maxTokensField = if (p == Provider.OpenAI) "max_completion_tokens" else "max_tokens",
+                    extraHeaders = { if (p == Provider.OpenRouter) mapOf("X-Title" to "File Agent") else emptyMap() },
+                ).complete(system, messages, tools)
+            }
             return AnthropicClient(
                 http,
                 apiKey = { keyFor(p) },
@@ -149,7 +245,14 @@ class AppGraph(context: Context) {
     }
 
     /** Which models each provider has, fetched live. */
-    val models = ModelCatalog(http, prefs)
+    val models = ModelCatalog(http, prefs) { baseUrlFor(it) }
+
+    /** Where to send requests for [p]. For Other it's the address the user typed, e.g. https://api.together.xyz/v1. */
+    fun baseUrlFor(p: Provider): String = if (p == Provider.Custom) customBaseUrl else p.baseUrl
+
+    var customBaseUrl: String
+        get() = prefs.getString("base_url_Custom", "") ?: ""
+        set(v) = prefs.edit().putString("base_url_Custom", v.trim().trimEnd('/')).commit().let { }
 
     /** The model id to send for [p]: the user's choice, or the provider's first model. */
     fun modelFor(p: Provider): String {
@@ -370,20 +473,20 @@ class AppGraph(context: Context) {
     }
 
     fun setKey(p: Provider, key: String) {
-        if (p == Provider.Local || p == Provider.Hosted) return // no key to save
+        if (!p.ownKey) return // no key to save
         // commit(), not apply(): the key is on disk before this returns, even if the app is closed straight away.
         prefs.edit().putString("api_key_${p.name}", Vault.seal(key.trim())).putString("own_key_provider", p.name).commit()
     }
 
-    /** The own-key AI the user last saved a key for (Claude or DeepSeek), so the sheet opens on it. */
+    /** The own-key AI the user last saved a key for, so the sheet opens on it. */
     val ownKeyProvider: Provider
-        get() = runCatching { Provider.valueOf(prefs.getString("own_key_provider", null) ?: "") }.getOrNull()
-            ?: listOf(Provider.Claude, Provider.DeepSeek).firstOrNull { keyFor(it).isNotBlank() }
+        get() = runCatching { Provider.valueOf(prefs.getString("own_key_provider", null) ?: "") }.getOrNull()?.takeIf { it.ownKey }
+            ?: Provider.ownKeyProviders.firstOrNull { keyFor(it).isNotBlank() }
             ?: Provider.DeepSeek
 
     /** One-time: lock AI keys and NAS passwords that older builds saved as plain text. */
     private fun sealSecrets() {
-        Provider.entries.filter { it != Provider.Local && it != Provider.Hosted }.forEach { p ->
+        Provider.ownKeyProviders.forEach { p ->
             val plain = keyFor(p)
             val raw = prefs.getString("api_key_${p.name}", null)
             if (plain.isNotEmpty() && (raw == null || !Vault.isSealed(raw))) setKey(p, plain)

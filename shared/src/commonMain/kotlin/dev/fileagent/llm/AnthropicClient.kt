@@ -45,7 +45,7 @@ class AnthropicClient(
             put("max_tokens", maxTokens)
             put("system", system)
             if (disableThinking) putJsonObject("thinking") { put("type", "disabled") }
-            putJsonArray("messages") { messages.forEach { add(it) } }
+            putJsonArray("messages") { messages.forEach { add(withoutOpenAiExtras(it)) } }
             putJsonArray("tools") {
                 tools.forEach { t ->
                     addJsonObject {
@@ -90,6 +90,14 @@ class AnthropicClient(
             rawContent = content,
             stopReason = root["stop_reason"]?.jsonPrimitive?.content,
         )
+    }
+
+    /** A chat started on Gemini keeps data in tool_use blocks that Anthropic-format APIs refuse. */
+    private fun withoutOpenAiExtras(m: JsonObject): JsonObject {
+        val content = m["content"] as? JsonArray ?: return m
+        if (content.none { it is JsonObject && OpenAiClient.EXTRA in it }) return m
+        val clean = content.map { b -> if (b is JsonObject && OpenAiClient.EXTRA in b) JsonObject(b - OpenAiClient.EXTRA) else b }
+        return JsonObject(m + ("content" to JsonArray(clean)))
     }
 
     /** Pulls the plain message out of an error body (Anthropic or DeepSeek shape). */
