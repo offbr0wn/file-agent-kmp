@@ -54,9 +54,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import dev.fileagent.app.AgentViewModel
 import dev.fileagent.app.PlaceConfig
-import dev.fileagent.app.UiState
+import dev.fileagent.app.chat.ChatIntent
+import dev.fileagent.app.chat.ChatState
 import dev.fileagent.app.files.FilesEffect
 import dev.fileagent.app.files.FilesIntent
 import dev.fileagent.app.files.FilesState
@@ -67,7 +67,7 @@ import dev.fileagent.fs.FileEntry
 
 /** Hooks the file manager up to its [FilesViewModel] and to the app (viewer, places, closing). */
 @Composable
-fun FilesRoute(app: AgentViewModel, s: UiState, nas: NasUi, vm: FilesViewModel = viewModel(factory = FilesViewModel.Factory)) {
+fun FilesRoute(chat: ChatUi, s: ChatState, nas: NasUi, vm: FilesViewModel = viewModel(factory = FilesViewModel.Factory)) {
     val files by vm.state.collectAsStateWithLifecycle()
     // Once per opening (not again after a rotation): start fresh in the last folder.
     var opened by rememberSaveable { mutableStateOf(false) }
@@ -81,11 +81,11 @@ fun FilesRoute(app: AgentViewModel, s: UiState, nas: NasUi, vm: FilesViewModel =
     LaunchedEffect(vm) {
         vm.effects.collect { effect ->
             when (effect) {
-                FilesEffect.Close -> app.showFiles(false)
+                FilesEffect.Close -> chat.onIntent(ChatIntent.ShowFiles(false))
             }
         }
     }
-    FilesScreen(files, s.places, nas.state.offline, vm::onIntent, onView = LocalFileViewer.current, localFile = app::localFileFor)
+    FilesScreen(files, s.places, nas.state.offline, vm::onIntent, onView = LocalFileViewer.current, localFile = chat.localFileFor)
 }
 
 /**

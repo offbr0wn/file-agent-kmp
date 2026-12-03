@@ -137,17 +137,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
-import dev.fileagent.app.AgentViewModel
 import dev.fileagent.app.ChatItem
 import dev.fileagent.app.FoundNas
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.Provider
 import dev.fileagent.app.R
-import dev.fileagent.app.UiState
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.account.AccountViewModel
 import dev.fileagent.app.ai.AiIntent
 import dev.fileagent.app.ai.AiViewModel
+import dev.fileagent.app.chat.ChatIntent
+import dev.fileagent.app.chat.ChatState
+import dev.fileagent.app.chat.ChatViewModel
 import dev.fileagent.app.nas.NasIntent
 import dev.fileagent.app.nas.NasViewModel
 import dev.fileagent.app.settings.SettingsIntent
@@ -162,7 +163,7 @@ private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
 @Composable
 fun AgentScreen(
-    vm: AgentViewModel,
+    chatVm: ChatViewModel,
     hasAccess: Boolean,
     onGrantAccess: () -> Unit,
     viewer: ViewerViewModel = viewModel(factory = ViewerViewModel.Factory),
@@ -175,7 +176,8 @@ fun AgentScreen(
     val ai = AiUi(aiState, aiVm::onIntent)
     val settingsState by settingsVm.state.collectAsStateWithLifecycle()
     val settings = SettingsUi(settingsState, settingsVm::onIntent)
-    val s by vm.state.collectAsStateWithLifecycle()
+    val s by chatVm.state.collectAsStateWithLifecycle()
+    val chat = remember(chatVm) { ChatUi(chatVm::onIntent, chatVm::phoneFolders, chatVm::localFileFor) }
     val nasState by nasVm.state.collectAsStateWithLifecycle()
     val nas = NasUi(nasState, nasVm::onIntent)
     val accountState by accountVm.state.collectAsStateWithLifecycle()
@@ -190,11 +192,11 @@ fun AgentScreen(
     ) {
         Box(Modifier.fillMaxSize().background(c.page)) {
             when {
-                !settings.state.onboarded -> Welcome(vm, s, ai, account, settings, hasAccess, onGrantAccess)
+                !settings.state.onboarded -> Welcome(chat, s, ai, account, settings, hasAccess, onGrantAccess)
                 !hasAccess -> Gate(onGrantAccess)
-                s.showSettings -> SettingsScreen(vm, s, nas, ai, account, settings)
-                s.showFiles -> FilesRoute(vm, s, nas)
-                else -> ChatShell(vm, s, nas, ai, account, settings)
+                s.showSettings -> SettingsScreen(chat, s, nas, ai, account, settings)
+                s.showFiles -> FilesRoute(chat, s, nas)
+                else -> ChatShell(chat, s, nas, ai, account, settings)
             }
             // The built-in viewer sits over whatever screen opened it.
             ViewerRoute(viewer)
@@ -531,7 +533,7 @@ private fun GateLine(icon: ImageVector, text: String) {
 // ---- chat shell --------------------------------------------------------------------
 
 @Composable
-private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, ai: AiUi, account: AccountUi, settings: SettingsUi) {
+private fun ChatShell(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, account: AccountUi, settings: SettingsUi) {
     val c = LocalSui.current
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -552,19 +554,19 @@ private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, ai: AiUi, acco
     fun send(text: String, images: List<Uri>) {
         when {
             s.chatPlaces.isEmpty() -> showFolders = true
-            !s.hasApiKey -> vm.showSettings(true)
-            else -> vm.send(text, images)
+            !s.hasApiKey -> chat.onIntent(ChatIntent.ShowSettings(true))
+            else -> chat.onIntent(ChatIntent.Send(text, images))
         }
     }
 
     // The picked model can't see pictures: move to one that can, or open Settings.
     fun switchToVision() {
         val m = ai.state.modelsFor(s.provider).firstOrNull { it.vision == true }
-        if (m != null) ai.onIntent(AiIntent.SetModel(s.provider, m.id)) else vm.showSettings(true)
+        if (m != null) ai.onIntent(AiIntent.SetModel(s.provider, m.id)) else chat.onIntent(ChatIntent.ShowSettings(true))
     }
 
     fun quick() {
-        if (!vm.quickSort()) showFolders = true
+        if (s.chatPlaces.isEmpty()) showFolders = true else chat.onIntent(ChatIntent.QuickSort)
     }
 
     ModalNavigationDrawer(
@@ -578,20 +580,20 @@ private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, ai: AiUi, acco
                 Sidebar(
                     s,
                     onNew = {
-                        vm.newChat()
+                        chat.onIntent(ChatIntent.NewChat)
                         close()
                     },
                     onOpen = {
-                        vm.openChat(it)
+                        chat.onIntent(ChatIntent.OpenChat(it))
                         close()
                     },
-                    onDelete = vm::deleteChat,
+                    onDelete = { chat.onIntent(ChatIntent.DeleteChat(it)) },
                     onFiles = {
-                        vm.showFiles(true)
+                        chat.onIntent(ChatIntent.ShowFiles(true))
                         close()
                     },
                     onSettings = {
-                        vm.showSettings(true)
+                        chat.onIntent(ChatIntent.ShowSettings(true))
                         close()
                     },
                 )
@@ -602,7 +604,7 @@ private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, ai: AiUi, acco
             TopBar(
                 title = if (s.items.isEmpty()) "" else s.title,
                 onMenu = { scope.launch { drawer.open() } },
-                onNew = vm::newChat,
+                onNew = { chat.onIntent(ChatIntent.NewChat) },
                 newEnabled = !s.busy && s.items.isNotEmpty(),
                 usage = if (s.provider == dev.fileagent.app.Provider.Hosted && account.state.hosted.signedUp) {
                     { UsagePill(account.state.hosted) { account.onIntent(AccountIntent.OpenUsage) } }
@@ -612,9 +614,9 @@ private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, ai: AiUi, acco
             )
             Box(Modifier.weight(1f)) {
                 if (s.items.isEmpty() && !s.busy) {
-                    Home(vm, s, nas, settings, onSend = { send(it, emptyList()) }, onQuick = ::quick, onFolders = { showFolders = true })
+                    Home(chat, s, nas, settings, onSend = { send(it, emptyList()) }, onQuick = ::quick, onFolders = { showFolders = true })
                 } else {
-                    Thread(vm, s, account, settings, speak)
+                    Thread(chat, s, account, settings, speak)
                 }
             }
             Composer(
@@ -627,13 +629,13 @@ private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, ai: AiUi, acco
         }
     }
 
-    if (showFolders) FoldersSheet(vm, s, nas, onClose = { showFolders = false })
+    if (showFolders) FoldersSheet(chat, s, nas, onClose = { showFolders = false })
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Sidebar(
-    s: UiState,
+    s: ChatState,
     onNew: () -> Unit,
     onOpen: (String) -> Unit,
     onDelete: (String) -> Unit,
@@ -784,8 +786,8 @@ private fun UsagePill(hosted: dev.fileagent.app.HostedState, onClick: () -> Unit
 
 @Composable
 private fun Home(
-    vm: AgentViewModel,
-    s: UiState,
+    chat: ChatUi,
+    s: ChatState,
     nasUi: NasUi,
     settings: SettingsUi,
     onSend: (String) -> Unit,
@@ -908,17 +910,17 @@ private fun Home(
         }
 
         if (!s.hasApiKey) {
-            PillButton("Set up AI to chat", { vm.showSettings(true) }, icon = Icons.Outlined.ChatBubbleOutline)
+            PillButton("Set up AI to chat", { chat.onIntent(ChatIntent.ShowSettings(true)) }, icon = Icons.Outlined.ChatBubbleOutline)
         }
     }
 
-    connect?.let { f -> NasConnectSheet(vm, s, nasUi, f.name, f.host, onClose = { connect = null }) }
+    connect?.let { f -> NasConnectSheet(chat, s, nasUi, f.name, f.host, onClose = { connect = null }) }
 }
 
 // ---- thread --------------------------------------------------------------------------
 
 @Composable
-private fun Thread(vm: AgentViewModel, s: UiState, account: AccountUi, settings: SettingsUi, speak: ((String) -> Unit)?) {
+private fun Thread(chat: ChatUi, s: ChatState, account: AccountUi, settings: SettingsUi, speak: ((String) -> Unit)?) {
     val list = rememberLazyListState()
     val pendingIndex = s.items.indexOfLast { it.kind == "plan" && it.status == "pending" }
     val openPlan = s.plan
@@ -961,13 +963,19 @@ private fun Thread(vm: AgentViewModel, s: UiState, account: AccountUi, settings:
         s.items.forEachIndexed { index, item ->
             when (item.kind) {
                 "user" -> item { UserBubble(item.text, item.images) }
-                "assistant" -> replyAt[index]?.let { text -> item { AssistantText(text, speak, onReport = vm::reportReply) } }
+                "assistant" -> replyAt[index]?.let { text ->
+                    item { AssistantText(text, speak, onReport = { text, done -> chat.onIntent(ChatIntent.Report(text, done)) }) }
+                }
                 "activity" -> item { Steps(item) }
                 "error" -> item {
-                    ErrorRow(item.text, onNewChat = vm::newChat, onGetMessages = { account.onIntent(AccountIntent.OpenUsage) })
+                    ErrorRow(item.text, onNewChat = {
+                        chat.onIntent(ChatIntent.NewChat)
+                    }, onGetMessages = { account.onIntent(AccountIntent.OpenUsage) })
                 }
                 "files" -> item {
-                    FilesGrid(vm, item.text, item.images, item.picked.toSet(), enabled = !s.busy) { vm.setPicked(index, it.toList()) }
+                    FilesGrid(chat, item.text, item.images, item.picked.toSet(), enabled = !s.busy) {
+                        chat.onIntent(ChatIntent.SetPicked(index, it.toList()))
+                    }
                 }
                 "note" -> item {
                     val canEmpty = "in bin" in item.text && index == lastBinNote && !binEmptiedAfter
@@ -976,7 +984,7 @@ private fun Thread(vm: AgentViewModel, s: UiState, account: AccountUi, settings:
                 "plan" -> if (index == pendingIndex && openPlan != null) {
                     item {
                         PlanCard(
-                            vm,
+                            chat,
                             openPlan,
                             s.selected,
                             enabled = !s.busy && s.applying == null,
@@ -1269,7 +1277,7 @@ private fun Steps(item: ChatItem) {
  */
 @Composable
 private fun FilesGrid(
-    vm: AgentViewModel,
+    chat: ChatUi,
     title: String,
     paths: List<String>,
     picks: Set<String>,
@@ -1319,7 +1327,7 @@ private fun FilesGrid(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { path ->
                     FileCell(
-                        vm,
+                        chat,
                         path,
                         on = path in picked,
                         modifier = Modifier.weight(1f),
@@ -1353,7 +1361,7 @@ private fun FilesGrid(
                     modifier = Modifier.weight(1f),
                 )
                 InkButton("Move to bin", {
-                    vm.binPicked(paths.filter { it in picked })
+                    chat.onIntent(ChatIntent.BinPicked(paths.filter { it in picked }))
                 }, Modifier.width(170.dp), enabled = enabled, arrow = false)
             }
         }
@@ -1361,12 +1369,12 @@ private fun FilesGrid(
 }
 
 @Composable
-private fun FileCell(vm: AgentViewModel, path: String, on: Boolean, modifier: Modifier, onOpen: () -> Unit, onTick: () -> Unit) {
+private fun FileCell(chat: ChatUi, path: String, on: Boolean, modifier: Modifier, onOpen: () -> Unit, onTick: () -> Unit) {
     val c = LocalSui.current
     val ctx = LocalContext.current
     val name = path.substringAfterLast('/')
     val ext = name.substringAfterLast('.', "").lowercase()
-    val file = remember(path) { vm.localFileFor(path) }
+    val file = remember(path) { chat.localFileFor(path) }
     val px = with(LocalDensity.current) { 160.dp.roundToPx() }
     val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, path) {
         value = file?.let { loadFileThumb(ctx, it, px) }
@@ -1528,7 +1536,7 @@ private fun PlannedAction.destination(): String? = when (this) {
  */
 @Composable
 private fun PlanCard(
-    vm: AgentViewModel,
+    chat: ChatUi,
     plan: Plan,
     selected: Set<Int>,
     enabled: Boolean,
@@ -1602,7 +1610,7 @@ private fun PlanCard(
                         style = SuiType.labelSm,
                         color = c.textSub,
                         modifier = Modifier.clip(SuiShape.pill).clickable(enabled = enabled) {
-                            vm.toggleGroup(rows.map { it.index })
+                            chat.onIntent(ChatIntent.ToggleGroup(rows.map { it.index }))
                         }.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 },
@@ -1620,9 +1628,9 @@ private fun PlanCard(
                     name,
                     meta,
                     leading = {
-                        if (a is PlannedAction.Mkdir) IconTile(Icons.Outlined.Folder) else FileTile(name, vm.localFileFor(path))
+                        if (a is PlannedAction.Mkdir) IconTile(Icons.Outlined.Folder) else FileTile(name, chat.localFileFor(path))
                     },
-                    onClick = if (enabled) ({ vm.toggle(i) }) else null,
+                    onClick = if (enabled) ({ chat.onIntent(ChatIntent.Toggle(i)) }) else null,
                     trailing = { RoundTick(i in selected) },
                 )
             }
@@ -1656,12 +1664,12 @@ private fun PlanCard(
                     } else {
                         "$verb ($ticked)"
                     },
-                    vm::applyPlan,
+                    { chat.onIntent(ChatIntent.ApplyPlan) },
                     enabled = enabled && ticked > 0,
                     icon = if (deletes > 0) Icons.Outlined.DeleteOutline else null,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    InkTextButton("Not now", vm::discardPlan)
+                    InkTextButton("Not now", { chat.onIntent(ChatIntent.DiscardPlan) })
                     Spacer(Modifier.weight(1f))
                     Text("Undo any time", style = SuiType.bodySm, color = Ink.copy(alpha = 0.75f))
                 }
@@ -1701,7 +1709,7 @@ private fun PlanClosed(item: ChatItem) {
 
 @Composable
 private fun Composer(
-    s: UiState,
+    s: ChatState,
     placeholder: String,
     onSend: (String, List<Uri>) -> Unit,
     onFolders: () -> Unit,
@@ -1832,7 +1840,7 @@ private fun Composer(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FoldersSheet(vm: AgentViewModel, s: UiState, nasUi: NasUi, onClose: () -> Unit) {
+private fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, onClose: () -> Unit) {
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var page by remember { mutableStateOf("list") } // list, phone, nas
@@ -1851,7 +1859,7 @@ private fun FoldersSheet(vm: AgentViewModel, s: UiState, nasUi: NasUi, onClose: 
             when (page) {
                 "phone" -> {
                     SheetHeader("Add a phone folder", onBack = { page = "list" })
-                    PhoneFolderPicker(vm) { page = "list" }
+                    PhoneFolderPicker(chat) { page = "list" }
                 }
                 "nas" -> {
                     SheetHeader("Local network", "Looking for drives on your Wi-Fi", onBack = { page = "list" })
@@ -1876,7 +1884,7 @@ private fun FoldersSheet(vm: AgentViewModel, s: UiState, nasUi: NasUi, onClose: 
                                     p.name,
                                     if (offline(p)) "Offline. Not on this network." else p.description,
                                     leading = { IconTile(if (p.type == "smb") Icons.Outlined.Dns else Icons.Outlined.PhoneAndroid) },
-                                    onClick = { vm.toggleChatPlace(p.name) },
+                                    onClick = { chat.onIntent(ChatIntent.ToggleChatPlace(p.name)) },
                                     trailing = { RoundTick(on) },
                                 )
                             }
@@ -1929,7 +1937,7 @@ private fun FoldersSheet(vm: AgentViewModel, s: UiState, nasUi: NasUi, onClose: 
     }
 
     connect?.let { f ->
-        NasConnectSheet(vm, s, nasUi, f.name, f.host, onClose = {
+        NasConnectSheet(chat, s, nasUi, f.name, f.host, onClose = {
             connect = null
             if (f.host.isNotEmpty()) page = "list"
         })
@@ -2007,7 +2015,7 @@ private fun NasScanList(scanning: Boolean, nas: List<FoundNas>, onPick: (FoundNa
 /** Sign in to a NAS, tick the shares to use, save them as places. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NasConnectSheet(vm: AgentViewModel, s: UiState, nas: NasUi, foundName: String, foundHost: String, onClose: () -> Unit) {
+private fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: String, foundHost: String, onClose: () -> Unit) {
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(foundName.ifBlank { "NAS" }) }
@@ -2044,8 +2052,10 @@ private fun NasConnectSheet(vm: AgentViewModel, s: UiState, nas: NasUi, foundNam
             // Folders are called by their share name. Add the NAS name only if that name is taken.
             val clash = s.places.any { it.name == share && !(it.type == "smb" && it.host == host.trim() && it.share == share) }
             val placeName = if (clash) "${server.ifBlank { host.trim() }} $share" else share
-            error =
-                vm.addPlace(
+            error = ChatViewModel.placeProblem(placeName)
+            if (error != null) return
+            chat.onIntent(
+                ChatIntent.AddPlace(
                     PlaceConfig(
                         name = placeName,
                         type = "smb",
@@ -2055,8 +2065,8 @@ private fun NasConnectSheet(vm: AgentViewModel, s: UiState, nas: NasUi, foundNam
                         password = password,
                         server = server,
                     ),
-                )
-            if (error != null) return
+                ),
+            )
         }
         onClose()
     }
@@ -2172,17 +2182,17 @@ private fun Field(
 }
 
 @Composable
-private fun PhoneFolderPicker(vm: AgentViewModel, onAdded: () -> Unit) {
+private fun PhoneFolderPicker(chat: ChatUi, onAdded: () -> Unit) {
     val c = LocalSui.current
     var custom by remember { mutableStateOf("") }
-    val folders = remember { vm.phoneFolders() }
+    val folders = remember { chat.phoneFolders() }
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
         PlainRow(
             "Whole phone",
             "All folders. App data stays blocked.",
             leading = { IconTile(Icons.Outlined.PhoneAndroid) },
             onClick = {
-                vm.addPlace(PlaceConfig(name = "Phone", type = "local", localPath = ""))
+                chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = "Phone", type = "local", localPath = "")))
                 onAdded()
             },
             trailing = { Icon(Icons.Outlined.Add, null, tint = c.textSoft) },
@@ -2192,7 +2202,7 @@ private fun PhoneFolderPicker(vm: AgentViewModel, onAdded: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             PillButton("Add", {
                 val path = custom.trim().trim('/')
-                vm.addPlace(PlaceConfig(name = path.substringAfterLast('/'), type = "local", localPath = path))
+                chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = path.substringAfterLast('/'), type = "local", localPath = path)))
                 onAdded()
             }, small = true, enabled = custom.isNotBlank())
         }
@@ -2202,7 +2212,7 @@ private fun PhoneFolderPicker(vm: AgentViewModel, onAdded: () -> Unit) {
                 null,
                 leading = { IconTile(Icons.Outlined.Folder) },
                 onClick = {
-                    vm.addPlace(PlaceConfig(name = folder, type = "local", localPath = folder))
+                    chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = folder, type = "local", localPath = folder)))
                     onAdded()
                 },
                 trailing = { Icon(Icons.Outlined.Add, null, tint = c.textSoft) },
@@ -2214,7 +2224,7 @@ private fun PhoneFolderPicker(vm: AgentViewModel, onAdded: () -> Unit) {
 // ---- settings -------------------------------------------------------------------------
 
 @Composable
-private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, ai: AiUi, account: AccountUi, settings: SettingsUi) {
+private fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, account: AccountUi, settings: SettingsUi) {
     LaunchedEffect(Unit) { settings.onIntent(SettingsIntent.CountBin) }
     val c = LocalSui.current
     // Load plan, messages left and payment links, so Get Plus is ready to tap.
@@ -2230,11 +2240,11 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, ai: AiUi,
     var confirmDelete by remember { mutableStateOf(false) }
     val activity = LocalContext.current.findActivity()
     val (files, bytes) = settings.state.bin ?: (0 to 0L)
-    BackHandler { vm.showSettings(false) }
+    BackHandler { chat.onIntent(ChatIntent.ShowSettings(false)) }
 
     Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(Icons.Outlined.ArrowBack, "Back") { vm.showSettings(false) }
+            IconButton(Icons.Outlined.ArrowBack, "Back") { chat.onIntent(ChatIntent.ShowSettings(false)) }
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = SuiSpace.page, vertical = 8.dp),
@@ -2480,13 +2490,13 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, ai: AiUi,
                 SectionLabel("Memory")
                 ListCard { SettingRow("Things File Agent remembers", "${s.memory.size}") { showMemory = true } }
             }
-            if (s.undo.isNotEmpty()) PillButton("Undo last change", vm::undoLast, icon = Icons.Outlined.Undo)
+            if (s.undo.isNotEmpty()) PillButton("Undo last change", { chat.onIntent(ChatIntent.UndoLast) }, icon = Icons.Outlined.Undo)
         }
     }
 
     if (showKey) KeySheet(ai, account) { showKey = false }
-    if (showFolders) FoldersSheet(vm, s, nas) { showFolders = false }
-    if (showMemory) MemorySheet(vm, s) { showMemory = false }
+    if (showFolders) FoldersSheet(chat, s, nas) { showFolders = false }
+    if (showMemory) MemorySheet(chat, s) { showMemory = false }
     if (confirmBackupOff) {
         AlertDialog(
             onDismissRequest = { confirmBackupOff = false },
@@ -2938,7 +2948,7 @@ private fun KeySheet(ai: AiUi, account: AccountUi, onClose: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MemorySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
+private fun MemorySheet(chat: ChatUi, s: ChatState, onClose: () -> Unit) {
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var fact by remember { mutableStateOf("") }
@@ -2962,7 +2972,7 @@ private fun MemorySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                     if (i > 0) ListDivider(inset = 0.dp)
                     Row(Modifier.fillMaxWidth().heightIn(min = SuiSpace.row), verticalAlignment = Alignment.CenterVertically) {
                         Text(m, style = SuiType.body, color = c.text, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-                        IconButton(Icons.Outlined.Close, "Forget") { vm.removeMemory(m) }
+                        IconButton(Icons.Outlined.Close, "Forget") { chat.onIntent(ChatIntent.RemoveMemory(m)) }
                     }
                 }
             }
@@ -2970,7 +2980,7 @@ private fun MemorySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                 Field(fact, { fact = it }, "Add a fact", modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
                 PillButton("Add", {
-                    vm.addMemory(fact)
+                    chat.onIntent(ChatIntent.AddMemory(fact))
                     fact = ""
                 }, small = true, enabled = fact.isNotBlank())
             }
@@ -3036,8 +3046,8 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun Welcome(
-    vm: AgentViewModel,
-    s: UiState,
+    chat: ChatUi,
+    s: ChatState,
     ai: AiUi,
     account: AccountUi,
     settings: SettingsUi,
@@ -3082,7 +3092,7 @@ private fun Welcome(
         }
         1 -> BoldAccess(granted = hasAccess, onGrant = { if (hasAccess) step++ else onGrantAccess() }, onBack = back, step = 2)
         2 -> {
-            val folders = remember(hasAccess) { vm.phoneFolders() }
+            val folders = remember(hasAccess) { chat.phoneFolders() }
             val picked = s.places.count { it.type == "local" }
             BoldStep(
                 "Where should",
@@ -3114,7 +3124,7 @@ private fun Welcome(
                             folder,
                             null,
                             leading = { IconTile(Icons.Outlined.Folder) },
-                            onClick = { vm.togglePhoneFolder(folder) },
+                            onClick = { chat.onIntent(ChatIntent.TogglePhoneFolder(folder)) },
                             trailing = { RoundTick(on) },
                         )
                     }
