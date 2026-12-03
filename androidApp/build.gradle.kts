@@ -77,7 +77,14 @@ android {
     buildTypes {
         release {
             // Signing is set per version below. A build-type key would win over them.
-            isMinifyEnabled = false
+            // R8 shrinks and obfuscates the code. Play flags apps whose code isn't obfuscated, and
+            // it makes the download smaller. Keep rules for libraries that need them are in
+            // proguard-rules.pro. The mapping file goes to Play with each upload so crashes stay readable.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Puts native symbol tables in the bundle so Play can read crashes in native code.
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
     }
     // GitHub version: the fixed key, so updates install over earlier builds.
