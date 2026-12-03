@@ -69,7 +69,13 @@ import dev.fileagent.fs.FileEntry
 
 /** Hooks the file manager up to its [FilesViewModel] and to the app (viewer, places, closing). */
 @Composable
-fun FilesRoute(chat: ChatUi, s: ChatState, nas: NasUi, vm: FilesViewModel = viewModel(factory = FilesViewModel.Factory)) {
+fun FilesRoute(
+    chat: ChatUi,
+    s: ChatState,
+    nas: NasUi,
+    tabs: @Composable () -> Unit = {},
+    vm: FilesViewModel = viewModel(factory = FilesViewModel.Factory),
+) {
     val files by vm.state.collectAsStateWithLifecycle()
     // Once per opening (not again after a rotation): start fresh in the last folder.
     var opened by rememberSaveable { mutableStateOf(false) }
@@ -87,7 +93,15 @@ fun FilesRoute(chat: ChatUi, s: ChatState, nas: NasUi, vm: FilesViewModel = view
             }
         }
     }
-    FilesScreen(files, s.places, nas.state.offline, vm::onIntent, onView = LocalFileViewer.current, localFile = chat.localFileFor)
+    FilesScreen(
+        files,
+        s.places,
+        nas.state.offline,
+        vm::onIntent,
+        onView = LocalFileViewer.current,
+        localFile = chat.localFileFor,
+        tabs = tabs,
+    )
 }
 
 /**
@@ -103,6 +117,7 @@ fun FilesScreen(
     onIntent: (FilesIntent) -> Unit,
     onView: (String) -> Unit,
     localFile: (String) -> java.io.File?,
+    tabs: @Composable () -> Unit = {},
 ) {
     val c = LocalSui.current
     val atRoot = s.atRoot
@@ -115,13 +130,16 @@ fun FilesScreen(
     Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
         // ---- top bar
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BarIcon(
-                if (picking) Icons.Outlined.Close else Icons.Outlined.ArrowBack,
-                if (picking) stringResource(R.string.files_clear_picks) else stringResource(R.string.settings_back),
-            ) {
-                back()
+            // Files is a tab now, so the list of places has no back arrow.
+            if (picking || !atRoot) {
+                BarIcon(
+                    if (picking) Icons.Outlined.Close else Icons.Outlined.ArrowBack,
+                    if (picking) stringResource(R.string.files_clear_picks) else stringResource(R.string.settings_back),
+                ) {
+                    back()
+                }
             }
-            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+            Column(Modifier.weight(1f).padding(horizontal = if (picking || !atRoot) 4.dp else 12.dp)) {
                 Text(
                     when {
                         picking -> stringResource(R.string.chat_picked, s.picked.size)
@@ -295,6 +313,7 @@ fun FilesScreen(
                 )
             }
         }
+        tabs()
     }
 
     s.nameDialog?.let { d ->

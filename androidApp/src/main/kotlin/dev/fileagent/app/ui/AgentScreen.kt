@@ -18,6 +18,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.account.AccountViewModel
 import dev.fileagent.app.ai.AiViewModel
+import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatViewModel
 import dev.fileagent.app.nas.NasViewModel
 import dev.fileagent.app.settings.SettingsIntent
@@ -59,12 +60,17 @@ fun AgentScreen(
         LocalFileViewer provides { path -> viewer.onIntent(ViewerIntent.Open(path)) },
     ) {
         Box(Modifier.fillMaxSize().background(c.page)) {
+            val tabs: @Composable () -> Unit = {
+                MainTabs(if (s.showFiles) MainTab.Files else MainTab.Chat) { tab ->
+                    chat.onIntent(ChatIntent.ShowFiles(tab == MainTab.Files))
+                }
+            }
             when {
                 !settings.state.onboarded -> Welcome(chat, s, ai, account, settings, hasAccess, onGrantAccess)
                 !hasAccess -> Gate(onGrantAccess)
                 s.showSettings -> SettingsScreen(chat, s, nas, ai, account, settings)
-                s.showFiles -> FilesRoute(chat, s, nas)
-                else -> ChatShell(chat, s, nas, ai, account, settings)
+                s.showFiles -> FilesRoute(chat, s, nas, tabs)
+                else -> ChatShell(chat, s, nas, ai, account, settings, tabs)
             }
             // The built-in viewer sits over whatever screen opened it.
             ViewerRoute(viewer)

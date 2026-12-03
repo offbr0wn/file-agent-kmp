@@ -36,6 +36,7 @@
     <string name="chat_ask_file_agent">Ask File Agent</string>
     <string name="chat_new_chat">New chat</string>
     <string name="chat_files">Files</string>
+    <string name="tabs_chat">Chat</string>
     <string name="chat_recents">Recents</string>
     <string name="chat_your_chats_will_show_up">Your chats will show up here.</string>
     <string name="chat_long_press_a_chat_to">Long-press a chat to delete it.</string>
