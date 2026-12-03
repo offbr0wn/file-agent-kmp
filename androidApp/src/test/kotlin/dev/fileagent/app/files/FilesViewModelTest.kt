@@ -56,6 +56,9 @@ class FilesViewModelTest {
             undone += batch
             return emptyList()
         }
+
+        override fun walk(root: String, max: Int): List<FileEntry> =
+            tree.filterKeys { it == root || it.startsWith("$root/") }.values.flatten().filter { !it.isDir }
     }
 
     private val repo = FakeRepo()
@@ -221,6 +224,37 @@ class FilesViewModelTest {
         send(FilesIntent.Browse("Phone"), FilesIntent.TogglePick("Phone/A"), FilesIntent.TogglePick("Phone/a.txt"), FilesIntent.SharePicked)
         assertEquals(FilesEffect.Share(listOf("Phone/a.txt")), vm.effects.first())
         assertTrue(state.picked.isEmpty())
+    }
+
+    @Test
+    fun homeCountsPlacesAndShowsNewestFiles() {
+        repo.tree["Phone"] = listOf(dir("Phone/A"), FileEntry("Phone/old.txt", "old.txt", false, 1, 10))
+        repo.tree["Phone/A"] = listOf(FileEntry("Phone/A/new.jpg", "new.jpg", false, 1, 99))
+        send(FilesIntent.Opened)
+        assertEquals(mapOf("Phone" to 2), state.counts)
+        assertEquals(listOf("new.jpg", "old.txt"), state.recent.map { it.name })
+        assertTrue(!state.indexing)
+    }
+
+    @Test
+    fun searchAndQuickFiltersLookInEveryFolder() {
+        repo.tree["Phone"] = listOf(dir("Phone/A"), FileEntry("Phone/Big.mp4", "Big.mp4", false, 200L shl 20, 1))
+        repo.tree["Phone/A"] = listOf(FileEntry("Phone/A/beach.jpg", "beach.jpg", false, 1, 2))
+        send(FilesIntent.Opened, FilesIntent.Search("BEA"))
+        assertEquals(listOf("beach.jpg"), state.found!!.map { it.name })
+        send(FilesIntent.Search(""), FilesIntent.Find(FindFilter.BigFiles))
+        assertEquals(listOf("Big.mp4"), state.found!!.map { it.name })
+        send(FilesIntent.Find(FindFilter.BigFiles))
+        assertNull(state.found)
+    }
+
+    @Test
+    fun backAtTheTopClearsTheSearchFirst() = runTest(dispatcher) {
+        send(FilesIntent.Opened, FilesIntent.Search("a"), FilesIntent.Back)
+        assertEquals("", state.query)
+        assertNull(state.found)
+        send(FilesIntent.Back)
+        assertEquals(FilesEffect.Close, vm.effects.first())
     }
 }
 

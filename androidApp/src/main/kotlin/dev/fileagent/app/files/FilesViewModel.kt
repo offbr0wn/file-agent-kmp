@@ -9,6 +9,7 @@ import dev.fileagent.app.AppGraph
 import dev.fileagent.app.data.FileWorkRunner
 import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.app.mvi.MviViewModel
+import dev.fileagent.fs.FileEntry
 import dev.fileagent.fs.join
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -31,11 +32,13 @@ class FilesViewModel(
         when (intent) {
             FilesIntent.Opened -> {
                 setState { copy(picked = emptySet(), note = null) }
+                indexedAt = 0L
                 browse(current.path)
             }
             is FilesIntent.Browse -> browse(intent.path)
             FilesIntent.Back -> when {
                 current.picking -> setState { copy(picked = emptySet()) }
+                current.atRoot && current.searching -> setState { copy(query = "", find = null, found = null) }
                 current.atRoot -> sendEffect(FilesEffect.Close)
                 else -> browse(current.path.substringBeforeLast('/', ""))
             }
@@ -63,6 +66,15 @@ class FilesViewModel(
             is FilesIntent.SetKind -> setState { copy(kind = if (intent.kind == kind) null else intent.kind, picked = emptySet()) }
             FilesIntent.ToggleGrid -> setState { copy(grid = !grid) }
             FilesIntent.TidyHere -> if (!current.atRoot) sendEffect(FilesEffect.TidyFolder(current.path))
+            is FilesIntent.Search -> {
+                setState { copy(query = intent.query) }
+                refreshFound()
+            }
+            is FilesIntent.Find -> {
+                setState { copy(find = if (find == intent.filter) null else intent.filter) }
+                refreshFound()
+            }
+            FilesIntent.ClearSearch -> setState { copy(query = "", find = null, found = null) }
             FilesIntent.SharePicked -> {
                 val files = current.entries.orEmpty().filter { !it.isDir && it.path in current.picked }.map { it.path }
                 if (files.isNotEmpty()) {
@@ -71,6 +83,48 @@ class FilesViewModel(
                 }
             }
         }
+    }
+
+    /** Every file in every place, for search, quick filters and Recently added. */
+    private var index: List<FileEntry> = emptyList()
+    private var indexedAt = 0L
+
+    /** Looks through the places again when the home opens and the last look is over a minute old. */
+    private fun loadHome(places: List<FileEntry>) {
+        if (now() - indexedAt < INDEX_MAX_AGE_MS && indexedAt > 0) return
+        indexedAt = now()
+        setState { copy(indexing = true) }
+        viewModelScope.launch {
+            val counts = mutableMapOf<String, Int>()
+            val all = mutableListOf<FileEntry>()
+            for (place in places) {
+                val (count, files) = withContext(io) {
+                    runCatching { repo.list(place.path).size }.getOrNull() to repo.walk(place.path, WALK_MAX)
+                }
+                count?.let { counts[place.name] = it }
+                all += files
+                index = all.toList()
+                setState { copy(counts = counts.toMap(), recent = index.sortedByDescending { it.modifiedMillis }.take(RECENT)) }
+                refreshFound()
+            }
+            setState { copy(indexing = false) }
+        }
+    }
+
+    private fun refreshFound() {
+        val st = current
+        if (!st.searching) {
+            setState { copy(found = null) }
+            return
+        }
+        val words = st.query.trim().lowercase()
+        var hits = index.filter { words.isEmpty() || words in it.name.lowercase() }
+        hits = when (val f = st.find) {
+            null -> hits.sortedByDescending { it.modifiedMillis }
+            FindFilter.BigFiles -> hits.filter { it.sizeBytes >= BIG_FILE }.sortedByDescending { it.sizeBytes }
+            else -> hits.filter { FileKind.of(it.name) == f.kind }.sortedByDescending { it.modifiedMillis }
+        }
+        setState { copy(found = hits.take(MAX_FOUND)) }
     }
 
     /** Opens [path]. Keeps the result line when [keepNote], so it shows after a change. */
@@ -89,6 +143,7 @@ class FilesViewModel(
                     )
                 }
             }
+            if (p.isEmpty()) r.getOrNull()?.let(::loadHome)
         }
     }
 
@@ -124,6 +179,7 @@ class FilesViewModel(
     /** Runs file manager changes through the same executor as plans, so Undo works. */
     private fun run(verb: String, doneWord: String, actions: List<PlannedAction>) {
         if (current.busy != null) return
+        indexedAt = 0L // files moved: look again next time the home opens
         val total = actions.size
         setState { copy(busy = if (total > 1) "$verb 1 of $total" else verb, note = null, error = null) }
         work.run(if (total > 1) "$verb $total files…" else "$verb…", onFailure = { setState { copy(busy = null) } }) {
@@ -153,6 +209,7 @@ class FilesViewModel(
 
     private fun undoLast() {
         val last = undo.last ?: return
+        indexedAt = 0L
         work.run("Putting files back…", onFailure = { setState { copy(busy = null) } }) {
             val problems = withContext(io) { repo.undo(last) }
             undo.dropLast()
@@ -164,6 +221,12 @@ class FilesViewModel(
     }
 
     companion object {
+        private const val WALK_MAX = 5_000
+        private const val RECENT = 5
+        private const val MAX_FOUND = 200
+        private const val BIG_FILE = 100L * 1024 * 1024
+        private const val INDEX_MAX_AGE_MS = 60_000L
+
         /** Builds it from the app's graph, for `viewModel(factory = FilesViewModel.Factory)`. */
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
