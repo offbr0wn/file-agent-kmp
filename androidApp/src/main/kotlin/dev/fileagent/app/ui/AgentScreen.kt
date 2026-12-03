@@ -84,6 +84,8 @@ import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -420,7 +422,8 @@ internal fun BoldStep(
                 Text(
                     note,
                     style = SuiType.bodySm,
-                    color = ink.copy(alpha = 0.8f),
+                    // Full ink: at 80% it was 3.7:1 on the orange panel, under WCAG AA (4.5:1).
+                    color = ink,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
@@ -442,16 +445,15 @@ internal fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Un
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf("Allow access", "Ask me to tidy", "Approve the plan").forEachIndexed { i, label ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Steps still to come get an ink ring rather than a tinted fill, so their
+                        // numbers sit on the panel colour itself (4.6:1 instead of 3.6:1).
+                        val circle = Modifier.size(28.dp).clip(CircleShape)
                         Box(
-                            Modifier.size(28.dp).clip(CircleShape).background(
-                                if (i ==
-                                    0
-                                ) {
-                                    ink
-                                } else {
-                                    ink.copy(alpha = 0.15f)
-                                },
-                            ),
+                            if (i == 0) {
+                                circle.background(ink)
+                            } else {
+                                circle.border(1.5.dp, ink, CircleShape)
+                            },
                             contentAlignment = Alignment.Center,
                         ) {
                             if (i == 0 && granted) {
@@ -2597,6 +2599,52 @@ private fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, o
     }
 }
 
+/** Most models a sheet lists at once; longer lists get a search box. */
+private const val MODEL_LIST_MAX = 12
+
+/** A dropdown of the bring-your-own-key AI providers. Ones with a saved key say so. */
+@Composable
+private fun ProviderPicker(selected: Provider, hasKey: (Provider) -> Boolean, onPick: (Provider) -> Unit) {
+    val c = LocalSui.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).clip(SuiShape.control)
+                .border(1.dp, c.stroke, SuiShape.control).clickable { open = true }
+                .padding(horizontal = SuiSpace.inner, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Provider", style = SuiType.bodySm, color = c.textSoft)
+                Text(selected.label, style = SuiType.label, color = c.text)
+            }
+            Icon(Icons.Outlined.ExpandMore, "Choose provider", tint = c.textSub)
+        }
+        DropdownMenu(open, { open = false }, containerColor = c.card) {
+            Provider.ownKeyProviders.forEach { p ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(p.label, style = SuiType.label, color = c.text)
+                            val note = when {
+                                hasKey(p) -> "Key saved"
+                                p == Provider.Custom -> "Any OpenAI-compatible server"
+                                else -> p.keySite.substringBefore('/')
+                            }
+                            Text(note, style = SuiType.bodySm, color = c.textSoft)
+                        }
+                    },
+                    trailingIcon = { RoundTick(p == selected) },
+                    onClick = {
+                        open = false
+                        if (p != selected) onPick(p)
+                    },
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
@@ -2606,23 +2654,44 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
     var key by remember { mutableStateOf("") }
     var model by remember(provider) { mutableStateOf(vm.modelFor(provider)) }
     var showOther by remember(provider) { mutableStateOf(false) }
+    var baseUrl by remember { mutableStateOf(vm.customBaseUrl()) }
+    var search by remember(provider) { mutableStateOf("") }
     val hasKey = vm.hasKeyFor(provider)
     val fetched = s.modelLists[provider] ?: vm.modelsFor(provider)
     // Keep a typed model in the list so it shows as picked.
-    val models = if (fetched.any { it.id == model }) fetched else fetched + vm.modelInfo(provider, model)
+    val all = if (model.isBlank() || fetched.any { it.id == model }) fetched else fetched + vm.modelInfo(provider, model)
+    // Long lists (OpenRouter has hundreds) get a search box; show the picked one plus the first matches.
+    val models = if (all.size <= MODEL_LIST_MAX) {
+        all
+    } else {
+        val q = search.trim()
+        val hits = all.filter { q.isEmpty() || it.name.contains(q, true) || it.id.contains(q, true) }.take(MODEL_LIST_MAX)
+        (all.filter { it.id == model && it !in hits } + hits)
+    }
+    // A fresh list that doesn't have the built-in pick: follow the model the app switched to.
+    LaunchedEffect(s.modelLists[provider]) {
+        val live = s.modelLists[provider] ?: return@LaunchedEffect
+        if (live.none { it.id == model } && (model.isBlank() || provider.defaults.any { it.id == model })) {
+            model = vm.modelFor(provider)
+        }
+    }
 
     // Ask the provider for its models: on open, and once a new key looks complete.
     LaunchedEffect(provider) { if (hasKey) vm.refreshModels(provider) }
-    LaunchedEffect(provider, key) {
-        if (key.trim().length >= 20) {
+    LaunchedEffect(provider, key, baseUrl) {
+        // Other servers may take short keys; the rest are long, so wait until it looks pasted in full.
+        val ready = if (provider == Provider.Custom) key.isNotBlank() && baseUrl.isNotBlank() else key.trim().length >= 20
+        if (ready) {
             kotlinx.coroutines.delay(700)
+            if (provider == Provider.Custom) vm.setCustomBaseUrl(baseUrl)
             vm.refreshModels(provider, key.trim())
         }
     }
 
     // Swiping the sheet away still keeps a key that was typed in.
     val dismiss = {
-        if (provider == Provider.Claude || provider == Provider.DeepSeek) vm.keepKey(provider, key)
+        if (provider.ownKey) vm.keepKey(provider, key)
+        if (provider == Provider.Custom && baseUrl.isNotBlank()) vm.setCustomBaseUrl(baseUrl)
         onClose()
     }
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
@@ -2645,10 +2714,10 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                 AiChoice(
                     Icons.Outlined.Key,
                     "Your own key",
-                    "Claude or DeepSeek. You pay them.",
-                    provider == Provider.Claude || provider == Provider.DeepSeek,
+                    "Claude, OpenAI, Gemini and more. You pay them.",
+                    provider.ownKey,
                 ) {
-                    if (provider != Provider.Claude && provider != Provider.DeepSeek) {
+                    if (!provider.ownKey) {
                         provider = vm.ownKeyProvider()
                         key = ""
                     }
@@ -2685,12 +2754,15 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                     enabled = s.localModel.status == "ready",
                 )
             } else {
-                Segmented(listOf(Provider.Claude, Provider.DeepSeek), provider, { it.label }) {
-                    vm.keepKey(provider, key) // switching tabs keeps what was typed
+                ProviderPicker(provider, hasKey = { vm.hasKeyFor(it) }) {
+                    vm.keepKey(provider, key) // switching provider keeps what was typed
                     provider = it
                     key = ""
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (provider == Provider.Custom) {
+                        Field(baseUrl, { baseUrl = it }, "Server address, e.g. https://api.together.xyz/v1")
+                    }
                     val ending = vm.keyEnding(provider)
                     val keyLabel = if (hasKey) {
                         "Key saved${if (ending.isNotEmpty()) " (…$ending)" else ""}. Paste to replace."
@@ -2698,7 +2770,19 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                         "${provider.label} API key"
                     }
                     Field(key, { key = it }, keyLabel, secret = true)
-                    Text("Get a key at ${provider.keySite}", style = SuiType.bodySm, color = c.textSoft)
+                    Text(
+                        if (provider == Provider.Custom) {
+                            "Any server that works like OpenAI's API and supports tools."
+                        } else {
+                            "Get a key at ${provider.keySite}"
+                        },
+                        style = SuiType.bodySm,
+                        color = c.textSoft,
+                    )
+                    if (s.modelsFailed && !s.modelsLoading && (key.isNotBlank() || hasKey)) {
+                        val what = if (provider == Provider.Custom) "key and address" else "key"
+                        Text("Couldn't load the models. Check the $what.", style = SuiType.bodySm, color = c.errorDark)
+                    }
                 }
                 Column {
                     Row(
@@ -2706,6 +2790,10 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                         modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner),
                     ) {
                         Text("Model", style = SuiType.sub, color = c.textSoft)
+                        if (s.modelsLoading && models.isEmpty()) {
+                            Spacer(Modifier.width(8.dp))
+                            Text("Loading…", style = SuiType.bodySm, color = c.textSoft)
+                        }
                         if (s.modelsLoading) {
                             Spacer(Modifier.width(8.dp))
                             CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
@@ -2713,11 +2801,15 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                     }
                     if (!hasKey && key.isBlank()) {
                         Text(
-                            "Add your key to see every model.",
+                            "Add your key and its models load here.",
                             style = SuiType.bodySm,
                             color = c.textSoft,
                             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                         )
+                    }
+                    if (all.size > MODEL_LIST_MAX) {
+                        Field(search, { search = it }, "Search ${all.size} models")
+                        Spacer(Modifier.height(8.dp))
                     }
                     models.forEachIndexed { i, m ->
                         if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
@@ -2767,7 +2859,7 @@ private fun KeySheet(vm: AgentViewModel, s: UiState, onClose: () -> Unit) {
                     },
                     Modifier.fillMaxWidth(),
                     primary = true,
-                    enabled = key.isNotBlank() || hasKey,
+                    enabled = (key.isNotBlank() || hasKey) && model.isNotBlank() && (provider != Provider.Custom || baseUrl.isNotBlank()),
                 )
             }
         }
@@ -2823,7 +2915,10 @@ private fun sizeLabel(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-/** Shown once after a crash, so the reason can be screenshotted or copied. */
+/** Where crash details and feedback go (the Play support address). */
+internal const val SUPPORT_EMAIL = "rbremoveapp@gmail.com"
+
+/** Shown once after a crash, so the reason can be emailed to us (or copied if there's no email app). */
 @Composable
 internal fun CrashNote(text: String, onClose: () -> Unit) {
     val c = LocalSui.current
@@ -2834,7 +2929,7 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
         title = { Text("The app closed last time", style = SuiType.title, color = c.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Send this to get it fixed.", style = SuiType.bodySm, color = c.textSub)
+                Text("Email us these details so we can fix it.", style = SuiType.bodySm, color = c.textSub)
                 Box(
                     Modifier.heightIn(
                         max = 220.dp,
@@ -2845,9 +2940,19 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            PillButton("Copy", {
-                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("File Agent crash", text))
+            PillButton("Email us", {
+                val email = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
+                email.putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
+                email.putExtra(android.content.Intent.EXTRA_SUBJECT, "File Agent closed unexpectedly")
+                email.putExtra(android.content.Intent.EXTRA_TEXT, text)
+                try {
+                    ctx.startActivity(email)
+                } catch (e: android.content.ActivityNotFoundException) {
+                    // No email app: copy the details so they can be pasted anywhere.
+                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("File Agent crash", text))
+                    android.widget.Toast.makeText(ctx, "Copied. Send it to $SUPPORT_EMAIL", android.widget.Toast.LENGTH_LONG).show()
+                }
                 onClose()
             }, primary = true, small = true)
         },
@@ -2981,7 +3086,7 @@ private fun Welcome(vm: AgentViewModel, s: UiState, hasAccess: Boolean, onGrantA
         }
         else -> {
             val hosted = s.provider == Provider.Hosted
-            val own = s.provider == Provider.Claude || s.provider == Provider.DeepSeek
+            val own = s.provider.ownKey
             BoldStep(
                 "Pick your",
                 "AI.",
@@ -3000,7 +3105,7 @@ private fun Welcome(vm: AgentViewModel, s: UiState, hasAccess: Boolean, onGrantA
                     ) {
                         "${s.provider.label} key saved"
                     } else {
-                        "Claude or DeepSeek"
+                        "Claude, OpenAI, Gemini and more"
                     },
                     own,
                 ) { showKey = true }

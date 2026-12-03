@@ -64,8 +64,17 @@ To chat with the AI, pick one in **Settings → AI**:
 | **On phone** (free) | A one-time 2.6 GB download. Best on phones with 8 GB of memory or more. Good for simple jobs. |
 | Claude | Your own key from [console.anthropic.com](https://console.anthropic.com) |
 | DeepSeek | Your own key from [platform.deepseek.com](https://platform.deepseek.com) |
+| OpenAI | Your own key from [platform.openai.com](https://platform.openai.com/api-keys) |
+| Gemini | Your own key from [aistudio.google.com](https://aistudio.google.com/apikey) |
+| Mistral | Your own key from [console.mistral.ai](https://console.mistral.ai/api-keys) |
+| Groq | Your own key from [console.groq.com](https://console.groq.com/keys) |
+| OpenRouter | Your own key from [openrouter.ai](https://openrouter.ai/keys) (hundreds of models with one key) |
+| Grok (xAI) | Your own key from [console.x.ai](https://console.x.ai) |
+| Other | Any OpenAI-compatible server that supports tools: type its address and key |
 
-For Claude and DeepSeek, the app loads the list of models and shows which ones can see pictures.
+Pick the provider from the dropdown and paste the key: the app loads that provider's models straight away
+(newest first, with a search box for long lists) and shows which ones can see pictures where the provider says.
+Claude and DeepSeek use the Anthropic Messages format; the others use OpenAI's Chat Completions format.
 
 ## Safety and privacy
 

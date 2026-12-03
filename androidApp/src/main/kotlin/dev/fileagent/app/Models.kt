@@ -49,8 +49,12 @@ fun prettyModelName(id: String): String {
     return out.joinToString(" ").ifBlank { id }
 }
 
-/** Asks each provider which models it has, and remembers the answer. */
-class ModelCatalog(private val http: HttpClient, private val prefs: SharedPreferences) {
+/** Asks each provider which models it has, and remembers the answer. [baseUrlFor] gives Other's typed address. */
+class ModelCatalog(
+    private val http: HttpClient,
+    private val prefs: SharedPreferences,
+    private val baseUrlFor: (Provider) -> String = { it.baseUrl },
+) {
 
     /** What we know right now: the last list fetched, or the built-in list. */
     fun list(p: Provider): List<ModelInfo> = runCatching {
@@ -58,27 +62,39 @@ class ModelCatalog(private val http: HttpClient, private val prefs: SharedPrefer
         (0 until a.length()).map { ModelInfo.fromJson(a.getJSONObject(it)) }
     }.getOrNull()?.takeIf { it.isNotEmpty() } ?: p.defaults
 
+    /** True once a live list has been fetched for [p]. */
+    fun isLive(p: Provider): Boolean = prefs.contains("models_${p.name}")
+
     /** Info for [id]; a typed name we have never seen gets a pretty name and unknown vision. */
     fun info(p: Provider, id: String): ModelInfo =
         list(p).firstOrNull { it.id == id } ?: p.defaults.firstOrNull { it.id == id } ?: ModelInfo(id, prettyModelName(id), null)
 
+    /** Where [p] lists its models. */
+    private fun modelsUrl(p: Provider): String = if (p == Provider.Custom) {
+        baseUrlFor(p).takeIf { it.isNotBlank() }?.let { "$it/models" }.orEmpty()
+    } else {
+        p.modelsUrl
+    }
+
     /** Fetches the live list. Returns null (and keeps the old list) if it fails. */
     suspend fun refresh(p: Provider, key: String): List<ModelInfo>? = withContext(Dispatchers.IO) {
-        if (key.isBlank() || p == Provider.Local || p == Provider.Hosted) return@withContext null
+        val url = modelsUrl(p)
+        if (key.isBlank() || !p.ownKey || url.isBlank()) return@withContext null
         runCatching {
-            val res = http.get(p.modelsUrl) {
-                when (p) {
-                    Provider.Claude -> {
-                        header("x-api-key", key)
-                        header("anthropic-version", "2023-06-01")
-                    }
-                    Provider.DeepSeek -> header("Authorization", "Bearer $key")
-                    Provider.Local, Provider.Hosted -> {}
+            val res = http.get(url) {
+                if (p == Provider.Claude) {
+                    header("x-api-key", key)
+                    header("anthropic-version", "2023-06-01")
+                } else {
+                    header("Authorization", "Bearer $key")
                 }
             }
             if (!res.status.isSuccess()) return@runCatching null
             val data = JSONObject(res.bodyAsText()).optJSONArray("data") ?: return@runCatching null
-            val models = (0 until data.length()).mapNotNull { i -> parse(p, data.getJSONObject(i)) }
+            val objects = (0 until data.length()).map { data.getJSONObject(it) }
+                // Newest first, where the provider says when each model came out.
+                .sortedByDescending { it.optLong("created", 0L) }
+            val models = objects.mapNotNull { parse(p, it) }.distinctBy { it.id }
             models.takeIf { it.isNotEmpty() }?.also { list ->
                 prefs.edit().putString("models_${p.name}", JSONArray(list.map { it.toJson() }).toString()).apply()
             }
@@ -109,6 +125,51 @@ class ModelCatalog(private val http: HttpClient, private val prefs: SharedPrefer
                 val name = o.optString("name").replace('-', ' ').ifBlank { prettyModelName(id) }
                 ModelInfo(id, name, vision)
             }
+            Provider.OpenAI -> {
+                val chat = id.startsWith("gpt-") || Regex("^o\\d").containsMatchIn(id)
+                if (!chat || NOT_CHAT.containsMatchIn(id) || DATED.containsMatchIn(id)) return null
+                ModelInfo(id, prettyModelName(id).replace("Gpt", "GPT"), null)
+            }
+            Provider.Gemini -> {
+                val bare = id.removePrefix("models/")
+                if (!bare.startsWith("gemini") || NOT_CHAT.containsMatchIn(bare)) return null
+                ModelInfo(bare, o.optString("display_name").ifBlank { prettyModelName(bare) }, true)
+            }
+            Provider.Mistral -> {
+                val caps = o.optJSONObject("capabilities")
+                if (caps != null && (!caps.optBoolean("completion_chat", true) || !caps.optBoolean("function_calling", true))) return null
+                if (NOT_CHAT.containsMatchIn(id)) return null
+                ModelInfo(id, prettyModelName(id), caps?.optBoolean("vision"))
+            }
+            Provider.Groq -> {
+                if (!o.optBoolean("active", true) || NOT_CHAT.containsMatchIn(id)) return null
+                ModelInfo(id, prettyModelName(id), null)
+            }
+            Provider.OpenRouter -> {
+                // Only models that can call tools: File Agent works through them.
+                val params = o.optJSONArray("supported_parameters")
+                if (params != null && (0 until params.length()).none { params.optString(it) == "tools" }) return null
+                val mods = o.optJSONObject("architecture")?.optJSONArray("input_modalities")
+                val vision = mods?.let { a -> (0 until a.length()).any { a.optString(it) == "image" } }
+                ModelInfo(id, o.optString("name").ifBlank { prettyModelName(id) }, vision)
+            }
+            Provider.XAI -> {
+                if (!id.startsWith("grok") || NOT_CHAT.containsMatchIn(id)) return null
+                ModelInfo(id, prettyModelName(id), null)
+            }
+            Provider.Custom -> if (NOT_CHAT.containsMatchIn(id)) null else ModelInfo(id, prettyModelName(id), null)
         }
+    }
+
+    private companion object {
+        /** Models that can't chat with tools: speech, pictures out, search, embeddings and safety filters. */
+        val NOT_CHAT = Regex(
+            "embed|audio|realtime|tts|transcribe|whisper|image|imagen|imagine|video|veo|search|instruct|moderation|" +
+                "codex|deep-research|guard|orpheus|playai|aqa|live|robotics|computer-use|ocr",
+            RegexOption.IGNORE_CASE,
+        )
+
+        /** Dated copies like gpt-5-2025-08-07 repeat the plain name. */
+        val DATED = Regex("-\\d{4}-\\d{2}-\\d{2}$")
     }
 }
