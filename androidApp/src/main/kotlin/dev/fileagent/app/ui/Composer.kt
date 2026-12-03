@@ -1,0 +1,178 @@
+package dev.fileagent.app.ui
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.fileagent.app.chat.ChatState
+import kotlinx.coroutines.launch
+
+// ---- composer ---------------------------------------------------------------------
+
+@Composable
+internal fun Composer(
+    s: ChatState,
+    placeholder: String,
+    onSend: (String, List<Uri>) -> Unit,
+    onFolders: () -> Unit,
+    onSwitchModel: () -> Unit,
+) {
+    val c = LocalSui.current
+    var text by remember { mutableStateOf("") }
+    var images by remember { mutableStateOf(listOf<Uri>()) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(4)) { uris ->
+        images = (images + uris).distinct().take(4)
+    }
+    val enabled = !s.busy
+    // Only block when we know for sure the model can't see pictures.
+    val blind = images.isNotEmpty() && s.modelVision == false
+    val ready = enabled && (text.isNotBlank() || images.isNotEmpty()) && !blind
+    fun send() {
+        if (!ready) return
+        onSend(text, images)
+        if (s.chatPlaces.isNotEmpty() && s.hasApiKey) {
+            text = ""
+            images = emptyList()
+        }
+    }
+    val chipLabel = when {
+        s.chatPlaces.isEmpty() -> "Choose folders"
+        s.chatPlaces.size == 1 -> s.chatPlaces.first()
+        else -> "${s.chatPlaces.first()} +${s.chatPlaces.size - 1}"
+    }
+    val shape = RoundedCornerShape(28.dp)
+    Column(Modifier.fillMaxWidth().padding(start = SuiSpace.inner, end = SuiSpace.inner, bottom = SuiSpace.pad, top = 8.dp)) {
+        if (blind) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(SuiShape.row).background(c.brandLighter)
+                    .padding(start = SuiSpace.pad, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Image, null, tint = c.brandDark, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${s.modelName} can't see pictures",
+                    style = SuiType.labelSm,
+                    color = c.brandDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                PillButton("Switch", onSwitchModel, small = true)
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(c.card).border(1.dp, c.stroke, shape)
+                .padding(start = SuiSpace.page, end = 8.dp, top = SuiSpace.pad, bottom = 8.dp),
+        ) {
+            if (images.isNotEmpty()) {
+                Row(
+                    Modifier.padding(bottom = SuiSpace.inner).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    images.forEach { u -> PickedThumb(u) { images = images - u } }
+                }
+            }
+            Box(Modifier.fillMaxWidth().padding(end = 8.dp)) {
+                if (text.isEmpty()) {
+                    Text(
+                        if (images.isNotEmpty()) "Ask about the picture" else placeholder,
+                        style = SuiType.body,
+                        color = c.textSoft,
+                    )
+                }
+                BasicTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                    },
+                    enabled = enabled,
+                    textStyle = SuiType.body.copy(color = c.text),
+                    cursorBrush = SolidColor(c.text),
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(Modifier.height(SuiSpace.inner))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.size(SuiSpace.tapSm).clip(CircleShape).border(1.dp, c.stroke, CircleShape)
+                        .clickable(enabled = enabled && images.size < 4, onClickLabel = "Add a picture") {
+                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.AddPhotoAlternate, "Add a picture", tint = c.textSub, modifier = Modifier.size(20.dp)) }
+                Row(
+                    Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill).border(1.dp, c.stroke, SuiShape.pill)
+                        .clickable(enabled = enabled, onClick = onFolders).padding(start = 12.dp, end = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Outlined.Folder,
+                        null,
+                        tint = if (s.chatPlaces.isEmpty()) c.brand else c.textSub,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        chipLabel,
+                        style = SuiType.labelSm,
+                        color = c.textSub,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 150.dp),
+                    )
+                    Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSoft, modifier = Modifier.size(16.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier.size(SuiSpace.tapSm).clip(CircleShape).background(if (ready) c.primary else c.tile)
+                        .clickable(enabled = ready, onClickLabel = "Send", onClick = ::send),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.ArrowUpward, "Send", tint = if (ready) c.onStrong else c.textSoft, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+    }
+}

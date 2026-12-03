@@ -1,0 +1,674 @@
+package dev.fileagent.app.ui
+
+import android.net.Uri
+import android.speech.tts.TextToSpeech
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Undo
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.fileagent.app.ChatItem
+import dev.fileagent.app.account.AccountIntent
+import dev.fileagent.app.chat.ChatIntent
+import dev.fileagent.app.chat.ChatState
+import dev.fileagent.app.settings.SettingsIntent
+
+// ---- thread --------------------------------------------------------------------------
+
+@Composable
+internal fun Thread(chat: ChatUi, s: ChatState, account: AccountUi, settings: SettingsUi, speak: ((String) -> Unit)?) {
+    val list = rememberLazyListState()
+    val pendingIndex = s.items.indexOfLast { it.kind == "plan" && it.status == "pending" }
+    val openPlan = s.plan
+    var expanded by remember(openPlan) { mutableStateOf(false) }
+    val lastBinNote = s.items.indexOfLast { it.kind == "note" && "in bin" in it.text }
+    val binEmptiedAfter = lastBinNote >= 0 && s.items.drop(lastBinNote + 1).any { it.kind == "note" && it.text.startsWith("Bin emptied") }
+
+    LaunchedEffect(s.items.size, s.busy, s.items.lastOrNull()?.text?.length) {
+        val total = list.layoutInfo.totalItemsCount
+        if (total > 0) list.animateScrollToItem(total - 1)
+    }
+
+    LazyColumn(
+        state = list,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = SuiSpace.page, vertical = SuiSpace.inner),
+        verticalArrangement = Arrangement.spacedBy(SuiSpace.pad),
+    ) {
+        // One reply per turn: the AI's texts between two user messages are shown together, once.
+        val replyAt = HashMap<Int, String>()
+        run {
+            var parts = mutableListOf<String>()
+            var last = -1
+            fun flush() {
+                if (last >= 0) replyAt[last] = parts.joinToString("\n\n")
+                parts = mutableListOf()
+                last = -1
+            }
+            s.items.forEachIndexed { i, it ->
+                when (it.kind) {
+                    "assistant" -> if (it.text.isNotBlank()) {
+                        parts += it.text.trim()
+                        last = i
+                    }
+                    "user", "plan", "files", "error" -> flush()
+                }
+            }
+            flush()
+        }
+        s.items.forEachIndexed { index, item ->
+            when (item.kind) {
+                "user" -> item { UserBubble(item.text, item.images) }
+                "assistant" -> replyAt[index]?.let { text ->
+                    item { AssistantText(text, speak, onReport = { text, done -> chat.onIntent(ChatIntent.Report(text, done)) }) }
+                }
+                "activity" -> item { Steps(item) }
+                "error" -> item {
+                    ErrorRow(item.text, onNewChat = {
+                        chat.onIntent(ChatIntent.NewChat)
+                    }, onGetMessages = { account.onIntent(AccountIntent.OpenUsage) })
+                }
+                "files" -> item {
+                    FilesGrid(chat, item.text, item.images, item.picked.toSet(), enabled = !s.busy) {
+                        chat.onIntent(ChatIntent.SetPicked(index, it.toList()))
+                    }
+                }
+                "note" -> item {
+                    val canEmpty = "in bin" in item.text && index == lastBinNote && !binEmptiedAfter
+                    NoteRow(item.text, onEmptyBin = if (canEmpty) ({ settings.onIntent(SettingsIntent.EmptyBin) }) else null)
+                }
+                "plan" -> if (index == pendingIndex && openPlan != null) {
+                    item {
+                        PlanCard(
+                            chat,
+                            openPlan,
+                            s.selected,
+                            enabled = !s.busy && s.applying == null,
+                            applying = s.applying,
+                            expanded = expanded,
+                            onExpand = { expanded = !expanded },
+                        )
+                    }
+                } else {
+                    item { PlanClosed(item) }
+                }
+            }
+        }
+        if (s.busy && s.items.lastOrNull()?.kind != "assistant") item { Thinking() }
+    }
+}
+
+@Composable
+internal fun UserBubble(text: String, images: List<String> = emptyList()) {
+    val c = LocalSui.current
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (images.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                images.forEach { PictureThumb(java.io.File(it), 120.dp) }
+            }
+        }
+        if (text.isNotBlank()) {
+            Box(
+                Modifier.widthIn(
+                    max = 300.dp,
+                ).clip(SuiShape.bubble).background(c.tile).padding(horizontal = SuiSpace.pad, vertical = SuiSpace.inner),
+            ) {
+                Text(text, style = SuiType.body, color = c.text)
+            }
+        }
+    }
+}
+
+/** A sent picture, from the app's storage. */
+@Composable
+private fun PictureThumb(file: java.io.File, size: androidx.compose.ui.unit.Dp) {
+    val c = LocalSui.current
+    val ctx = LocalContext.current
+    val px = with(LocalDensity.current) { size.roundToPx() }
+    val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, file) { value = loadFileThumb(ctx, file, px) }
+    Box(Modifier.size(size).clip(SuiShape.row).background(c.tile), contentAlignment = Alignment.Center) {
+        bmp?.let { Image(it, contentDescription = "Picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            ?: Icon(Icons.Outlined.Image, null, tint = c.textSoft)
+    }
+}
+
+/** A picked picture waiting to be sent, with a small x to remove it. */
+@Composable
+internal fun PickedThumb(uri: Uri, onRemove: () -> Unit) {
+    val c = LocalSui.current
+    val ctx = LocalContext.current
+    val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, uri) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { ctx.contentResolver.loadThumbnail(uri, android.util.Size(240, 240), null).asImageBitmap() }.getOrNull()
+        }
+    }
+    Box(Modifier.size(64.dp)) {
+        Box(Modifier.fillMaxSize().clip(SuiShape.row).background(c.tile), contentAlignment = Alignment.Center) {
+            bmp?.let {
+                Image(it, contentDescription = "Picked picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+                ?: Icon(Icons.Outlined.Image, null, tint = c.textSoft)
+        }
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(CircleShape).background(c.text)
+                .clickable(onClickLabel = "Remove picture", onClick = onRemove),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Outlined.Close, null, tint = c.page, modifier = Modifier.size(14.dp)) }
+    }
+}
+
+@Composable
+internal fun AssistantText(text: String, speak: ((String) -> Unit)?, onReport: ((String, (Boolean) -> Unit) -> Unit)? = null) {
+    val c = LocalSui.current
+    val ctx = LocalContext.current
+    var reported by remember(text) { mutableStateOf(false) }
+    var ask by remember { mutableStateOf(false) }
+    if (ask) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { ask = false },
+            containerColor = c.card,
+            title = { Text("Report this reply?", style = SuiType.title, color = c.text) },
+            text = {
+                Text(
+                    "Send it to File Agent if it's wrong, rude or unsafe. Only the reply's text is sent.",
+                    style = SuiType.body,
+                    color = c.textSub,
+                )
+            },
+            confirmButton = {
+                PillButton("Report", {
+                    ask = false
+                    onReport?.invoke(plainText(text)) { ok ->
+                        reported = ok
+                        android.widget.Toast.makeText(
+                            ctx,
+                            if (ok) "Thanks. We'll check it." else "Couldn't send. Try again.",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }, primary = true, small = true)
+            },
+            dismissButton = { PillButton("Cancel", { ask = false }, small = true) },
+        )
+    }
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    Column(Modifier.fillMaxWidth()) {
+        RichText(text)
+        Row(Modifier.padding(top = 2.dp)) {
+            if (speak != null) {
+                Box(
+                    Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(onClickLabel = "Read aloud") { speak(plainText(text)) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.VolumeUp, "Read aloud", tint = c.textSoft, modifier = Modifier.size(20.dp)) }
+            }
+            Box(
+                Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(onClickLabel = "Copy") {
+                    clip.setText(androidx.compose.ui.text.AnnotatedString(plainText(text)))
+                },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.ContentCopy, "Copy", tint = c.textSoft, modifier = Modifier.size(18.dp)) }
+            if (onReport != null) {
+                Box(
+                    Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(enabled = !reported, onClickLabel = "Report reply") {
+                        ask = true
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.Flag,
+                        if (reported) "Reported" else "Report reply",
+                        tint = if (reported) c.primary else c.textSoft,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The reply without its ** marks, for reading aloud and copying. */
+private fun plainText(text: String) = text.replace("**", "").replace("`", "")
+
+/**
+ * The AI's reply, drawn nicely: paragraphs with space between, "- " and "1." lists with a
+ * hanging indent, and **bold** words. Anything else shows as plain text.
+ */
+@Composable
+internal fun RichText(text: String) {
+    val c = LocalSui.current
+    val blocks = text.trim().split(Regex("\n\\s*\n"))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        blocks.forEach { block ->
+            val lines = block.lines().filter { it.isNotBlank() }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                lines.forEach { raw ->
+                    val line = raw.trim().removePrefix("#").removePrefix("#").removePrefix("#").trim().let {
+                        if (raw.trim().startsWith("#")) "**$it**" else it
+                    }
+                    val bullet = Regex("^[-*•]\\s+(.*)").find(line)
+                    val number = Regex("^(\\d+)[.)]\\s+(.*)").find(line)
+                    when {
+                        bullet != null -> ListLine("•", bullet.groupValues[1])
+                        number != null -> ListLine(number.groupValues[1] + ".", number.groupValues[2])
+                        else -> Text(boldMarks(line, c.text), style = SuiType.body, color = c.text)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListLine(mark: String, body: String) {
+    val c = LocalSui.current
+    Row(Modifier.fillMaxWidth()) {
+        Text(mark, style = SuiType.body.copy(fontWeight = FontWeight.ExtraBold), color = c.primary, modifier = Modifier.width(22.dp))
+        Text(boldMarks(body, c.text), style = SuiType.body, color = c.text, modifier = Modifier.weight(1f))
+    }
+}
+
+/** Turns **this** into bold and `this` into a quiet code look. */
+private fun boldMarks(s: String, color: androidx.compose.ui.graphics.Color) = androidx.compose.ui.text.buildAnnotatedString {
+    var i = 0
+    val re = Regex("\\*\\*(.+?)\\*\\*|`([^`]+)`")
+    re.findAll(s).forEach { m ->
+        append(s.substring(i, m.range.first))
+        val bold = m.groups[1]?.value
+        if (bold != null) {
+            pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = color))
+            append(bold)
+            pop()
+        } else {
+            pushStyle(androidx.compose.ui.text.SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+            append(m.groups[2]!!.value)
+            pop()
+        }
+        i = m.range.last + 1
+    }
+    append(s.substring(i))
+}
+
+/** Phone's text-to-speech, for reading replies aloud. Null until it is ready. */
+@Composable
+internal fun rememberSpeaker(): ((String) -> Unit)? {
+    val ctx = LocalContext.current
+    var ready by remember { mutableStateOf(false) }
+    val tts = remember { TextToSpeech(ctx.applicationContext) { ready = it == TextToSpeech.SUCCESS } }
+    DisposableEffect(Unit) {
+        onDispose {
+            tts.stop()
+            tts.shutdown()
+        }
+    }
+    return if (ready) { text -> tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "reply") } else null
+}
+
+@Composable
+private fun Thinking() {
+    val c = LocalSui.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(c.brand))
+        Spacer(Modifier.width(10.dp))
+        Text("Thinking", style = SuiType.bodySm, color = c.textSoft)
+    }
+}
+
+/** The AI's tool steps: one quiet line, open on tap. */
+@Composable
+internal fun Steps(item: ChatItem) {
+    val c = LocalSui.current
+    var open by remember { mutableStateOf(false) }
+    val lines = item.text.lines().filter { it.isNotBlank() }
+    val label = when (item.status) {
+        "running" -> lines.lastOrNull() ?: "Working"
+        "failed" -> if (lines.size == 1) "Stopped after 1 step" else "Stopped after ${lines.size} steps"
+        else -> if (lines.size == 1) "Worked in 1 step" else "Worked in ${lines.size} steps"
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.clip(SuiShape.control).clickable(enabled = lines.isNotEmpty()) { open = !open }.padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            when (item.status) {
+                "running" -> CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
+                "failed" -> Icon(Icons.Outlined.Close, null, tint = c.errorDark, modifier = Modifier.size(16.dp))
+                else -> Icon(Icons.Outlined.Check, null, tint = c.textSoft, modifier = Modifier.size(16.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                label,
+                style = SuiType.bodySm,
+                color = c.textSoft,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (lines.isNotEmpty()) {
+                Icon(
+                    if (open) Icons.Outlined.ExpandMore else Icons.Outlined.KeyboardArrowRight,
+                    null,
+                    tint = c.textSoft,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        if (open) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(
+                    SuiShape.row,
+                ).background(c.tile).heightIn(max = 240.dp).verticalScroll(rememberScrollState()).padding(SuiSpace.inner),
+            ) {
+                Column(Modifier.horizontalScroll(rememberScrollState())) {
+                    lines.takeLast(60).forEach { Text(it, style = SuiType.mono, color = c.textSub) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Files the AI showed, as a picture grid. Tap a picture to open or play it,
+ * tick the round mark to pick it, then move the picked ones to the bin.
+ */
+@Composable
+private fun FilesGrid(
+    chat: ChatUi,
+    title: String,
+    paths: List<String>,
+    picks: Set<String>,
+    enabled: Boolean,
+    onPicked: (Set<String>) -> Unit,
+) {
+    val c = LocalSui.current
+    val viewFile = LocalFileViewer.current
+    val ctx = LocalContext.current
+    // Ticks live in the chat (saved, and sent to the AI), not just on screen.
+    val picked = picks
+    fun pick(v: Set<String>) = onPicked(paths.filter { it in v }.toSet())
+    var all by remember(paths) { mutableStateOf(false) }
+    val shown = if (all) paths else paths.take(12)
+
+    Column(
+        Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).padding(SuiSpace.inner),
+        verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
+    ) {
+        Row(Modifier.padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title.ifBlank {
+                        "${paths.size} files"
+                    },
+                    style = SuiType.label,
+                    color = c.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    if (picked.isEmpty()) "Tap to open. Tick to pick." else "${picked.size} picked. Ask me to move them.",
+                    style = SuiType.bodySm,
+                    color = c.textSoft,
+                )
+            }
+            Text(
+                if (picked.size == paths.size) "None" else "All",
+                style = SuiType.labelSm,
+                color = c.textSub,
+                modifier = Modifier.clip(SuiShape.pill).clickable(enabled = enabled) {
+                    pick(if (picked.size == paths.size) emptySet() else paths.toSet())
+                }.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        shown.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { path ->
+                    FileCell(
+                        chat,
+                        path,
+                        on = path in picked,
+                        modifier = Modifier.weight(1f),
+                        onOpen = { viewFile(path) },
+                        onTick = { if (enabled) pick(if (path in picked) picked - path else picked + path) },
+                    )
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (paths.size > 12) {
+            Text(
+                if (all) "Show fewer" else "Show all ${paths.size}",
+                style = SuiType.labelSm,
+                color = c.textSub,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clip(SuiShape.pill).clickable { all = !all }.padding(vertical = SuiSpace.inner),
+            )
+        }
+        if (picked.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().clip(
+                    RoundedCornerShape(24.dp),
+                ).background(c.primary).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "${picked.size} picked",
+                    style = SuiType.label.copy(fontWeight = FontWeight.ExtraBold),
+                    color = Ink,
+                    modifier = Modifier.weight(1f),
+                )
+                InkButton("Move to bin", {
+                    chat.onIntent(ChatIntent.BinPicked(paths.filter { it in picked }))
+                }, Modifier.width(170.dp), enabled = enabled, arrow = false)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileCell(chat: ChatUi, path: String, on: Boolean, modifier: Modifier, onOpen: () -> Unit, onTick: () -> Unit) {
+    val c = LocalSui.current
+    val ctx = LocalContext.current
+    val name = path.substringAfterLast('/')
+    val ext = name.substringAfterLast('.', "").lowercase()
+    val file = remember(path) { chat.localFileFor(path) }
+    val px = with(LocalDensity.current) { 160.dp.roundToPx() }
+    val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, path) {
+        value = file?.let { loadFileThumb(ctx, it, px) }
+    }
+    val video = ext in setOf("mp4", "mkv", "mov", "webm", "3gp", "avi", "m4v")
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(SuiShape.row).background(c.tile)
+                .border(if (on) 3.dp else 0.dp, if (on) c.brand else Color.Transparent, SuiShape.row)
+                .clickable(onClickLabel = "Open $name", onClick = onOpen),
+            contentAlignment = Alignment.Center,
+        ) {
+            val img = bmp
+            if (img != null) {
+                Image(img, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Icon(iconForExtension(ext), null, tint = c.textSoft, modifier = Modifier.size(32.dp))
+            }
+            if (video) {
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.PlayArrow, "Play", tint = Color.White, modifier = Modifier.size(22.dp)) }
+            }
+            Box(
+                Modifier.align(
+                    Alignment.TopEnd,
+                ).size(SuiSpace.tapSm).clickable(onClickLabel = if (on) "Unpick" else "Pick", onClick = onTick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.clip(CircleShape).background(if (on) Color.Transparent else Color.Black.copy(alpha = 0.35f))) { RoundTick(on) }
+            }
+        }
+        Text(name, style = SuiType.bodySm, color = c.textSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> Unit = {}) {
+    val c = LocalSui.current
+    // Out of messages: the orange panel, not an error.
+    if ("no AI messages left" in text) {
+        OrangePanel {
+            Text(
+                "Out of\nmessages.",
+                style = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
+                color = Ink,
+            )
+            Text("Get Plus or a top-up to keep chatting. Quick sort still works for free.", style = SuiType.body, color = Ink)
+            InkButton("Get Plus or top up", onGetMessages)
+        }
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clip(SuiShape.card).background(c.errorLighter).padding(SuiSpace.pad),
+        verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Close, null, tint = c.errorDark, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(SuiSpace.inner))
+            Text("Stopped", style = SuiType.label, color = c.errorDark, modifier = Modifier.weight(1f))
+            Text(
+                if (open) "Hide" else "Details",
+                style = SuiType.labelSm,
+                color = c.errorDark,
+                modifier = Modifier.clip(SuiShape.pill).clickable { open = !open }.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        // Full message, selectable so it can be copied.
+        if (open) {
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(text, style = SuiType.bodySm, color = c.errorDark)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+            Text(
+                "Send again to retry, or",
+                style = SuiType.bodySm,
+                color = c.errorDark,
+                modifier = Modifier.align(Alignment.CenterVertically),
+            )
+            PillButton("New chat", onNewChat, small = true, icon = Icons.Outlined.Edit)
+        }
+    }
+}
+
+/** Status after Apply / Discard / Undo, with the "Delete for good" card when files are in the bin. */
+@Composable
+internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null) {
+    val c = LocalSui.current
+    var confirm by remember { mutableStateOf(false) }
+    val (icon, tint) = when {
+        "failed" in text -> Icons.Outlined.Close to c.errorDark
+        text.startsWith("Applied") || text.startsWith("Moved") || "in bin" in text -> Icons.Outlined.Check to c.successDark
+        text.startsWith("Undid") -> Icons.Outlined.Undo to c.textSub
+        text.startsWith("Bin emptied") -> Icons.Outlined.DeleteOutline to c.errorDark
+        else -> Icons.Outlined.Close to c.textSoft
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            Row(
+                Modifier.clip(SuiShape.pill).background(c.tile).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(text.removeSuffix("."), style = SuiType.labelSm, color = c.textSub)
+            }
+        }
+        if (onEmptyBin != null) {
+            Column(
+                Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).padding(SuiSpace.pad),
+                verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
+            ) {
+                Text("Space you can free", style = SuiType.label, color = c.text)
+                Text("The bin clears itself in 7 days. Or free it now.", style = SuiType.bodySm, color = c.textSoft)
+                PillButton("Delete for good", {
+                    confirm = true
+                }, Modifier.fillMaxWidth(), icon = Icons.Outlined.DeleteOutline, danger = true)
+            }
+        }
+    }
+    if (confirm && onEmptyBin != null) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            containerColor = c.card,
+            title = { Text("Delete for good?", style = SuiType.title, color = c.text) },
+            text = { Text("Empties the bin. You can't undo this.", style = SuiType.body, color = c.textSub) },
+            confirmButton = {
+                PillButton("Delete", {
+                    onEmptyBin()
+                    confirm = false
+                }, primary = true, small = true)
+            },
+            dismissButton = { PillButton("Cancel", { confirm = false }, small = true) },
+        )
+    }
+}

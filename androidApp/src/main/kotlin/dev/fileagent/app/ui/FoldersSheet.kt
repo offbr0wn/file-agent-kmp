@@ -1,0 +1,440 @@
+package dev.fileagent.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.fileagent.app.FoundNas
+import dev.fileagent.app.PlaceConfig
+import dev.fileagent.app.chat.ChatIntent
+import dev.fileagent.app.chat.ChatState
+import dev.fileagent.app.chat.ChatViewModel
+import dev.fileagent.app.nas.NasIntent
+
+// ---- folders sheet ---------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, onClose: () -> Unit) {
+    val c = LocalSui.current
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var page by remember { mutableStateOf("list") } // list, phone, nas
+    var connect by remember { mutableStateOf<FoundNas?>(null) }
+    val nas = nasUi.state.found.filter { f -> s.places.none { it.type == "smb" && it.host == f.host } }
+
+    LaunchedEffect(Unit) { nasUi.onIntent(NasIntent.StartScan) }
+    DisposableEffect(Unit) { onDispose { nasUi.onIntent(NasIntent.StopScan) } }
+
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = SuiSpace.page + 4.dp).padding(bottom = SuiSpace.section),
+            verticalArrangement = Arrangement.spacedBy(SuiSpace.section),
+        ) {
+            when (page) {
+                "phone" -> {
+                    SheetHeader("Add a phone folder", onBack = { page = "list" })
+                    PhoneFolderPicker(chat) { page = "list" }
+                }
+                "nas" -> {
+                    SheetHeader("Local network", "Looking for drives on your Wi-Fi", onBack = { page = "list" })
+                    NasScanList(nasUi.state.scanning, nas, onPick = { connect = it }, onManual = { connect = FoundNas("", "") })
+                }
+                else -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Folders for this chat", style = SuiType.title, color = c.text)
+                        Text("File Agent only sees what you tick.", style = SuiType.bodySm, color = c.textSoft)
+                    }
+                    // A NAS that is off, or on another network, is hidden unless this chat uses it.
+                    fun offline(p: PlaceConfig) = p.type == "smb" && p.host in nasUi.state.offline
+                    val shownPlaces = s.places.filter { !offline(it) || it.name in s.chatPlaces }
+                    val hidden = s.places.size - shownPlaces.size
+                    if (shownPlaces.isNotEmpty()) {
+                        Column {
+                            SectionLabel("Saved")
+                            shownPlaces.forEachIndexed { i, p ->
+                                if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
+                                val on = p.name in s.chatPlaces
+                                PlainRow(
+                                    p.name,
+                                    if (offline(p)) "Offline. Not on this network." else p.description,
+                                    leading = { IconTile(if (p.type == "smb") Icons.Outlined.Dns else Icons.Outlined.PhoneAndroid) },
+                                    onClick = { chat.onIntent(ChatIntent.ToggleChatPlace(p.name)) },
+                                    trailing = { RoundTick(on) },
+                                )
+                            }
+                        }
+                    }
+                    if (hidden > 0) {
+                        Text(
+                            "$hidden NAS ${if (hidden == 1) "folder" else "folders"} hidden. They show when you're on that Wi-Fi.",
+                            style = SuiType.bodySm,
+                            color = c.textSoft,
+                        )
+                    }
+                    if (nas.isNotEmpty() || nasUi.state.scanning) {
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner),
+                            ) {
+                                Text("On your Wi-Fi", style = SuiType.sub, color = c.textSoft)
+                                if (nasUi.state.scanning) {
+                                    Spacer(Modifier.width(8.dp))
+                                    CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
+                                }
+                            }
+                            nas.forEachIndexed { i, f ->
+                                if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
+                                PlainRow(
+                                    f.name,
+                                    f.host,
+                                    leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
+                                    onClick = { connect = f },
+                                    trailing = { PillButton("Connect", { connect = f }, small = true) },
+                                )
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                        PillButton("Phone folder", { page = "phone" }, icon = Icons.Outlined.Add)
+                        PillButton("NAS", { page = "nas" }, icon = Icons.Outlined.Dns)
+                    }
+                    PillButton(
+                        "Done · ${s.chatPlaces.size} ${if (s.chatPlaces.size == 1) "folder" else "folders"}",
+                        onClose,
+                        Modifier.fillMaxWidth(),
+                        primary = true,
+                    )
+                }
+            }
+        }
+    }
+
+    connect?.let { f ->
+        NasConnectSheet(chat, s, nasUi, f.name, f.host, onClose = {
+            connect = null
+            if (f.host.isNotEmpty()) page = "list"
+        })
+    }
+}
+
+@Composable
+internal fun SheetHeader(title: String, sub: String? = null, onBack: () -> Unit) {
+    val c = LocalSui.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(Icons.Outlined.ArrowBack, "Back", onClick = onBack)
+        Spacer(Modifier.width(4.dp))
+        Column {
+            Text(title, style = SuiType.title, color = c.text)
+            if (sub != null) Text(sub, style = SuiType.bodySm, color = c.textSoft)
+        }
+    }
+}
+
+/** A list row with no card around it (inside sheets). */
+@Composable
+internal fun PlainRow(
+    title: String,
+    meta: String?,
+    leading: @Composable () -> Unit,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit = {},
+) {
+    val c = LocalSui.current
+    var m = Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).clip(SuiShape.row)
+    if (onClick != null) m = m.clickable(onClick = onClick)
+    Row(m.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        leading()
+        Spacer(Modifier.width(SuiSpace.inner))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = SuiType.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!meta.isNullOrBlank()) {
+                Text(
+                    meta,
+                    style = SuiType.bodySm,
+                    color = c.textSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(SuiSpace.inner))
+        trailing()
+    }
+}
+
+@Composable
+private fun NasScanList(scanning: Boolean, nas: List<FoundNas>, onPick: (FoundNas) -> Unit, onManual: () -> Unit) {
+    val c = LocalSui.current
+    Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.section)) {
+        if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.successDark, trackColor = c.tile)
+        Column {
+            SectionLabel(if (nas.isEmpty() && !scanning) "Nothing found" else "Found")
+            nas.forEachIndexed { i, f ->
+                if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
+                PlainRow(
+                    f.name,
+                    "${f.host} · file sharing",
+                    leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
+                    onClick = { onPick(f) },
+                    trailing = { Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft) },
+                )
+            }
+        }
+        Text("Not listed? Check it's on the same Wi-Fi, or type its address.", style = SuiType.bodySm, color = c.textSoft)
+        PillButton("Type address", onManual, Modifier.fillMaxWidth())
+    }
+}
+
+/** Sign in to a NAS, tick the shares to use, save them as places. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: String, foundHost: String, onClose: () -> Unit) {
+    val c = LocalSui.current
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var name by remember { mutableStateOf(foundName.ifBlank { "NAS" }) }
+    var host by remember { mutableStateOf(foundHost) }
+    var user by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var picked by remember { mutableStateOf(setOf<String>()) }
+    var manualShare by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val shares = nas.state.shares
+    val signedIn = shares != null
+
+    DisposableEffect(Unit) { onDispose { nas.onIntent(NasIntent.ClearSignIn) } }
+    // One share only: tick it for them.
+    LaunchedEffect(shares) { if (shares?.size == 1) picked = shares.toSet() }
+
+    // Changing the login means signing in again.
+    fun edited() {
+        if (signedIn || nas.state.error != null) nas.onIntent(NasIntent.ClearSignIn)
+        picked = emptySet()
+        error = null
+    }
+
+    fun save() {
+        val chosen = if (picked.isNotEmpty()) picked.toList() else listOf(manualShare.trim()).filter { it.isNotBlank() }
+        if (chosen.isEmpty()) {
+            error = "Pick a share"
+            return
+        }
+        // The NAS's own name (like SHASHANK-NAS), never a bare address when we can help it.
+        val isAddress = name.trim().all { it.isDigit() || it == '.' }
+        val server = nas.state.serverName ?: name.trim().takeIf { !isAddress && it != "NAS" }.orEmpty()
+        chosen.forEach { share ->
+            // Folders are called by their share name. Add the NAS name only if that name is taken.
+            val clash = s.places.any { it.name == share && !(it.type == "smb" && it.host == host.trim() && it.share == share) }
+            val placeName = if (clash) "${server.ifBlank { host.trim() }} $share" else share
+            error = ChatViewModel.placeProblem(placeName)
+            if (error != null) return
+            chat.onIntent(
+                ChatIntent.AddPlace(
+                    PlaceConfig(
+                        name = placeName,
+                        type = "smb",
+                        host = host.trim(),
+                        share = share,
+                        user = user.trim(),
+                        password = password,
+                        server = server,
+                    ),
+                ),
+            )
+        }
+        onClose()
+    }
+
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = SuiSpace.page + 4.dp).padding(bottom = SuiSpace.section),
+            verticalArrangement = Arrangement.spacedBy(SuiSpace.section),
+        ) {
+            SheetHeader(if (foundName.isNotBlank()) foundName else "Connect a NAS", foundHost.ifBlank { null }, onBack = onClose)
+            Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                if (foundHost.isBlank()) {
+                    Field(name, { name = it }, "Name")
+                    Field(host, {
+                        host = it
+                        edited()
+                    }, "Address, e.g. 192.168.1.20")
+                }
+                Field(user, {
+                    user = it
+                    edited()
+                }, "Username")
+                Field(password, {
+                    password = it
+                    edited()
+                }, "Password", secret = true)
+                Text("Blank username signs in as guest.", style = SuiType.bodySm, color = c.textSoft)
+            }
+
+            // Why sign-in failed, in plain words.
+            nas.state.error?.let { msg ->
+                Row(
+                    Modifier.fillMaxWidth().clip(SuiShape.row).background(c.errorLighter).padding(SuiSpace.inner),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Close, null, tint = c.errorDark, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(msg, style = SuiType.labelSm, color = c.errorDark)
+                }
+            }
+
+            if (signedIn) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Check, null, tint = c.successDark, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Signed in", style = SuiType.labelSm, color = c.successDark)
+                }
+                if (shares.isNullOrEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                        Text("Type the share name.", style = SuiType.bodySm, color = c.textSoft)
+                        Field(manualShare, { manualShare = it }, "Share name, e.g. Photos")
+                    }
+                } else {
+                    Column {
+                        SectionLabel("Pick shares")
+                        shares.forEachIndexed { i, sh ->
+                            if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
+                            val on = sh in picked
+                            PlainRow(
+                                sh,
+                                null,
+                                leading = { IconTile(Icons.Outlined.Folder) },
+                                onClick = { picked = if (on) picked - sh else picked + sh },
+                                trailing = { RoundTick(on) },
+                            )
+                        }
+                    }
+                }
+            }
+            error?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
+
+            if (!signedIn) {
+                PillButton(
+                    if (nas.state.signingIn) "Signing in" else "Sign in",
+                    { nas.onIntent(NasIntent.SignIn(host.trim(), user.trim(), password)) },
+                    Modifier.fillMaxWidth(),
+                    primary = true,
+                    enabled = host.isNotBlank() && !nas.state.signingIn,
+                )
+                if (nas.state.signingIn) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.brand, trackColor = c.tile)
+            } else {
+                val n = if (picked.isNotEmpty()) {
+                    picked.size
+                } else if (manualShare.isNotBlank()) {
+                    1
+                } else {
+                    0
+                }
+                PillButton(if (n > 1) "Connect $n shares" else "Connect", ::save, Modifier.fillMaxWidth(), primary = true, enabled = n > 0)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Field(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    secret: Boolean = false,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        singleLine = true,
+        label = { Text(label) },
+        shape = SuiShape.control,
+        modifier = modifier,
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+    )
+}
+
+@Composable
+private fun PhoneFolderPicker(chat: ChatUi, onAdded: () -> Unit) {
+    val c = LocalSui.current
+    var custom by remember { mutableStateOf("") }
+    val folders = remember { chat.phoneFolders() }
+    Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+        PlainRow(
+            "Whole phone",
+            "All folders. App data stays blocked.",
+            leading = { IconTile(Icons.Outlined.PhoneAndroid) },
+            onClick = {
+                chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = "Phone", type = "local", localPath = "")))
+                onAdded()
+            },
+            trailing = { Icon(Icons.Outlined.Add, null, tint = c.textSoft) },
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Field(custom, { custom = it }, "Nested folder, e.g. DCIM/Camera", modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            PillButton("Add", {
+                val path = custom.trim().trim('/')
+                chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = path.substringAfterLast('/'), type = "local", localPath = path)))
+                onAdded()
+            }, small = true, enabled = custom.isNotBlank())
+        }
+        folders.forEach { folder ->
+            PlainRow(
+                folder,
+                null,
+                leading = { IconTile(Icons.Outlined.Folder) },
+                onClick = {
+                    chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = folder, type = "local", localPath = folder)))
+                    onAdded()
+                },
+                trailing = { Icon(Icons.Outlined.Add, null, tint = c.textSoft) },
+            )
+        }
+    }
+}
