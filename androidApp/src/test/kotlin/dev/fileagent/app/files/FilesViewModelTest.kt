@@ -175,6 +175,46 @@ class FilesViewModelTest {
         assertTrue(saved.isEmpty())
         assertNull(state.note)
     }
+
+    @Test
+    fun sortAndKindShapeTheFolderFoldersFirst() {
+        repo.tree["Phone"] = listOf(
+            FileEntry("Phone/b.jpg", "b.jpg", false, 5, 30),
+            dir("Phone/A"),
+            FileEntry("Phone/a.pdf", "a.pdf", false, 50, 10),
+            FileEntry("Phone/c.jpg", "c.jpg", false, 1, 20),
+        )
+        send(FilesIntent.Browse("Phone"))
+        assertEquals(listOf("A", "a.pdf", "b.jpg", "c.jpg"), state.shown!!.map { it.name })
+        send(FilesIntent.SetSort(FileSort.Newest))
+        assertEquals(listOf("A", "b.jpg", "c.jpg", "a.pdf"), state.shown!!.map { it.name })
+        send(FilesIntent.SetSort(FileSort.Largest), FilesIntent.SetKind(FileKind.Photos))
+        assertEquals(listOf("A", "b.jpg", "c.jpg"), state.shown!!.map { it.name })
+        send(FilesIntent.SetKind(FileKind.Photos))
+        assertNull(state.kind)
+    }
+
+    @Test
+    fun pickAllTakesOnlyWhatIsShown() {
+        send(FilesIntent.Browse("Phone"), FilesIntent.SetKind(FileKind.Documents), FilesIntent.PickAll)
+        assertEquals(setOf("Phone/A", "Phone/a.txt", "Phone/b.txt"), state.picked)
+        send(FilesIntent.ClearPicks, FilesIntent.SetKind(FileKind.Photos), FilesIntent.PickAll)
+        assertEquals(setOf("Phone/A"), state.picked)
+    }
+
+    @Test
+    fun gridToggles() {
+        send(FilesIntent.ToggleGrid)
+        assertTrue(state.grid)
+        send(FilesIntent.ToggleGrid)
+        assertTrue(!state.grid)
+    }
+
+    @Test
+    fun tidyHereAsksTheChatToSortTheOpenFolder() = runTest(dispatcher) {
+        send(FilesIntent.Browse("Phone/A"), FilesIntent.TidyHere)
+        assertEquals(FilesEffect.TidyFolder("Phone/A"), vm.effects.first())
+    }
 }
 
 private fun dir(path: String) = FileEntry(path, path.substringAfterLast('/'), isDir = true, sizeBytes = 0, modifiedMillis = 0)

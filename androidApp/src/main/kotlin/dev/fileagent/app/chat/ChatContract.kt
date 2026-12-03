@@ -52,6 +52,9 @@ sealed interface ChatIntent {
     /** Free sort with no AI: files in the chat's first folder go into Sorted/<type>. */
     data object QuickSort : ChatIntent
 
+    /** Quick sort one folder (a place or a folder inside it), from the file manager. */
+    data class QuickSortFolder(val path: String) : ChatIntent
+
     /** Sends a bad AI reply to be checked. [done] gets true when it was sent. */
     data class Report(val text: String, val done: (Boolean) -> Unit) : ChatIntent
 

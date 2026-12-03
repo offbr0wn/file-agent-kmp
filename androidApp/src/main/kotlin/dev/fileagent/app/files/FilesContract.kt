@@ -18,9 +18,45 @@ data class FilesState(
     val note: String? = null,
     /** The rename or new folder box, when open. */
     val nameDialog: NameDialog? = null,
+    val sort: FileSort = FileSort.Name,
+    /** Only files of this kind (folders always show). Null shows everything. */
+    val kind: FileKind? = null,
+    /** Big tiles with previews instead of rows. */
+    val grid: Boolean = false,
 ) {
     val atRoot: Boolean get() = path.isEmpty()
     val picking: Boolean get() = picked.isNotEmpty()
+
+    /** [entries] after the kind filter and sort, folders first. The list of places is never filtered. */
+    val shown: List<FileEntry>? get() = entries?.let { all ->
+        if (atRoot) return@let all
+        val kept = all.filter { it.isDir || kind == null || FileKind.of(it.name) == kind }
+        val bySort: Comparator<FileEntry> = when (sort) {
+            FileSort.Name -> compareBy { it.name.lowercase() }
+            FileSort.Newest -> compareByDescending { it.modifiedMillis }
+            FileSort.Largest -> compareByDescending { it.sizeBytes }
+        }
+        kept.sortedWith(compareBy<FileEntry> { !it.isDir }.then(bySort))
+    }
+}
+
+/** How a folder is ordered. Folders always come first. */
+enum class FileSort { Name, Newest, Largest }
+
+/** The quick filters inside a folder, by file extension. */
+enum class FileKind(val extensions: Set<String>) {
+    Photos(setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "dng", "arw")),
+    Videos(setOf("mp4", "mkv", "mov", "webm", "avi", "3gp", "m4v")),
+    Documents(setOf("pdf", "doc", "docx", "txt", "md", "rtf", "odt", "xls", "xlsx", "csv", "ods", "ppt", "pptx")),
+    Installers(setOf("apk", "apks", "xapk")),
+    ;
+
+    companion object {
+        fun of(name: String): FileKind? {
+            val ext = name.substringAfterLast('.', "").lowercase()
+            return entries.firstOrNull { ext in it.extensions }
+        }
+    }
 }
 
 /** Asks for a name, and shows why the last one was refused. */
@@ -70,9 +106,22 @@ sealed interface FilesIntent {
 
     /** Puts back the last change (from here or from a chat plan). */
     data object Undo : FilesIntent
+
+    data class SetSort(val sort: FileSort) : FilesIntent
+
+    /** Null shows every kind. Picking the kind already on turns it off. */
+    data class SetKind(val kind: FileKind?) : FilesIntent
+
+    data object ToggleGrid : FilesIntent
+
+    /** Quick sort the open folder by type, in the chat. */
+    data object TidyHere : FilesIntent
 }
 
 /** One-off things the screen does. */
 sealed interface FilesEffect {
     data object Close : FilesEffect
+
+    /** Run Quick sort on [path] and show its plan in the chat. */
+    data class TidyFolder(val path: String) : FilesEffect
 }

@@ -232,6 +232,12 @@ class ChatViewModelTest {
         assertEquals(setOf(0), vm.state.value.selected)
     }
 
+    @Test fun `quick sort from the file manager sorts the folder it names`() {
+        val vm = vm()
+        vm.send(ChatIntent.QuickSortFolder("Downloads/Old"))
+        assertEquals("Downloads/Old/a.jpg", (session.quickPlans.single().actions.single() as PlannedAction.Move).from)
+    }
+
     @Test fun `ticks survive and applying runs only the ticked actions`() {
         val vm = vm()
         val plan = Plan(
