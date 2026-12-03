@@ -6,6 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import dev.fileagent.app.Provider
 import dev.fileagent.app.ThemeMode
 import org.junit.Rule
 import org.junit.Test
@@ -103,5 +105,23 @@ class ComponentSnapshotTest {
     @Test
     fun crashNote() = snap("crash_note") {
         CrashNote("File Agent closed unexpectedly last time. Sorry about that.", onClose = {})
+    }
+
+    @Test
+    fun providerPicker() = snap("provider_picker") {
+        ProviderPicker(Provider.Claude, hasKey = { it == Provider.Claude || it == Provider.OpenAI }) {}
+    }
+
+    @Test
+    fun providerPickerOpen() {
+        compose.setContent {
+            SuiTheme(ThemeMode.Light) {
+                Surface {
+                    ProviderPicker(Provider.Claude, hasKey = { it == Provider.Claude || it == Provider.OpenAI }, startOpen = true) {}
+                }
+            }
+        }
+        compose.waitForIdle()
+        captureScreenRoboImage("src/test/snapshots/provider_picker_open.png")
     }
 }
