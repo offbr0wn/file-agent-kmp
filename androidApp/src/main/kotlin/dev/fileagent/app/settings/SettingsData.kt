@@ -4,6 +4,8 @@ import android.content.Context
 import dev.fileagent.agent.BIN_FOLDER
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.AutoSortWorker
+import dev.fileagent.app.ReplyStyle
+import dev.fileagent.app.ThemeMode
 import dev.fileagent.app.UpdateInfo
 import dev.fileagent.app.Updater
 import dev.fileagent.fs.RootBackend
@@ -12,13 +14,13 @@ import java.io.File
 /** The person's app preferences, saved on the phone. */
 interface PreferenceStore {
     /** "system", "light" or "dark". */
-    var theme: String
+    var theme: ThemeMode
 
     /** Reading size: 1.0 normal, 1.15 large, 1.3 larger. */
     var textScale: Float
 
     /** "short" or "detailed": how the AI talks. */
-    var replyStyle: String
+    var replyStyle: ReplyStyle
 
     /** False until the first-run guide is finished. */
     var onboarded: Boolean

@@ -320,7 +320,7 @@ class AppGraph(context: Context) {
             val small = provider == Provider.Local
             FileAgent(
                 llm, placesFs(names), maxSteps = if (small) 12 else 20, maxListing = if (small) 60 else 200,
-                memory = { loadMemory() }, onRemember = { addMemory(it) }, replyStyle = { replyStyle },
+                memory = { loadMemory() }, onRemember = { addMemory(it) }, replyStyle = { replyStyle.key },
                 media = MediaLook({ placesFs(names) }, ::localFileFor),
                 // File Agent AI (Claude Haiku) sees pictures; other models only if they say they can.
                 canSee = {
@@ -531,15 +531,14 @@ class AppGraph(context: Context) {
 
     /** Reading size: 1.0 normal, 1.15 large, 1.3 larger. */
 
-    /** "short" or "detailed": how the AI talks. */
-    var replyStyle: String
-        get() = prefs.getString("reply_style", "short") ?: "short"
-        set(v) = prefs.edit().putString("reply_style", v).apply()
+    /** How the AI talks. */
+    var replyStyle: ReplyStyle
+        get() = ReplyStyle.from(prefs.getString("reply_style", null))
+        set(v) = prefs.edit().putString("reply_style", v.key).apply()
 
-    /** "system", "light" or "dark". */
-    var theme: String
-        get() = prefs.getString("theme", "system") ?: "system"
-        set(v) = prefs.edit().putString("theme", v).apply()
+    var theme: ThemeMode
+        get() = ThemeMode.from(prefs.getString("theme", null))
+        set(v) = prefs.edit().putString("theme", v.key).apply()
 
     /** False until the first-run guide is finished. People who used the app before it existed skip it. */
     var onboarded: Boolean

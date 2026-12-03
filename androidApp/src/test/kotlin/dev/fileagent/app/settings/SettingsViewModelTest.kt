@@ -2,6 +2,8 @@ package dev.fileagent.app.settings
 
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
+import dev.fileagent.app.ReplyStyle
+import dev.fileagent.app.ThemeMode
 import dev.fileagent.app.UpdateInfo
 import dev.fileagent.app.data.UndoHistory
 import kotlinx.coroutines.Dispatchers
@@ -26,9 +28,9 @@ class SettingsViewModelTest {
     private val scope = TestScope(dispatcher)
 
     private class FakePrefs : PreferenceStore {
-        override var theme = "system"
+        override var theme = ThemeMode.System
         override var textScale = 1f
-        override var replyStyle = "short"
+        override var replyStyle = ReplyStyle.Short
         override var onboarded = false
         override var autoSort = false
     }
@@ -113,19 +115,28 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun savedKeysDontChange() {
+        // Older builds saved these strings: the enums must read them back.
+        assertEquals(listOf("system", "light", "dark"), ThemeMode.entries.map { it.key })
+        assertEquals(listOf("short", "detailed"), ReplyStyle.entries.map { it.key })
+        assertEquals(ThemeMode.System, ThemeMode.from("unknown"))
+        assertEquals(ReplyStyle.Short, ReplyStyle.from(null))
+    }
+
+    @Test
     fun preferencesAreSavedAndShown() {
-        send(SettingsIntent.SetTheme("dark"))
+        send(SettingsIntent.SetTheme(ThemeMode.Dark))
         send(SettingsIntent.SetTextScale(1.3f))
-        send(SettingsIntent.SetReplyStyle("detailed"))
+        send(SettingsIntent.SetReplyStyle(ReplyStyle.Detailed))
         send(SettingsIntent.SetAutoSort(true))
         send(SettingsIntent.FinishOnboarding)
-        assertEquals("dark", prefs.theme)
+        assertEquals(ThemeMode.Dark, prefs.theme)
         assertEquals(1.3f, prefs.textScale)
-        assertEquals("detailed", prefs.replyStyle)
+        assertEquals(ReplyStyle.Detailed, prefs.replyStyle)
         assertTrue(prefs.autoSort)
         assertTrue(prefs.onboarded)
         assertEquals(
-            SettingsState(theme = "dark", textScale = 1.3f, replyStyle = "detailed", onboarded = true, autoSort = true),
+            SettingsState(theme = ThemeMode.Dark, textScale = 1.3f, replyStyle = ReplyStyle.Detailed, onboarded = true, autoSort = true),
             state.copy(appVersion = "", update = null, crash = null),
         )
     }

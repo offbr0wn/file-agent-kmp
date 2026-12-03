@@ -33,8 +33,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 
-/** Where the on-phone model stands. status: "none", "downloading", "ready" or "failed". */
-data class LocalModelState(val status: String = "none", val percent: Int = 0, val note: String? = null)
+/** Where the on-phone model stands, with a note when it's waiting or failed. */
+data class LocalModelState(val status: ModelStatus = ModelStatus.None, val percent: Int = 0, val note: String? = null)
 
 /**
  * The model file for the on-phone AI (Gemma, about 2.6 GB). It is downloaded once by
@@ -82,12 +82,12 @@ class LocalModel(private val context: Context, private val prefs: SharedPreferen
     }
 
     fun state(): LocalModelState {
-        if (isReady) return LocalModelState("ready", 100)
+        if (isReady) return LocalModelState(ModelStatus.Ready, 100)
         val id = prefs.getLong(KEY_ID, -1)
-        if (id < 0) return LocalModelState("none")
+        if (id < 0) return LocalModelState(ModelStatus.None)
         return runCatching {
             dm.query(DownloadManager.Query().setFilterById(id)).use { c ->
-                if (!c.moveToFirst()) return@use LocalModelState("none")
+                if (!c.moveToFirst()) return@use LocalModelState(ModelStatus.None)
                 val status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
                 val done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
                 val total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
@@ -96,17 +96,21 @@ class LocalModel(private val context: Context, private val prefs: SharedPreferen
                     DownloadManager.STATUS_SUCCESSFUL -> {
                         if (file.isFile && file.length() > 0) {
                             prefs.edit().putLong(KEY_SIZE, file.length()).remove(KEY_ID).apply()
-                            LocalModelState("ready", 100)
+                            LocalModelState(ModelStatus.Ready, 100)
                         } else {
-                            LocalModelState("failed", 0, "The download went missing. Try again.")
+                            LocalModelState(ModelStatus.Failed, 0, "The download went missing. Try again.")
                         }
                     }
-                    DownloadManager.STATUS_FAILED -> LocalModelState("failed", pct, "Download failed. Check your connection and space.")
-                    DownloadManager.STATUS_PAUSED -> LocalModelState("downloading", pct, "Waiting for the network")
-                    else -> LocalModelState("downloading", pct)
+                    DownloadManager.STATUS_FAILED -> LocalModelState(
+                        ModelStatus.Failed,
+                        pct,
+                        "Download failed. Check your connection and space.",
+                    )
+                    DownloadManager.STATUS_PAUSED -> LocalModelState(ModelStatus.Downloading, pct, "Waiting for the network")
+                    else -> LocalModelState(ModelStatus.Downloading, pct)
                 }
             }
-        }.getOrDefault(LocalModelState("none"))
+        }.getOrDefault(LocalModelState(ModelStatus.None))
     }
 
     companion object {
