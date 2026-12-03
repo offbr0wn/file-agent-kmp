@@ -57,11 +57,6 @@ data class UiState(
     val places: List<PlaceConfig> = emptyList(),
     val placeTest: String? = null,
     val memory: List<String> = emptyList(),
-    /** NAS drives found on the Wi-Fi, and whether the scan is still running. */
-    val nasFound: List<FoundNas> = emptyList(),
-    val nasScanning: Boolean = false,
-    /** Shares a NAS offers, after signing in. Null until signed in. */
-    val nasShares: List<String>? = null,
     /** The paid File Agent AI account: messages left and where to pay. */
     val hosted: HostedState = HostedState(),
     /** A short message about a payment (pending, failed, thank you). */
@@ -101,14 +96,6 @@ data class UiState(
     val showFiles: Boolean = false,
     /** Progress while a plan is being applied, e.g. "Moving 3 of 10". Null when idle. */
     val applying: String? = null,
-    /** The NAS's own name from the last sign-in. */
-    val nasServerName: String? = null,
-    /** NAS addresses that can't be reached right now (off, or not on this network). */
-    val nasOffline: Set<String> = emptySet(),
-    /** Signing in to a NAS right now. */
-    val nasSigningIn: Boolean = false,
-    /** Why the last NAS sign-in failed, in a few words. */
-    val nasError: String? = null,
     /** Reading size multiplier. */
     val textScale: Float = 1f,
     /** What is in the bins of the saved places (files, bytes). Null until counted. */
@@ -132,7 +119,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             modelVision = graph.models.info(graph.provider, graph.modelFor(graph.provider)).vision,
             undo = graph.undoHistory.batches.value,
             autoSort = graph.autoSortEnabled,
-            places = graph.loadPlaces(),
+            places = graph.placesRepository.places.value,
             memory = graph.loadMemory(),
             textScale = graph.textScale,
             onboarded = graph.onboarded,
@@ -151,11 +138,12 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         if (BuildConfig.SELF_UPDATE) checkUpdate(quiet = true) // Play updates the Play version itself
         // Pin the answer, so leaving the first-run guide half way shows it again next time.
         if (!graph.onboarded) graph.onboarded = false
-        checkNas()
         // Keep the model list (and which ones see pictures) up to date.
         if (graph.keyFor(graph.provider).isNotBlank()) refreshModels(graph.provider)
         // The bin keeps deleted files for 7 days, then clears itself.
         viewModelScope.launch(Dispatchers.IO) { purgeOldBin(7L * 24 * 60 * 60 * 1000) }
+        // Places are shared with the file manager and NAS.
+        viewModelScope.launch { graph.placesRepository.places.collect { p -> _state.update { it.copy(places = p) } } }
         // Undo is shared with the file manager.
         viewModelScope.launch { graph.undoHistory.batches.collect { b -> _state.update { it.copy(undo = b) } } }
         // Mirror the background chat into the screen state.
@@ -655,50 +643,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         if (open) countBin()
     }
 
-    // ---- NAS discovery ------------------------------------------------------------
-
-    fun startNasScan() {
-        checkNas()
-        graph.nasScanner.start()
-        viewModelScope.launch {
-            graph.nasScanner.found.collect { f -> _state.update { it.copy(nasFound = f) } }
-        }
-        viewModelScope.launch {
-            graph.nasScanner.scanning.collect { on -> _state.update { it.copy(nasScanning = on) } }
-        }
-    }
-
-    fun stopNasScan() = graph.nasScanner.stop()
-
-    /** Signs in to a NAS and lists its shares, so the user can tick instead of type. */
-    fun loadShares(host: String, user: String, password: String) {
-        if (_state.value.nasSigningIn) return
-        _state.update { it.copy(nasShares = null, nasError = null, nasSigningIn = true) }
-        viewModelScope.launch {
-            val r = NasScanner.listShares(host, user, password)
-            _state.update {
-                it.copy(
-                    nasSigningIn = false,
-                    nasError = r.error,
-                    nasShares = if (r.error ==
-                        null
-                    ) {
-                        r.shares
-                    } else {
-                        null
-                    },
-                    nasServerName = r.serverName,
-                )
-            }
-        }
-    }
-
     // ---- file manager --------------------------------------------------------------
 
     /** Opens or closes the file manager. What it shows lives in FilesViewModel. */
     fun showFiles(open: Boolean) {
         _state.update { it.copy(showFiles = open) }
-        if (open) checkNas()
     }
 
     // ---- files shown in the chat -----------------------------------------------
@@ -721,35 +670,6 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     fun clearCrash() {
         runCatching { java.io.File(getApplication<Application>().filesDir, "last-crash.txt").delete() }
         _state.update { it.copy(crash = null) }
-    }
-
-    fun clearShares() = _state.update { it.copy(nasShares = null, nasError = null, nasSigningIn = false, nasServerName = null) }
-
-    /**
-     * Checks which saved NAS drives answer right now, so the ones that are off or on another
-     * network can be hidden. Also learns a NAS's name the first time it is reachable.
-     */
-    fun checkNas() {
-        val hosts = _state.value.places.filter { it.type == "smb" && it.host.isNotBlank() }.map { it.host }.distinct()
-        if (hosts.isEmpty()) return
-        viewModelScope.launch {
-            val up = withContext(Dispatchers.IO) { hosts.associateWith { nasReachable(it) } }
-            _state.update { it.copy(nasOffline = up.filterValues { ok -> !ok }.keys) }
-            val unnamed = _state.value.places.filter {
-                it.type == "smb" && it.server.isBlank() && up[it.host] == true
-            }.map { it.host }.distinct()
-            if (unnamed.isNotEmpty()) {
-                val names = withContext(Dispatchers.IO) { unnamed.associateWith { nbstat(it) } }
-                if (names.values.any { it != null }) {
-                    savePlaces(
-                        _state.value.places.map { p ->
-                            names[p.host]?.takeIf { p.type == "smb" && p.server.isBlank() }?.let { p.copy(server = it) }
-                                ?: p
-                        },
-                    )
-                }
-            }
-        }
     }
 
     // ---- bin: deleted files wait here until emptied -----------------------------
@@ -904,7 +824,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     fun localFileFor(placePath: String) = graph.localFileFor(placePath)
 
     private fun savePlaces(list: List<PlaceConfig>) {
-        graph.savePlaces(list)
+        graph.placesRepository.set(list)
         _state.update { it.copy(places = list) }
     }
 

@@ -6,6 +6,7 @@ import dev.fileagent.agent.FileAgent
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.app.data.FileWorkRunner
 import dev.fileagent.app.data.ForegroundFileWork
+import dev.fileagent.app.data.PlacesRepository
 import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.app.files.FilesRepository
 import dev.fileagent.app.files.PlacesFilesRepository
@@ -338,6 +339,9 @@ class AppGraph(context: Context) {
 
     /** Lives as long as the app process, so a file move isn't cut off when the screen closes. */
     val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+
+    /** The saved places, shared by every feature. */
+    val placesRepository by lazy { PlacesRepository(::loadPlaces, ::savePlaces) }
 
     /** Changes that can be undone, shared by chat plans and the file manager. */
     val undoHistory by lazy { UndoHistory(::loadUndo, ::saveUndo) }
