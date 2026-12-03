@@ -149,7 +149,7 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
                     ListDivider(inset = SuiSpace.pad)
                     if (s.provider == Provider.Hosted) {
                         SettingRow(
-                            stringResource(R.string.settings_messages_left_2),
+                            stringResource(R.string.settings_messages_left_label),
                             if (account.state.hosted.signedUp) "${account.state.hosted.left}" else "",
                         ) {
                             showKey =
@@ -284,7 +284,7 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
                         } else {
                             SettingRow(
                                 stringResource(R.string.settings_get_plus),
-                                stringResource(R.string.settings_4_99_a_month_1),
+                                stringResource(R.string.settings_plus_price),
                                 color = c.primary,
                             ) {
                                 account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus))
@@ -429,7 +429,7 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             containerColor = c.card,
-            title = { Text(stringResource(R.string.settings_delete_my_data_2), style = SuiType.title, color = c.text) },
+            title = { Text(stringResource(R.string.settings_delete_my_data_title), style = SuiType.title, color = c.text) },
             text = {
                 Text(
                     stringResource(R.string.settings_delete_my_data_warning),

@@ -50,11 +50,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.fileagent.app.PlaceConfig
+import dev.fileagent.app.R
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
 import dev.fileagent.app.files.FilesEffect
@@ -113,12 +115,17 @@ fun FilesScreen(
     Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
         // ---- top bar
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BarIcon(if (picking) Icons.Outlined.Close else Icons.Outlined.ArrowBack, if (picking) "Clear picks" else "Back") { back() }
+            BarIcon(
+                if (picking) Icons.Outlined.Close else Icons.Outlined.ArrowBack,
+                if (picking) stringResource(R.string.files_clear_picks) else stringResource(R.string.settings_back),
+            ) {
+                back()
+            }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(
                     when {
-                        picking -> "${s.picked.size} picked"
-                        atRoot -> "Files"
+                        picking -> stringResource(R.string.chat_picked, s.picked.size)
+                        atRoot -> stringResource(R.string.chat_files)
                         else -> s.path.substringAfterLast('/')
                     },
                     style = SuiType.title,
@@ -138,7 +145,7 @@ fun FilesScreen(
             }
             if (picking) {
                 Text(
-                    "All",
+                    stringResource(R.string.chat_all),
                     style = SuiType.labelSm,
                     color = c.textSub,
                     modifier = Modifier.clip(SuiShape.pill).clickable {
@@ -146,7 +153,9 @@ fun FilesScreen(
                     }.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             } else if (!atRoot) {
-                BarIcon(Icons.Outlined.CreateNewFolder, "New folder", enabled = !busy) { onIntent(FilesIntent.StartNewFolder) }
+                BarIcon(Icons.Outlined.CreateNewFolder, stringResource(R.string.files_new_folder), enabled = !busy) {
+                    onIntent(FilesIntent.StartNewFolder)
+                }
             }
         }
 
@@ -172,7 +181,9 @@ fun FilesScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(note, style = SuiType.labelSm, color = c.text, modifier = Modifier.weight(1f))
-                PillButton("Undo", { onIntent(FilesIntent.Undo) }, icon = Icons.Outlined.Undo, small = true, enabled = !busy)
+                PillButton(stringResource(R.string.files_undo), {
+                    onIntent(FilesIntent.Undo)
+                }, icon = Icons.Outlined.Undo, small = true, enabled = !busy)
             }
         }
 
@@ -182,7 +193,7 @@ fun FilesScreen(
             when {
                 entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.textSoft, trackColor = c.tile)
                 entries.isEmpty() -> Text(
-                    if (atRoot) "No folders yet. Add one in a chat." else "Empty folder",
+                    if (atRoot) stringResource(R.string.files_no_folders_yet_add_one) else stringResource(R.string.files_empty_folder),
                     style = SuiType.body,
                     color = c.textSoft,
                     modifier = Modifier.align(Alignment.Center),
@@ -233,7 +244,13 @@ fun FilesScreen(
                             if (!atRoot) {
                                 Spacer(Modifier.width(SuiSpace.inner))
                                 Box(
-                                    Modifier.size(SuiSpace.tap).clip(CircleShape).clickable(onClickLabel = if (on) "Unpick" else "Pick") {
+                                    Modifier.size(
+                                        SuiSpace.tap,
+                                    ).clip(
+                                        CircleShape,
+                                    ).clickable(
+                                        onClickLabel = if (on) stringResource(R.string.chat_unpick) else stringResource(R.string.chat_pick),
+                                    ) {
                                         onIntent(FilesIntent.TogglePick(e.path))
                                     },
                                     contentAlignment = Alignment.Center,
@@ -248,9 +265,9 @@ fun FilesScreen(
         // ---- bottom bar
         if (s.clip.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(SuiSpace.pad), horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                PillButton("Cancel", { onIntent(FilesIntent.CancelClip) })
+                PillButton(stringResource(R.string.model_cancel), { onIntent(FilesIntent.CancelClip) })
                 PillButton(
-                    if (atRoot) "Open a folder" else "Move ${s.clip.size} here",
+                    if (atRoot) stringResource(R.string.files_open_a_folder) else stringResource(R.string.files_move_here, s.clip.size),
                     { onIntent(FilesIntent.Paste) },
                     Modifier.weight(1f),
                     icon = Icons.Outlined.DriveFileMove,
@@ -260,14 +277,16 @@ fun FilesScreen(
             }
         } else if (picking) {
             Row(Modifier.fillMaxWidth().padding(SuiSpace.pad), horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                PillButton("Move", { onIntent(FilesIntent.Cut) }, Modifier.weight(1f), icon = Icons.Outlined.DriveFileMove, enabled = !busy)
+                PillButton(stringResource(R.string.files_move), {
+                    onIntent(FilesIntent.Cut)
+                }, Modifier.weight(1f), icon = Icons.Outlined.DriveFileMove, enabled = !busy)
                 if (s.picked.size == 1) {
-                    PillButton("Rename", {
+                    PillButton(stringResource(R.string.files_rename), {
                         onIntent(FilesIntent.StartRename(s.picked.first()))
                     }, Modifier.weight(1f), icon = Icons.Outlined.Edit, enabled = !busy)
                 }
                 PillButton(
-                    "Bin",
+                    stringResource(R.string.settings_bin),
                     { onIntent(FilesIntent.BinPicked) },
                     Modifier.weight(1f),
                     icon = Icons.Outlined.DeleteOutline,
@@ -284,21 +303,38 @@ fun FilesScreen(
         val save = { name: String -> onIntent(FilesIntent.SubmitName(name)) }
         when (d) {
             is NameDialog.Rename ->
-                NameBox("Rename", d.path.substringAfterLast('/'), "Rename", d.problem, onClose = close, onEdit = edited, onSave = save)
-            is NameDialog.NewFolder -> NameBox("New folder", "", "Make", d.problem, onClose = close, onEdit = edited, onSave = save)
+                NameBox(
+                    stringResource(R.string.files_rename),
+                    d.path.substringAfterLast('/'),
+                    stringResource(R.string.files_rename),
+                    d.problem,
+                    onClose = close,
+                    onEdit = edited,
+                    onSave = save,
+                )
+            is NameDialog.NewFolder -> NameBox(
+                stringResource(R.string.files_new_folder),
+                "",
+                stringResource(R.string.files_make),
+                d.problem,
+                onClose = close,
+                onEdit = edited,
+                onSave = save,
+            )
         }
     }
 }
 
+@Composable
 private fun metaFor(e: FileEntry, atRoot: Boolean, places: List<PlaceConfig>, nasOffline: Set<String>): String = when {
     atRoot -> places.firstOrNull { it.name == e.name }.let { p ->
         when {
-            p == null || p.type != "smb" -> "Phone"
-            p.host in nasOffline -> "NAS · offline"
-            else -> "NAS · ${p.server.ifBlank { p.host }}"
+            p == null || p.type != "smb" -> stringResource(R.string.files_phone)
+            p.host in nasOffline -> stringResource(R.string.files_nas_offline)
+            else -> stringResource(R.string.files_nas_named, p.server.ifBlank { p.host })
         }
     }
-    e.isDir -> "Folder"
+    e.isDir -> stringResource(R.string.files_folder)
     else -> {
         val date = if (e.modifiedMillis > 0) {
             " · " + DateUtils.getRelativeTimeSpanString(
@@ -365,6 +401,6 @@ private fun NameBox(
         confirmButton = {
             PillButton(action, { onSave(name) }, primary = true, small = true, enabled = name.isNotBlank())
         },
-        dismissButton = { PillButton("Cancel", onClose, small = true) },
+        dismissButton = { PillButton(stringResource(R.string.model_cancel), onClose, small = true) },
     )
 }

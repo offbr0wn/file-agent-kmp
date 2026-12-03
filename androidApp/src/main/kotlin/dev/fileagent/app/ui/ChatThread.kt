@@ -699,7 +699,7 @@ internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             containerColor = c.card,
-            title = { Text(stringResource(R.string.chat_delete_for_good_2), style = SuiType.title, color = c.text) },
+            title = { Text(stringResource(R.string.chat_delete_for_good_title), style = SuiType.title, color = c.text) },
             text = { Text(stringResource(R.string.chat_empties_the_bin_you_can), style = SuiType.body, color = c.textSub) },
             confirmButton = {
                 PillButton(stringResource(R.string.model_delete), {

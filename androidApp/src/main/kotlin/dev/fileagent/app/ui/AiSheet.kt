@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -79,10 +80,10 @@ private fun ProviderPicker(selected: Provider, hasKey: (Provider) -> Boolean, on
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Provider", style = SuiType.bodySm, color = c.textSoft)
+                Text(stringResource(R.string.ai_provider), style = SuiType.bodySm, color = c.textSoft)
                 Text(selected.label, style = SuiType.label, color = c.text)
             }
-            Icon(Icons.Outlined.ExpandMore, "Choose provider", tint = c.textSub)
+            Icon(Icons.Outlined.ExpandMore, stringResource(R.string.ai_choose_provider), tint = c.textSub)
         }
         DropdownMenu(open, { open = false }, containerColor = c.card) {
             Provider.ownKeyProviders.forEach { p ->
@@ -91,8 +92,8 @@ private fun ProviderPicker(selected: Provider, hasKey: (Provider) -> Boolean, on
                         Column {
                             Text(p.label, style = SuiType.label, color = c.text)
                             val note = when {
-                                hasKey(p) -> "Key saved"
-                                p == Provider.Custom -> "Any OpenAI-compatible server"
+                                hasKey(p) -> stringResource(R.string.ai_key_saved)
+                                p == Provider.Custom -> stringResource(R.string.ai_any_openai_compatible_server)
                                 else -> p.keySite.substringBefore('/')
                             }
                             Text(note, style = SuiType.bodySm, color = c.textSoft)
@@ -166,20 +167,25 @@ internal fun KeySheet(ai: AiUi, account: AccountUi, onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(SuiSpace.section),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("AI", style = SuiType.title, color = c.text)
-                Text("Pick how File Agent thinks.", style = SuiType.bodySm, color = c.textSoft)
+                Text(stringResource(R.string.settings_ai), style = SuiType.title, color = c.text)
+                Text(stringResource(R.string.ai_pick_how_file_agent_thinks), style = SuiType.bodySm, color = c.textSoft)
             }
             // Three ways to get AI: ours (paid), your own key, or on the phone.
             Column {
-                AiChoice(Icons.Outlined.AutoAwesome, "File Agent AI", "No setup. Monthly plan or top-ups.", provider == Provider.Hosted) {
+                AiChoice(
+                    Icons.Outlined.AutoAwesome,
+                    stringResource(R.string.welcome_file_agent_ai),
+                    stringResource(R.string.ai_no_setup_monthly_plan_or),
+                    provider == Provider.Hosted,
+                ) {
                     provider = Provider.Hosted
                     account.onIntent(AccountIntent.Refresh(create = true))
                 }
                 ListDivider(inset = 40.dp + SuiSpace.inner)
                 AiChoice(
                     Icons.Outlined.Key,
-                    "Your own key",
-                    "Claude, OpenAI, Gemini and more. You pay them.",
+                    stringResource(R.string.welcome_your_own_key),
+                    stringResource(R.string.ai_claude_openai_gemini_and_more),
                     provider.ownKey,
                 ) {
                     if (!provider.ownKey) {
@@ -188,14 +194,19 @@ internal fun KeySheet(ai: AiUi, account: AccountUi, onClose: () -> Unit) {
                     }
                 }
                 ListDivider(inset = 40.dp + SuiSpace.inner)
-                AiChoice(Icons.Outlined.PhoneAndroid, "On phone", "Free and private. Big download.", provider == Provider.Local) {
+                AiChoice(
+                    Icons.Outlined.PhoneAndroid,
+                    stringResource(R.string.ai_on_phone),
+                    stringResource(R.string.ai_free_and_private_big_download),
+                    provider == Provider.Local,
+                ) {
                     provider = Provider.Local
                 }
             }
             if (provider == Provider.Hosted) {
                 HostedPanel(account)
                 PillButton(
-                    "Use File Agent AI",
+                    stringResource(R.string.ai_use_file_agent_ai),
                     {
                         ai.onIntent(AiIntent.SetModel(provider, model))
                         ai.onIntent(AiIntent.SaveKey(provider))
@@ -226,27 +237,34 @@ internal fun KeySheet(ai: AiUi, account: AccountUi, onClose: () -> Unit) {
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (provider == Provider.Custom) {
-                        Field(baseUrl, { baseUrl = it }, "Server address, e.g. https://api.together.xyz/v1")
+                        Field(baseUrl, { baseUrl = it }, stringResource(R.string.ai_server_address_e_g_https))
                     }
                     val ending = s.keyEnding(provider)
                     val keyLabel = if (hasKey) {
-                        "Key saved${if (ending.isNotEmpty()) " (…$ending)" else ""}. Paste to replace."
+                        if (ending.isNotEmpty()) {
+                            stringResource(
+                                R.string.ai_key_saved_ending,
+                                ending,
+                            )
+                        } else {
+                            stringResource(R.string.ai_key_saved_replace)
+                        }
                     } else {
-                        "${provider.label} API key"
+                        stringResource(R.string.ai_api_key, provider.label)
                     }
                     Field(key, { key = it }, keyLabel, secret = true)
                     Text(
                         if (provider == Provider.Custom) {
-                            "Any server that works like OpenAI's API and supports tools."
+                            stringResource(R.string.ai_any_server_that_works_like)
                         } else {
-                            "Get a key at ${provider.keySite}"
+                            stringResource(R.string.ai_get_a_key_at, provider.keySite)
                         },
                         style = SuiType.bodySm,
                         color = c.textSoft,
                     )
                     if (s.modelsFailed && !s.modelsLoading && (key.isNotBlank() || hasKey)) {
-                        val what = if (provider == Provider.Custom) "key and address" else "key"
-                        Text("Couldn't load the models. Check the $what.", style = SuiType.bodySm, color = c.errorDark)
+                        val what = if (provider == Provider.Custom) stringResource(R.string.ai_key_and_address) else "key"
+                        Text(stringResource(R.string.ai_couldn_t_load_the_models, what), style = SuiType.bodySm, color = c.errorDark)
                     }
                 }
                 Column {
@@ -254,10 +272,10 @@ internal fun KeySheet(ai: AiUi, account: AccountUi, onClose: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner),
                     ) {
-                        Text("Model", style = SuiType.sub, color = c.textSoft)
+                        Text(stringResource(R.string.settings_model), style = SuiType.sub, color = c.textSoft)
                         if (s.modelsLoading && models.isEmpty()) {
                             Spacer(Modifier.width(8.dp))
-                            Text("Loading…", style = SuiType.bodySm, color = c.textSoft)
+                            Text(stringResource(R.string.ai_loading), style = SuiType.bodySm, color = c.textSoft)
                         }
                         if (s.modelsLoading) {
                             Spacer(Modifier.width(8.dp))
@@ -266,14 +284,14 @@ internal fun KeySheet(ai: AiUi, account: AccountUi, onClose: () -> Unit) {
                     }
                     if (!hasKey && key.isBlank()) {
                         Text(
-                            "Add your key and its models load here.",
+                            stringResource(R.string.ai_add_your_key_and_its),
                             style = SuiType.bodySm,
                             color = c.textSoft,
                             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                         )
                     }
                     if (all.size > MODEL_LIST_MAX) {
-                        Field(search, { search = it }, "Search ${all.size} models")
+                        Field(search, { search = it }, stringResource(R.string.ai_search_models, all.size))
                         Spacer(Modifier.height(8.dp))
                     }
                     models.forEachIndexed { i, m ->
@@ -281,8 +299,8 @@ internal fun KeySheet(ai: AiUi, account: AccountUi, onClose: () -> Unit) {
                         PlainRow(
                             m.name,
                             when (m.vision) {
-                                true -> "Sees pictures"
-                                false -> "Text only"
+                                true -> stringResource(R.string.ai_sees_pictures)
+                                false -> stringResource(R.string.ai_text_only)
                                 null -> null
                             },
                             leading = { IconTile(if (m.vision == true) Icons.Outlined.Image else Icons.Outlined.ChatBubbleOutline) },
@@ -302,11 +320,11 @@ internal fun KeySheet(ai: AiUi, account: AccountUi, onClose: () -> Unit) {
                                 model
                             },
                             { if (it.isNotBlank()) model = it.trim() },
-                            "Model id",
+                            stringResource(R.string.ai_model_id),
                         )
                     } else {
                         Text(
-                            "Other model",
+                            stringResource(R.string.ai_other_model),
                             style = SuiType.labelSm,
                             color = c.textSub,
                             modifier = Modifier.clip(SuiShape.pill).clickable {
@@ -316,7 +334,7 @@ internal fun KeySheet(ai: AiUi, account: AccountUi, onClose: () -> Unit) {
                     }
                 }
                 PillButton(
-                    if (key.isBlank() && hasKey) "Use ${provider.label}" else "Save",
+                    if (key.isBlank() && hasKey) stringResource(R.string.ai_use, provider.label) else stringResource(R.string.ai_save),
                     {
                         ai.onIntent(AiIntent.SetModel(provider, model))
                         ai.onIntent(AiIntent.SaveKey(provider, key))
@@ -454,17 +472,21 @@ private fun HostedPanel(account: AccountUi) {
             h.loading && !h.signedUp -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(16.dp), color = c.brand, strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
-                Text("Setting up", style = SuiType.label, color = c.textSub)
+                Text(stringResource(R.string.ai_setting_up), style = SuiType.label, color = c.textSub)
             }
             h.error != null && !h.signedUp -> Text(h.error, style = SuiType.bodySm, color = c.errorDark)
             else -> Column(
                 Modifier.fillMaxWidth().clip(SuiShape.card).background(c.tile).padding(SuiSpace.pad),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                BoldHeadline(if (h.left == 1) "1 message" else "${h.left} messages", "left.", size = 34)
+                BoldHeadline(
+                    pluralStringResource(R.plurals.ai_messages, h.left, h.left),
+                    stringResource(R.string.ai_left),
+                    size = 34,
+                )
                 if (h.plan == "plus") {
                     val until = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(h.planUntil * 1000))
-                    Text("Plus · renews $until", style = SuiType.labelSm, color = c.successDark)
+                    Text(stringResource(R.string.ai_plus_renews, until), style = SuiType.labelSm, color = c.successDark)
                 }
                 h.error?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
             }
@@ -480,54 +502,61 @@ private fun HostedPanel(account: AccountUi) {
                 OrangePanel {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
-                            "Plus",
+                            stringResource(R.string.ai_plus),
                             style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold),
                             color = Ink,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
                             prices[dev.fileagent.app.Product.Plus]?.let {
-                                "$it /month"
+                                stringResource(R.string.ai_month, it)
                             } ?: "",
                             style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.ExtraBold),
                             color = Ink,
                         )
                     }
-                    listOf("${h.planMessages} messages every month", "Cloud backup of your chats", "Cancel any time").forEach {
+                    listOf(
+                        stringResource(R.string.ai_messages_every_month, h.planMessages),
+                        stringResource(R.string.ai_cloud_backup_of_your_chats),
+                        stringResource(R.string.ai_cancel_any_time),
+                    ).forEach {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Check, null, tint = Ink, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(10.dp))
                             Text(it, style = SuiType.label, color = Ink)
                         }
                     }
-                    InkButton("Get Plus", { account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus)) }, enabled = canPlus)
+                    InkButton(stringResource(R.string.settings_get_plus), {
+                        account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus))
+                    }, enabled = canPlus)
                 }
             }
             PillButton(
-                prices[dev.fileagent.app.Product.TopUp]?.let { "Top up · $it for ${h.packMessages}" } ?: "Top up ${h.packMessages}",
+                prices[dev.fileagent.app.Product.TopUp]?.let { stringResource(R.string.ai_top_up_for, it, h.packMessages) }
+                    ?: stringResource(R.string.ai_top_up, h.packMessages),
                 { account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.TopUp)) },
                 Modifier.fillMaxWidth(),
                 enabled = canTop,
             )
-            Text("Top-ups never expire. One message can take a few AI steps; it counts as one.", style = SuiType.bodySm, color = c.textSoft)
+            Text(stringResource(R.string.ai_top_ups_never_expire_one), style = SuiType.bodySm, color = c.textSoft)
             account.state.payNote?.let { Text(it, style = SuiType.bodySm, color = c.textSub) }
 
             // Backup, so a reinstall or a new phone keeps what was paid for.
             Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                PillButton("Copy account key", {
+                PillButton(stringResource(R.string.ai_copy_account_key), {
                     account.onIntent(AccountIntent.CopyAccountKey)
                 }, small = true)
-                PillButton("Restore", { restore = !restore }, small = true)
+                PillButton(stringResource(R.string.ai_restore), { restore = !restore }, small = true)
             }
-            Text("Save your account key. You need it to keep your plan after a reinstall.", style = SuiType.bodySm, color = c.textSoft)
+            Text(stringResource(R.string.ai_save_your_account_key_you), style = SuiType.bodySm, color = c.textSoft)
             if (restore) {
                 Field(restoreKey, {
                     restoreKey = it
                     problem = null
-                }, "Paste account key", secret = true)
+                }, stringResource(R.string.ai_paste_account_key), secret = true)
                 problem?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
                 PillButton(
-                    "Restore account",
+                    stringResource(R.string.ai_restore_account),
                     {
                         problem = AccountViewModel.keyProblem(restoreKey)
                         if (problem == null) account.onIntent(AccountIntent.RestoreKey(restoreKey))
