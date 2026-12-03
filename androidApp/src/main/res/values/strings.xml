@@ -49,6 +49,7 @@
     <string name="files_show_grid">Show as grid</string>
     <string name="files_show_list">Show as list</string>
     <string name="files_tidy_this_folder">Tidy this folder</string>
+    <string name="files_share">Share</string>
     <string name="files_no_matches">Nothing of this kind here</string>
     <string name="chat_recents">Recents</string>
     <string name="chat_your_chats_will_show_up">Your chats will show up here.</string>

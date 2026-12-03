@@ -116,6 +116,9 @@ sealed interface FilesIntent {
 
     /** Quick sort the open folder by type, in the chat. */
     data object TidyHere : FilesIntent
+
+    /** Sends the picked files to another app. */
+    data object SharePicked : FilesIntent
 }
 
 /** One-off things the screen does. */
@@ -124,4 +127,7 @@ sealed interface FilesEffect {
 
     /** Run Quick sort on [path] and show its plan in the chat. */
     data class TidyFolder(val path: String) : FilesEffect
+
+    /** Open Android's share sheet for [paths]. */
+    data class Share(val paths: List<String>) : FilesEffect
 }
