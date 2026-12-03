@@ -337,6 +337,8 @@
     <string name="ai_provider">Provider</string>
     <string name="ai_choose_provider">Choose provider</string>
     <string name="ai_key_saved">Key saved</string>
+    <string name="ai_your_keys">Your keys</string>
+    <string name="ai_add_a_key">Add a key</string>
     <string name="ai_any_openai_compatible_server">Any OpenAI-compatible server</string>
     <string name="ai_pick_how_file_agent_thinks">Pick how File Agent thinks.</string>
     <string name="ai_no_setup_monthly_plan_or">No setup. Monthly plan or top-ups.</string>

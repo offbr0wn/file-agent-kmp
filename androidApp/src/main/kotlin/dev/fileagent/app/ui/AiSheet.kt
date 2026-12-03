@@ -2,16 +2,13 @@ package dev.fileagent.app.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -25,14 +22,11 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,49 +60,6 @@ import dev.fileagent.app.ai.AiIntent
 
 /** Most models a sheet lists at once; longer lists get a search box. */
 private const val MODEL_LIST_MAX = 12
-
-/** A dropdown of the bring-your-own-key AI providers. Ones with a saved key say so. */
-@Composable
-private fun ProviderPicker(selected: Provider, hasKey: (Provider) -> Boolean, onPick: (Provider) -> Unit) {
-    val c = LocalSui.current
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).clip(SuiShape.control)
-                .border(1.dp, c.stroke, SuiShape.control).clickable { open = true }
-                .padding(horizontal = SuiSpace.inner, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.ai_provider), style = SuiType.bodySm, color = c.textSoft)
-                Text(selected.label, style = SuiType.label, color = c.text)
-            }
-            Icon(Icons.Outlined.ExpandMore, stringResource(R.string.ai_choose_provider), tint = c.textSub)
-        }
-        DropdownMenu(open, { open = false }, containerColor = c.card) {
-            Provider.ownKeyProviders.forEach { p ->
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(p.label, style = SuiType.label, color = c.text)
-                            val note = when {
-                                hasKey(p) -> stringResource(R.string.ai_key_saved)
-                                p == Provider.Custom -> stringResource(R.string.ai_any_openai_compatible_server)
-                                else -> p.keySite.substringBefore('/')
-                            }
-                            Text(note, style = SuiType.bodySm, color = c.textSoft)
-                        }
-                    },
-                    trailingIcon = { RoundTick(p == selected) },
-                    onClick = {
-                        open = false
-                        if (p != selected) onPick(p)
-                    },
-                )
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
