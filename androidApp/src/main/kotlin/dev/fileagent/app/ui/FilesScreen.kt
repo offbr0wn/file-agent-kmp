@@ -4,14 +4,18 @@ import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,11 +24,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -32,9 +45,12 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -49,8 +65,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +77,8 @@ import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.R
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
+import dev.fileagent.app.files.FileKind
+import dev.fileagent.app.files.FileSort
 import dev.fileagent.app.files.FilesEffect
 import dev.fileagent.app.files.FilesIntent
 import dev.fileagent.app.files.FilesState
@@ -66,6 +86,7 @@ import dev.fileagent.app.files.FilesViewModel
 import dev.fileagent.app.files.NameDialog
 import dev.fileagent.app.nas.NasIntent
 import dev.fileagent.fs.FileEntry
+import androidx.compose.foundation.lazy.grid.items as gridItems
 
 /** Hooks the file manager up to its [FilesViewModel] and to the app (viewer, places, closing). */
 @Composable
@@ -90,6 +111,11 @@ fun FilesRoute(
         vm.effects.collect { effect ->
             when (effect) {
                 FilesEffect.Close -> chat.onIntent(ChatIntent.ShowFiles(false))
+                is FilesEffect.TidyFolder -> {
+                    // The plan shows in the chat, so go there to review it.
+                    chat.onIntent(ChatIntent.QuickSortFolder(effect.path))
+                    chat.onIntent(ChatIntent.ShowFiles(false))
+                }
             }
         }
     }
@@ -171,11 +197,19 @@ fun FilesScreen(
                     }.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             } else if (!atRoot) {
+                BarIcon(
+                    if (s.grid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
+                    stringResource(if (s.grid) R.string.files_show_list else R.string.files_show_grid),
+                ) {
+                    onIntent(FilesIntent.ToggleGrid)
+                }
                 BarIcon(Icons.Outlined.CreateNewFolder, stringResource(R.string.files_new_folder), enabled = !busy) {
                     onIntent(FilesIntent.StartNewFolder)
                 }
             }
         }
+
+        if (!atRoot && !picking) FilterRow(s.sort, s.kind, onIntent)
 
         if (busy) {
             Column(Modifier.padding(horizontal = SuiSpace.page, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -206,17 +240,22 @@ fun FilesScreen(
         }
 
         // ---- list
-        val entries = s.entries
+        val entries = s.shown
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.textSoft, trackColor = c.tile)
                 entries.isEmpty() -> Text(
-                    if (atRoot) stringResource(R.string.files_no_folders_yet_add_one) else stringResource(R.string.files_empty_folder),
+                    when {
+                        atRoot -> stringResource(R.string.files_no_folders_yet_add_one)
+                        s.kind != null && s.entries.orEmpty().isNotEmpty() -> stringResource(R.string.files_no_matches)
+                        else -> stringResource(R.string.files_empty_folder)
+                    },
                     style = SuiType.body,
                     color = c.textSoft,
                     modifier = Modifier.align(Alignment.Center),
                 )
-                else -> LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+                s.grid && !atRoot -> FileGrid(entries, s.picked, onIntent, onView, localFile)
+                else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = if (atRoot) 8.dp else 88.dp)) {
                     items(entries, key = { it.path }) { e ->
                         val on = e.path in s.picked
                         fun open() {
@@ -277,6 +316,9 @@ fun FilesScreen(
                         }
                     }
                 }
+            }
+            if (!atRoot && !picking && s.clip.isEmpty() && !busy && s.entries.orEmpty().isNotEmpty()) {
+                TidyButton(Modifier.align(Alignment.BottomEnd).padding(SuiSpace.page)) { onIntent(FilesIntent.TidyHere) }
             }
         }
 
@@ -422,4 +464,137 @@ private fun NameBox(
         },
         dismissButton = { PillButton(stringResource(R.string.model_cancel), onClose, small = true) },
     )
+}
+
+/** Sort menu and the kind chips, under the top bar inside a folder. */
+@Composable
+private fun FilterRow(sort: FileSort, kind: FileKind?, onIntent: (FilesIntent) -> Unit) {
+    val c = LocalSui.current
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = SuiSpace.page, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val sortLabel = sortName(sort)
+        Box {
+            Row(
+                Modifier.height(36.dp).clip(SuiShape.pill).background(c.card).border(1.dp, c.stroke, SuiShape.pill)
+                    .clickable(onClickLabel = stringResource(R.string.files_sort_by, sortLabel)) { open = true }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.AutoMirrored.Outlined.Sort, null, tint = c.textSub, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(sortLabel, style = SuiType.labelSm, color = c.text)
+            }
+            DropdownMenu(open, onDismissRequest = { open = false }, containerColor = c.card) {
+                FileSort.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(sortName(option), style = SuiType.label, color = c.text) },
+                        trailingIcon = if (option == sort) {
+                            { Icon(Icons.Outlined.Check, null, tint = c.primary) }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            open = false
+                            onIntent(FilesIntent.SetSort(option))
+                        },
+                    )
+                }
+            }
+        }
+        KindChip(stringResource(R.string.files_kind_all), kind == null) { onIntent(FilesIntent.SetKind(null)) }
+        FileKind.entries.forEach { k ->
+            KindChip(kindName(k), kind == k) { onIntent(FilesIntent.SetKind(k)) }
+        }
+    }
+}
+
+@Composable
+private fun sortName(sort: FileSort): String = stringResource(
+    when (sort) {
+        FileSort.Name -> R.string.files_sort_name
+        FileSort.Newest -> R.string.files_sort_newest
+        FileSort.Largest -> R.string.files_sort_largest
+    },
+)
+
+@Composable
+private fun kindName(kind: FileKind): String = stringResource(
+    when (kind) {
+        FileKind.Photos -> R.string.files_kind_photos
+        FileKind.Videos -> R.string.files_kind_videos
+        FileKind.Documents -> R.string.files_kind_documents
+        FileKind.Installers -> R.string.files_kind_installers
+    },
+)
+
+@Composable
+private fun KindChip(label: String, on: Boolean, onClick: () -> Unit) {
+    val c = LocalSui.current
+    Text(
+        label,
+        style = SuiType.labelSm,
+        color = if (on) c.onStrong else c.text,
+        modifier = Modifier.height(36.dp).clip(SuiShape.pill).background(if (on) c.strong else c.tile)
+            .selectable(selected = on, role = Role.Tab, onClick = onClick)
+            .wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 14.dp),
+    )
+}
+
+/** Three across, with real previews for photos, videos and apps. Tap opens, long press picks. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileGrid(
+    entries: List<FileEntry>,
+    picked: Set<String>,
+    onIntent: (FilesIntent) -> Unit,
+    onView: (String) -> Unit,
+    localFile: (String) -> java.io.File?,
+) {
+    val c = LocalSui.current
+    LazyVerticalGrid(
+        GridCells.Fixed(3),
+        contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = 8.dp, bottom = 88.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        gridItems(entries, key = { it.path }) { e ->
+            val on = e.path in picked
+            Column(
+                Modifier.combinedClickable(
+                    onClick = { if (e.isDir) onIntent(FilesIntent.Browse(e.path)) else onView(e.path) },
+                    onLongClick = { onIntent(FilesIntent.TogglePick(e.path)) },
+                ),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                    if (e.isDir) {
+                        IconTile(Icons.Outlined.Folder, c.brandDark, c.brandLighter, size = maxWidth)
+                    } else {
+                        FileTile(e.name, localFile(e.path), size = maxWidth)
+                    }
+                    if (on) Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) { RoundTick(true) }
+                }
+                Text(e.name, style = SuiType.bodySm, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** Sorts the open folder by type, without AI. The plan shows in the chat for review. */
+@Composable
+private fun TidyButton(modifier: Modifier, onClick: () -> Unit) {
+    val c = LocalSui.current
+    Row(
+        modifier.height(56.dp).shadow(6.dp, SuiShape.pill).clip(SuiShape.pill).background(c.primary)
+            .clickable(onClick = onClick).padding(horizontal = 22.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.AutoAwesome, null, tint = Ink, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(stringResource(R.string.files_tidy_this_folder), style = SuiType.label, color = Ink)
+    }
 }

@@ -93,6 +93,7 @@ class ChatViewModel(
             is ChatIntent.OpenChat -> session.openChat(intent.id)
             is ChatIntent.DeleteChat -> session.deleteChat(intent.id)
             ChatIntent.QuickSort -> quickSort()
+            is ChatIntent.QuickSortFolder -> quickSort(intent.path)
             is ChatIntent.Report -> viewModelScope.launch { intent.done(account.api.report(intent.text)) }
             is ChatIntent.ToggleChatPlace -> {
                 val cur = current.chatPlaces
@@ -162,11 +163,11 @@ class ChatViewModel(
         }
     }
 
-    private fun quickSort() {
-        val place = current.chatPlaces.firstOrNull() ?: return
+    private fun quickSort(path: String? = current.chatPlaces.firstOrNull()) {
+        val place = path ?: return
         viewModelScope.launch {
             val plan = withContext(io) { files.quickSortPlan(place) } ?: return@launch
-            session.showQuickPlan("Quick sort $place", plan.copy(summary = "Sorted by type, no AI"))
+            session.showQuickPlan("Quick sort ${place.substringAfterLast('/')}", plan.copy(summary = "Sorted by type, no AI"))
         }
     }
 

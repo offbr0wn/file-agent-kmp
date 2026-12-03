@@ -72,6 +72,8 @@ interface ChatFiles {
     fun localFileFor(placePath: String): File?
 
     /** A sort-by-type plan for [place], or null when it can't be read. */
+
+    /** [place] is a place name or a folder inside one ("Downloads/Old"). */
     fun quickSortPlan(place: String): Plan?
 
     fun apply(plan: Plan, onProgress: (Int) -> Unit): ExecutionResult
@@ -92,7 +94,7 @@ class GraphChatFiles(private val app: Application, private val graph: AppGraph) 
     override fun localFileFor(placePath: String) = graph.localFileFor(placePath)
 
     override fun quickSortPlan(place: String) = runCatching {
-        RuleSorter(graph.placesFs(listOf(place)), minAgeMillis = 0).plan(place, System.currentTimeMillis())
+        RuleSorter(graph.placesFs(listOf(place.substringBefore('/'))), minAgeMillis = 0).plan(place, System.currentTimeMillis())
     }.getOrNull()
 
     override fun apply(plan: Plan, onProgress: (Int) -> Unit) =

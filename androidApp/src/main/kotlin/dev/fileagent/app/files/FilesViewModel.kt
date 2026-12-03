@@ -43,7 +43,7 @@ class FilesViewModel(
                 copy(picked = if (intent.path in picked) picked - intent.path else picked + intent.path)
             }
             FilesIntent.ClearPicks -> setState { copy(picked = emptySet()) }
-            FilesIntent.PickAll -> setState { copy(picked = entries.orEmpty().map { it.path }.toSet()) }
+            FilesIntent.PickAll -> setState { copy(picked = shown.orEmpty().map { it.path }.toSet()) }
             FilesIntent.Cut -> setState { copy(clip = picked.toList(), picked = emptySet(), note = null) }
             FilesIntent.CancelClip -> setState { copy(clip = emptyList()) }
             FilesIntent.Paste -> paste()
@@ -59,6 +59,10 @@ class FilesViewModel(
             is FilesIntent.SubmitName -> submitName(intent.name)
             FilesIntent.CloseNameDialog -> setState { copy(nameDialog = null) }
             FilesIntent.Undo -> undoLast()
+            is FilesIntent.SetSort -> setState { copy(sort = intent.sort) }
+            is FilesIntent.SetKind -> setState { copy(kind = if (intent.kind == kind) null else intent.kind, picked = emptySet()) }
+            FilesIntent.ToggleGrid -> setState { copy(grid = !grid) }
+            FilesIntent.TidyHere -> if (!current.atRoot) sendEffect(FilesEffect.TidyFolder(current.path))
         }
     }
 
