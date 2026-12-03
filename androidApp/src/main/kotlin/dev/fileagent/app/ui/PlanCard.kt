@@ -25,12 +25,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.app.ChatItem
+import dev.fileagent.app.R
 import dev.fileagent.app.chat.ChatIntent
 
 // ---- plan --------------------------------------------------------------------------
@@ -73,35 +75,39 @@ internal fun PlanCard(
     val shown = if (expanded) rows else rows.take(4)
     // Short labels so the button never wraps. The count lives in the card header.
     val verb = when {
-        foldersOnly -> if (rows.size == 1) "Make folder" else "Make folders"
-        deletes > 0 && moves == 0 -> "Move to bin"
-        deletes == 0 -> "Move files"
-        else -> "Apply"
+        foldersOnly -> if (rows.size == 1) stringResource(R.string.plan_make_folder) else stringResource(R.string.plan_make_folders)
+        deletes > 0 && moves == 0 -> stringResource(R.string.chat_move_to_bin)
+        deletes == 0 -> stringResource(R.string.plan_move_files)
+        else -> stringResource(R.string.plan_apply)
     }
-    val noun = if (foldersOnly) (if (rows.size == 1) "folder" else "folders") else "files"
+    val noun = when {
+        !foldersOnly -> stringResource(R.string.plan_noun_files)
+        rows.size == 1 -> stringResource(R.string.plan_noun_folder)
+        else -> stringResource(R.string.plan_noun_folders)
+    }
 
     val places = rows.mapNotNull { it.value.destination() }.distinct().size
     Column(Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card)) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionLabel("The plan")
+            SectionLabel(stringResource(R.string.plan_the_plan))
             BoldHeadline(
-                "${rows.size} $noun,",
+                stringResource(R.string.plan_count_noun, rows.size, noun),
                 when {
-                    foldersOnly -> "ready to make."
-                    deletes > 0 && moves == 0 -> "to the bin."
-                    places > 1 -> "$places folders."
-                    else -> "1 folder."
+                    foldersOnly -> stringResource(R.string.plan_ready_to_make)
+                    deletes > 0 && moves == 0 -> stringResource(R.string.plan_to_the_bin)
+                    places > 1 -> stringResource(R.string.plan_folders, places)
+                    else -> stringResource(R.string.plan_1_folder)
                 },
                 size = 30,
             )
         }
         Column {
             ListRow(
-                "$ticked of ${rows.size} picked",
+                stringResource(R.string.plan_of_picked, ticked, rows.size),
                 when {
-                    foldersOnly -> "New"
-                    deletes > 0 && moves == 0 -> "Go to the bin, undo any time"
-                    else -> "Will move"
+                    foldersOnly -> stringResource(R.string.plan_new)
+                    deletes > 0 && moves == 0 -> stringResource(R.string.plan_go_to_the_bin_undo)
+                    else -> stringResource(R.string.plan_will_move)
                 },
                 leading = {
                     IconTile(
@@ -124,7 +130,7 @@ internal fun PlanCard(
                 },
                 trailing = {
                     Text(
-                        if (ticked == rows.size) "None" else "All",
+                        if (ticked == rows.size) stringResource(R.string.chat_none) else stringResource(R.string.chat_all),
                         style = SuiType.labelSm,
                         color = c.textSub,
                         modifier = Modifier.clip(SuiShape.pill).clickable(enabled = enabled) {
@@ -138,9 +144,9 @@ internal fun PlanCard(
                 val path = a.path()
                 val name = path.substringAfterLast('/')
                 val meta = when (a) {
-                    is PlannedAction.Delete -> "To bin"
-                    is PlannedAction.Move -> a.destination()?.let { "To $it" } ?: ""
-                    is PlannedAction.Mkdir -> "New folder in ${parentName(path)}"
+                    is PlannedAction.Delete -> stringResource(R.string.plan_to_bin)
+                    is PlannedAction.Move -> a.destination()?.let { stringResource(R.string.plan_to, it) } ?: ""
+                    is PlannedAction.Mkdir -> stringResource(R.string.plan_new_folder_in, parentName(path))
                 }
                 ListRow(
                     name,
@@ -155,7 +161,7 @@ internal fun PlanCard(
             if (rows.size > 4) {
                 ListDivider(inset = 0.dp)
                 Text(
-                    if (expanded) "Show fewer" else "Show ${rows.size - 4} more",
+                    if (expanded) stringResource(R.string.chat_show_fewer) else stringResource(R.string.plan_show_more, rows.size - 4),
                     style = SuiType.labelSm,
                     color = c.textSub,
                     textAlign = TextAlign.Center,
@@ -172,7 +178,7 @@ internal fun PlanCard(
                     color = Ink,
                     trackColor = Ink.copy(alpha = 0.18f),
                 )
-                Text("Keep the app open until it's done.", style = SuiType.bodySm, color = Ink.copy(alpha = 0.8f))
+                Text(stringResource(R.string.plan_keep_the_app_open_until), style = SuiType.bodySm, color = Ink.copy(alpha = 0.8f))
             } else {
                 InkButton(
                     if (ticked == rows.size ||
@@ -180,16 +186,16 @@ internal fun PlanCard(
                     ) {
                         verb
                     } else {
-                        "$verb ($ticked)"
+                        stringResource(R.string.plan_verb_count, verb, ticked)
                     },
                     { chat.onIntent(ChatIntent.ApplyPlan) },
                     enabled = enabled && ticked > 0,
                     icon = if (deletes > 0) Icons.Outlined.DeleteOutline else null,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    InkTextButton("Not now", { chat.onIntent(ChatIntent.DiscardPlan) })
+                    InkTextButton(stringResource(R.string.plan_not_now), { chat.onIntent(ChatIntent.DiscardPlan) })
                     Spacer(Modifier.weight(1f))
-                    Text("Undo any time", style = SuiType.bodySm, color = Ink.copy(alpha = 0.75f))
+                    Text(stringResource(R.string.plan_undo_any_time), style = SuiType.bodySm, color = Ink.copy(alpha = 0.75f))
                 }
             }
         }
@@ -200,9 +206,9 @@ internal fun PlanCard(
 internal fun PlanClosed(item: ChatItem) {
     val c = LocalSui.current
     val label = when (item.status) {
-        "applied" -> "Applied"
-        "discarded" -> "Discarded"
-        else -> "Pending"
+        "applied" -> stringResource(R.string.plan_applied)
+        "discarded" -> stringResource(R.string.plan_discarded)
+        else -> stringResource(R.string.plan_pending)
     }
     Row(
         Modifier.fillMaxWidth().clip(SuiShape.card).border(1.dp, c.stroke, SuiShape.card).padding(SuiSpace.pad),
@@ -210,7 +216,7 @@ internal fun PlanClosed(item: ChatItem) {
     ) {
         Text(
             item.text.ifBlank {
-                "Plan"
+                stringResource(R.string.plan_plan)
             },
             style = SuiType.bodySm,
             color = c.textSub,

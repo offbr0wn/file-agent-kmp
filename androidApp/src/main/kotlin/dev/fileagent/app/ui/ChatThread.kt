@@ -62,6 +62,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fileagent.app.ChatItem
+import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
@@ -189,7 +192,14 @@ private fun PictureThumb(file: java.io.File, size: androidx.compose.ui.unit.Dp) 
     val px = with(LocalDensity.current) { size.roundToPx() }
     val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, file) { value = loadFileThumb(ctx, file, px) }
     Box(Modifier.size(size).clip(SuiShape.row).background(c.tile), contentAlignment = Alignment.Center) {
-        bmp?.let { Image(it, contentDescription = "Picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        bmp?.let {
+            Image(
+                it,
+                contentDescription = stringResource(R.string.chat_picture),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
             ?: Icon(Icons.Outlined.Image, null, tint = c.textSoft)
     }
 }
@@ -207,13 +217,18 @@ internal fun PickedThumb(uri: Uri, onRemove: () -> Unit) {
     Box(Modifier.size(64.dp)) {
         Box(Modifier.fillMaxSize().clip(SuiShape.row).background(c.tile), contentAlignment = Alignment.Center) {
             bmp?.let {
-                Image(it, contentDescription = "Picked picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Image(
+                    it,
+                    contentDescription = stringResource(R.string.chat_picked_picture),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
                 ?: Icon(Icons.Outlined.Image, null, tint = c.textSoft)
         }
         Box(
             Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(CircleShape).background(c.text)
-                .clickable(onClickLabel = "Remove picture", onClick = onRemove),
+                .clickable(onClickLabel = stringResource(R.string.chat_remove_picture), onClick = onRemove),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Outlined.Close, null, tint = c.page, modifier = Modifier.size(14.dp)) }
     }
@@ -229,28 +244,28 @@ internal fun AssistantText(text: String, speak: ((String) -> Unit)?, onReport: (
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { ask = false },
             containerColor = c.card,
-            title = { Text("Report this reply?", style = SuiType.title, color = c.text) },
+            title = { Text(stringResource(R.string.chat_report_this_reply), style = SuiType.title, color = c.text) },
             text = {
                 Text(
-                    "Send it to File Agent if it's wrong, rude or unsafe. Only the reply's text is sent.",
+                    stringResource(R.string.chat_send_it_to_file_agent),
                     style = SuiType.body,
                     color = c.textSub,
                 )
             },
             confirmButton = {
-                PillButton("Report", {
+                PillButton(stringResource(R.string.chat_report), {
                     ask = false
                     onReport?.invoke(plainText(text)) { ok ->
                         reported = ok
                         android.widget.Toast.makeText(
                             ctx,
-                            if (ok) "Thanks. We'll check it." else "Couldn't send. Try again.",
+                            ctx.getString(if (ok) R.string.chat_report_sent else R.string.chat_report_failed),
                             android.widget.Toast.LENGTH_SHORT,
                         ).show()
                     }
                 }, primary = true, small = true)
             },
-            dismissButton = { PillButton("Cancel", { ask = false }, small = true) },
+            dismissButton = { PillButton(stringResource(R.string.model_cancel), { ask = false }, small = true) },
         )
     }
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -259,26 +274,37 @@ internal fun AssistantText(text: String, speak: ((String) -> Unit)?, onReport: (
         Row(Modifier.padding(top = 2.dp)) {
             if (speak != null) {
                 Box(
-                    Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(onClickLabel = "Read aloud") { speak(plainText(text)) },
+                    Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(onClickLabel = stringResource(R.string.chat_read_aloud)) {
+                        speak(plainText(text))
+                    },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.VolumeUp, "Read aloud", tint = c.textSoft, modifier = Modifier.size(20.dp)) }
+                ) {
+                    Icon(
+                        Icons.Outlined.VolumeUp,
+                        stringResource(R.string.chat_read_aloud),
+                        tint = c.textSoft,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             Box(
-                Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(onClickLabel = "Copy") {
+                Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(onClickLabel = stringResource(R.string.chat_copy)) {
                     clip.setText(androidx.compose.ui.text.AnnotatedString(plainText(text)))
                 },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.ContentCopy, "Copy", tint = c.textSoft, modifier = Modifier.size(18.dp)) }
+            ) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.chat_copy), tint = c.textSoft, modifier = Modifier.size(18.dp)) }
             if (onReport != null) {
                 Box(
-                    Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(enabled = !reported, onClickLabel = "Report reply") {
+                    Modifier.size(
+                        SuiSpace.tapSm,
+                    ).clip(CircleShape).clickable(enabled = !reported, onClickLabel = stringResource(R.string.chat_report_reply)) {
                         ask = true
                     },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Outlined.Flag,
-                        if (reported) "Reported" else "Report reply",
+                        if (reported) stringResource(R.string.chat_reported) else stringResource(R.string.chat_report_reply),
                         tint = if (reported) c.primary else c.textSoft,
                         modifier = Modifier.size(18.dp),
                     )
@@ -371,7 +397,7 @@ private fun Thinking() {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(c.brand))
         Spacer(Modifier.width(10.dp))
-        Text("Thinking", style = SuiType.bodySm, color = c.textSoft)
+        Text(stringResource(R.string.chat_thinking), style = SuiType.bodySm, color = c.textSoft)
     }
 }
 
@@ -382,9 +408,9 @@ internal fun Steps(item: ChatItem) {
     var open by remember { mutableStateOf(false) }
     val lines = item.text.lines().filter { it.isNotBlank() }
     val label = when (item.status) {
-        "running" -> lines.lastOrNull() ?: "Working"
-        "failed" -> if (lines.size == 1) "Stopped after 1 step" else "Stopped after ${lines.size} steps"
-        else -> if (lines.size == 1) "Worked in 1 step" else "Worked in ${lines.size} steps"
+        "running" -> lines.lastOrNull() ?: stringResource(R.string.chat_working)
+        "failed" -> pluralStringResource(R.plurals.chat_stopped_after_steps, lines.size, lines.size)
+        else -> pluralStringResource(R.plurals.chat_worked_in_steps, lines.size, lines.size)
     }
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -459,7 +485,7 @@ private fun FilesGrid(
             Column(Modifier.weight(1f)) {
                 Text(
                     title.ifBlank {
-                        "${paths.size} files"
+                        stringResource(R.string.chat_n_files, paths.size)
                     },
                     style = SuiType.label,
                     color = c.text,
@@ -467,13 +493,19 @@ private fun FilesGrid(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (picked.isEmpty()) "Tap to open. Tick to pick." else "${picked.size} picked. Ask me to move them.",
+                    if (picked.isEmpty()) {
+                        stringResource(
+                            R.string.chat_tap_to_open_tick_to,
+                        )
+                    } else {
+                        stringResource(R.string.chat_picked_ask_me_to_move, picked.size)
+                    },
                     style = SuiType.bodySm,
                     color = c.textSoft,
                 )
             }
             Text(
-                if (picked.size == paths.size) "None" else "All",
+                if (picked.size == paths.size) stringResource(R.string.chat_none) else stringResource(R.string.chat_all),
                 style = SuiType.labelSm,
                 color = c.textSub,
                 modifier = Modifier.clip(SuiShape.pill).clickable(enabled = enabled) {
@@ -498,7 +530,7 @@ private fun FilesGrid(
         }
         if (paths.size > 12) {
             Text(
-                if (all) "Show fewer" else "Show all ${paths.size}",
+                if (all) stringResource(R.string.chat_show_fewer) else stringResource(R.string.chat_show_all, paths.size),
                 style = SuiType.labelSm,
                 color = c.textSub,
                 textAlign = TextAlign.Center,
@@ -513,12 +545,12 @@ private fun FilesGrid(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "${picked.size} picked",
+                    stringResource(R.string.chat_picked, picked.size),
                     style = SuiType.label.copy(fontWeight = FontWeight.ExtraBold),
                     color = Ink,
                     modifier = Modifier.weight(1f),
                 )
-                InkButton("Move to bin", {
+                InkButton(stringResource(R.string.chat_move_to_bin), {
                     chat.onIntent(ChatIntent.BinPicked(paths.filter { it in picked }))
                 }, Modifier.width(170.dp), enabled = enabled, arrow = false)
             }
@@ -542,7 +574,7 @@ private fun FileCell(chat: ChatUi, path: String, on: Boolean, modifier: Modifier
         Box(
             Modifier.fillMaxWidth().aspectRatio(1f).clip(SuiShape.row).background(c.tile)
                 .border(if (on) 3.dp else 0.dp, if (on) c.brand else Color.Transparent, SuiShape.row)
-                .clickable(onClickLabel = "Open $name", onClick = onOpen),
+                .clickable(onClickLabel = stringResource(R.string.chat_open, name), onClick = onOpen),
             contentAlignment = Alignment.Center,
         ) {
             val img = bmp
@@ -555,12 +587,19 @@ private fun FileCell(chat: ChatUi, path: String, on: Boolean, modifier: Modifier
                 Box(
                     Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.PlayArrow, "Play", tint = Color.White, modifier = Modifier.size(22.dp)) }
+                ) {
+                    Icon(Icons.Outlined.PlayArrow, stringResource(R.string.chat_play), tint = Color.White, modifier = Modifier.size(22.dp))
+                }
             }
             Box(
                 Modifier.align(
                     Alignment.TopEnd,
-                ).size(SuiSpace.tapSm).clickable(onClickLabel = if (on) "Unpick" else "Pick", onClick = onTick),
+                ).size(
+                    SuiSpace.tapSm,
+                ).clickable(
+                    onClickLabel = if (on) stringResource(R.string.chat_unpick) else stringResource(R.string.chat_pick),
+                    onClick = onTick,
+                ),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.clip(CircleShape).background(if (on) Color.Transparent else Color.Black.copy(alpha = 0.35f))) { RoundTick(on) }
@@ -577,12 +616,12 @@ internal fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> 
     if ("no AI messages left" in text) {
         OrangePanel {
             Text(
-                "Out of\nmessages.",
+                stringResource(R.string.chat_out_of_messages),
                 style = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
                 color = Ink,
             )
-            Text("Get Plus or a top-up to keep chatting. Quick sort still works for free.", style = SuiType.body, color = Ink)
-            InkButton("Get Plus or top up", onGetMessages)
+            Text(stringResource(R.string.chat_get_plus_or_a_top), style = SuiType.body, color = Ink)
+            InkButton(stringResource(R.string.chat_get_plus_or_top_up), onGetMessages)
         }
         return
     }
@@ -594,9 +633,9 @@ internal fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Close, null, tint = c.errorDark, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(SuiSpace.inner))
-            Text("Stopped", style = SuiType.label, color = c.errorDark, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.chat_stopped), style = SuiType.label, color = c.errorDark, modifier = Modifier.weight(1f))
             Text(
-                if (open) "Hide" else "Details",
+                if (open) stringResource(R.string.chat_hide) else stringResource(R.string.chat_details),
                 style = SuiType.labelSm,
                 color = c.errorDark,
                 modifier = Modifier.clip(SuiShape.pill).clickable { open = !open }.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -610,12 +649,12 @@ internal fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> 
         }
         Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
             Text(
-                "Send again to retry, or",
+                stringResource(R.string.chat_send_again_to_retry_or),
                 style = SuiType.bodySm,
                 color = c.errorDark,
                 modifier = Modifier.align(Alignment.CenterVertically),
             )
-            PillButton("New chat", onNewChat, small = true, icon = Icons.Outlined.Edit)
+            PillButton(stringResource(R.string.chat_new_chat), onNewChat, small = true, icon = Icons.Outlined.Edit)
         }
     }
 }
@@ -648,9 +687,9 @@ internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null) {
                 Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).padding(SuiSpace.pad),
                 verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
             ) {
-                Text("Space you can free", style = SuiType.label, color = c.text)
-                Text("The bin clears itself in 7 days. Or free it now.", style = SuiType.bodySm, color = c.textSoft)
-                PillButton("Delete for good", {
+                Text(stringResource(R.string.chat_space_you_can_free), style = SuiType.label, color = c.text)
+                Text(stringResource(R.string.chat_the_bin_clears_itself_in), style = SuiType.bodySm, color = c.textSoft)
+                PillButton(stringResource(R.string.chat_delete_for_good), {
                     confirm = true
                 }, Modifier.fillMaxWidth(), icon = Icons.Outlined.DeleteOutline, danger = true)
             }
@@ -660,15 +699,15 @@ internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             containerColor = c.card,
-            title = { Text("Delete for good?", style = SuiType.title, color = c.text) },
-            text = { Text("Empties the bin. You can't undo this.", style = SuiType.body, color = c.textSub) },
+            title = { Text(stringResource(R.string.chat_delete_for_good_2), style = SuiType.title, color = c.text) },
+            text = { Text(stringResource(R.string.chat_empties_the_bin_you_can), style = SuiType.body, color = c.textSub) },
             confirmButton = {
-                PillButton("Delete", {
+                PillButton(stringResource(R.string.model_delete), {
                     onEmptyBin()
                     confirm = false
                 }, primary = true, small = true)
             },
-            dismissButton = { PillButton("Cancel", { confirm = false }, small = true) },
+            dismissButton = { PillButton(stringResource(R.string.model_cancel), { confirm = false }, small = true) },
         )
     }
 }

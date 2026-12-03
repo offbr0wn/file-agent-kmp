@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -172,7 +173,7 @@ internal fun ChatShell(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, account
             }
             Composer(
                 s = s,
-                placeholder = if (s.plan != null) "Ask about this plan" else "Ask File Agent",
+                placeholder = stringResource(if (s.plan != null) R.string.chat_ask_about_this_plan else R.string.chat_ask_file_agent),
                 onSend = ::send,
                 onFolders = { showFolders = true },
                 onSwitchModel = ::switchToVision,
@@ -204,18 +205,23 @@ private fun Sidebar(
                 modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF161616)),
             )
             Spacer(Modifier.width(SuiSpace.inner))
-            Text("File Agent", style = SuiType.title, color = c.text)
+            Text(stringResource(R.string.app_name), style = SuiType.title, color = c.text)
         }
-        SideRow(Icons.Outlined.Add, "New chat", enabled = !s.busy, onClick = onNew)
-        SideRow(Icons.Outlined.Folder, "Files", onClick = onFiles)
+        SideRow(Icons.Outlined.Add, stringResource(R.string.chat_new_chat), enabled = !s.busy, onClick = onNew)
+        SideRow(Icons.Outlined.Folder, stringResource(R.string.chat_files), onClick = onFiles)
         Spacer(Modifier.height(SuiSpace.section))
-        Text("Recents", style = SuiType.sub, color = c.textSoft, modifier = Modifier.padding(horizontal = SuiSpace.inner))
+        Text(
+            stringResource(R.string.chat_recents),
+            style = SuiType.sub,
+            color = c.textSoft,
+            modifier = Modifier.padding(horizontal = SuiSpace.inner),
+        )
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.weight(1f)) {
             if (s.chats.isEmpty()) {
                 item {
                     Text(
-                        "Your chats will show up here.",
+                        stringResource(R.string.chat_your_chats_will_show_up),
                         style = SuiType.bodySm,
                         color = c.textSoft,
                         modifier = Modifier.padding(SuiSpace.inner),
@@ -235,23 +241,28 @@ private fun Sidebar(
                 }
             }
         }
-        Text("Long-press a chat to delete it.", style = SuiType.bodySm, color = c.textSoft, modifier = Modifier.padding(SuiSpace.inner))
-        SideRow(Icons.Outlined.Settings, "Settings", onClick = onSettings)
+        Text(
+            stringResource(R.string.chat_long_press_a_chat_to),
+            style = SuiType.bodySm,
+            color = c.textSoft,
+            modifier = Modifier.padding(SuiSpace.inner),
+        )
+        SideRow(Icons.Outlined.Settings, stringResource(R.string.chat_settings), onClick = onSettings)
     }
 
     confirm?.let { id ->
         AlertDialog(
             onDismissRequest = { confirm = null },
             containerColor = c.card,
-            title = { Text("Delete this chat?", style = SuiType.title, color = c.text) },
-            text = { Text("Its messages are removed. Files are not touched.", style = SuiType.body, color = c.textSub) },
+            title = { Text(stringResource(R.string.chat_delete_this_chat), style = SuiType.title, color = c.text) },
+            text = { Text(stringResource(R.string.chat_its_messages_are_removed_files), style = SuiType.body, color = c.textSub) },
             confirmButton = {
-                PillButton("Delete", {
+                PillButton(stringResource(R.string.model_delete), {
                     onDelete(id)
                     confirm = null
                 }, primary = true, small = true)
             },
-            dismissButton = { PillButton("Cancel", { confirm = null }, small = true) },
+            dismissButton = { PillButton(stringResource(R.string.model_cancel), { confirm = null }, small = true) },
         )
     }
 }
@@ -284,7 +295,7 @@ internal fun IconButton(icon: ImageVector, label: String, enabled: Boolean = tru
 private fun TopBar(title: String, onMenu: () -> Unit, onNew: () -> Unit, newEnabled: Boolean, usage: (@Composable () -> Unit)? = null) {
     val c = LocalSui.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(Icons.Outlined.Menu, "Open chats", onClick = onMenu)
+        IconButton(Icons.Outlined.Menu, stringResource(R.string.chat_open_chats), onClick = onMenu)
         Text(
             title,
             style = SuiType.label,
@@ -295,7 +306,7 @@ private fun TopBar(title: String, onMenu: () -> Unit, onNew: () -> Unit, newEnab
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
         usage?.invoke()
-        IconButton(Icons.Outlined.Edit, "New chat", enabled = newEnabled, onClick = onNew)
+        IconButton(Icons.Outlined.Edit, stringResource(R.string.chat_new_chat), enabled = newEnabled, onClick = onNew)
     }
 }
 
@@ -314,16 +325,18 @@ private fun UsagePill(hosted: dev.fileagent.app.HostedState, onClick: () -> Unit
         else -> c.textSub to c.tile
     }
     val label = when {
-        left <= 0 -> "Get more"
-        h.plan == "plus" -> "Plus · $left left"
-        else -> "$left left"
+        left <= 0 -> stringResource(R.string.chat_get_more)
+        h.plan == "plus" -> stringResource(R.string.chat_plus_left, left)
+        else -> stringResource(R.string.chat_left, left)
+    }
+    val spoken = if (left <= 0) {
+        stringResource(R.string.chat_no_file_agent_ai_messages)
+    } else {
+        stringResource(R.string.chat_file_agent_ai_messages_left, left)
     }
     Row(
         Modifier.clip(SuiShape.pill).background(bg).clickable(onClick = onClick)
-            .semantics {
-                contentDescription =
-                    if (left <= 0) "No File Agent AI messages left. Get more." else "$left File Agent AI messages left"
-            }
+            .semantics { contentDescription = spoken }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -360,7 +373,7 @@ private fun Home(
     ) {
         // Hello, and where we are (tap to change folder)
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            BoldHeadline("Hi there,", "let’s tidy.", size = 38)
+            BoldHeadline(stringResource(R.string.chat_hi_there), stringResource(R.string.chat_let_s_tidy), size = 38)
             Row(
                 Modifier.clip(SuiShape.pill).background(c.card).clickable(onClick = onFolders).padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -378,7 +391,7 @@ private fun Home(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(place ?: "Pick a folder", style = SuiType.labelSm, color = c.text)
+                Text(place ?: stringResource(R.string.chat_pick_a_folder), style = SuiType.labelSm, color = c.text)
                 Spacer(Modifier.width(4.dp))
                 Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSoft, modifier = Modifier.size(18.dp))
             }
@@ -388,47 +401,55 @@ private fun Home(
 
         // The one big action: sort this folder now, free, no AI.
         OrangePanel {
-            Text("Free, no AI needed", style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold), color = Ink.copy(alpha = 0.75f))
             Text(
-                "Sort ${place ?: "a folder"}\nin one tap.",
+                stringResource(R.string.chat_free_no_ai_needed),
+                style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
+                color = Ink.copy(alpha = 0.75f),
+            )
+            Text(
+                stringResource(R.string.chat_sort_in_one_tap, place ?: stringResource(R.string.chat_a_folder)),
                 style = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
                 color = Ink,
             )
-            InkButton("Quick sort", onQuick)
+            InkButton(stringResource(R.string.chat_quick_sort), onQuick)
         }
 
-        // Things to try
+        // Things to try. Tapping one sends its question to the AI.
+        val askApks = stringResource(R.string.chat_ask_old_installers)
+        val askDuplicates = stringResource(R.string.chat_ask_duplicates)
+        val askBig = stringResource(R.string.chat_ask_big_files)
+        val review = stringResource(R.string.chat_review)
         Column {
-            SectionLabel("Quick tidy")
+            SectionLabel(stringResource(R.string.chat_quick_tidy))
             ListCard {
                 ListRow(
-                    "Old installers",
-                    "Older copies of apps",
+                    stringResource(R.string.chat_old_installers),
+                    stringResource(R.string.chat_older_copies_of_apps),
                     leading = {
                         IconTile(iconForExtension("apk"), c.successDark, c.successLighter)
                     },
-                    onClick = { onSend("Find old or duplicate APK installers I can delete") },
-                    trailing = { PillButton("Review", { onSend("Find old or duplicate APK installers I can delete") }, small = true) },
+                    onClick = { onSend(askApks) },
+                    trailing = { PillButton(review, { onSend(askApks) }, small = true) },
                 )
                 ListDivider()
                 ListRow(
-                    "Duplicates",
-                    "Same file saved twice",
+                    stringResource(R.string.chat_duplicates),
+                    stringResource(R.string.chat_same_file_saved_twice),
                     leading = {
                         IconTile(Icons.Outlined.ContentCopy, c.brandDark, c.brandLighter)
                     },
-                    onClick = { onSend("Find duplicate files") },
-                    trailing = { PillButton("Review", { onSend("Find duplicate files") }, small = true) },
+                    onClick = { onSend(askDuplicates) },
+                    trailing = { PillButton(review, { onSend(askDuplicates) }, small = true) },
                 )
                 ListDivider()
                 ListRow(
-                    "Big files",
-                    "What takes up the most space",
+                    stringResource(R.string.chat_big_files),
+                    stringResource(R.string.chat_what_takes_up_the_most),
                     leading = {
                         IconTile(Icons.Outlined.Search, c.infoDark, c.infoLighter)
                     },
-                    onClick = { onSend("What's taking up the most space?") },
-                    trailing = { PillButton("Review", { onSend("What's taking up the most space?") }, small = true) },
+                    onClick = { onSend(askBig) },
+                    trailing = { PillButton(review, { onSend(askBig) }, small = true) },
                 )
             }
         }
@@ -437,7 +458,7 @@ private fun Home(
         if (nas.isNotEmpty() || nasUi.state.scanning) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner)) {
-                    Text("On your Wi-Fi", style = SuiType.sub, color = c.textSoft)
+                    Text(stringResource(R.string.chat_on_your_wi_fi), style = SuiType.sub, color = c.textSoft)
                     if (nasUi.state.scanning) {
                         Spacer(Modifier.width(8.dp))
                         CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
@@ -452,7 +473,7 @@ private fun Home(
                                 f.host,
                                 leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
                                 onClick = { connect = f },
-                                trailing = { PillButton("Connect", { connect = f }, small = true) },
+                                trailing = { PillButton(stringResource(R.string.chat_connect), { connect = f }, small = true) },
                             )
                         }
                     }
@@ -461,7 +482,9 @@ private fun Home(
         }
 
         if (!s.hasApiKey) {
-            PillButton("Set up AI to chat", { chat.onIntent(ChatIntent.ShowSettings(true)) }, icon = Icons.Outlined.ChatBubbleOutline)
+            PillButton(stringResource(R.string.chat_set_up_ai_to_chat), {
+                chat.onIntent(ChatIntent.ShowSettings(true))
+            }, icon = Icons.Outlined.ChatBubbleOutline)
         }
     }
 
