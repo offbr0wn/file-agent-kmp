@@ -1,0 +1,182 @@
+package dev.fileagent.app.files
+
+import dev.fileagent.agent.ExecutionResult
+import dev.fileagent.agent.PlannedAction
+import dev.fileagent.agent.UndoBatch
+import dev.fileagent.app.data.FileWorkRunner
+import dev.fileagent.app.data.UndoHistory
+import dev.fileagent.fs.FileEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class FilesViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val scope = TestScope(dispatcher)
+
+    /** A folder tree in memory: path -> entries. */
+    private class FakeRepo : FilesRepository {
+        val tree = mutableMapOf(
+            "" to listOf(dir("Phone")),
+            "Phone" to listOf(file("Phone/b.txt"), dir("Phone/A"), file("Phone/a.txt")),
+            "Phone/A" to emptyList(),
+        )
+        val applied = mutableListOf<List<PlannedAction>>()
+        val undone = mutableListOf<UndoBatch>()
+        var failNext: String? = null
+
+        override fun list(path: String) = tree[path] ?: error("No such folder")
+
+        override fun apply(actions: List<PlannedAction>, nowMillis: Long, onProgress: (Int, Int) -> Unit): ExecutionResult {
+            applied += actions
+            val fail = failNext
+            failNext = null
+            return if (fail != null) {
+                ExecutionResult(UndoBatch("Files", nowMillis, emptyList()), actions.map { it to fail })
+            } else {
+                ExecutionResult(UndoBatch("Files", nowMillis, actions), emptyList())
+            }
+        }
+
+        override fun undo(batch: UndoBatch): List<String> {
+            undone += batch
+            return emptyList()
+        }
+    }
+
+    private val repo = FakeRepo()
+    private var saved: List<UndoBatch> = emptyList()
+    private val undo = UndoHistory({ emptyList() }, { saved = it })
+    private val work = FileWorkRunner { _, _, block -> scope.launch { block() } }
+    private lateinit var vm: FilesViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        vm = FilesViewModel(repo, undo, work, io = dispatcher, now = { 1L })
+    }
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun send(vararg intents: FilesIntent) {
+        intents.forEach {
+            vm.onIntent(it)
+            scope.advanceUntilIdle()
+        }
+    }
+
+    private val state get() = vm.state.value
+
+    @Test
+    fun opensAFolderWithFoldersFirst() {
+        send(FilesIntent.Browse("Phone"))
+        // The repository sorts; the view model shows what it gets.
+        assertEquals(listOf("b.txt", "A", "a.txt"), state.entries!!.map { it.name })
+        assertEquals("Phone", state.path)
+    }
+
+    @Test
+    fun aFolderThatFailsShowsTheProblem() {
+        send(FilesIntent.Browse("Gone"))
+        assertEquals(emptyList<FileEntry>(), state.entries)
+        assertEquals("No such folder", state.error)
+    }
+
+    @Test
+    fun backClearsPicksThenGoesUpThenCloses() = runTest(dispatcher) {
+        send(FilesIntent.Browse("Phone/A"), FilesIntent.TogglePick("Phone/A/x"))
+        send(FilesIntent.Back)
+        assertTrue(state.picked.isEmpty())
+        assertEquals("Phone/A", state.path)
+        send(FilesIntent.Back)
+        assertEquals("Phone", state.path)
+        send(FilesIntent.Back, FilesIntent.Back)
+        assertEquals("", state.path)
+        send(FilesIntent.Back)
+        assertEquals(FilesEffect.Close, vm.effects.first())
+    }
+
+    @Test
+    fun binningPickedFilesRecordsUndoAndShowsANote() {
+        send(FilesIntent.Browse("Phone"), FilesIntent.PickAll, FilesIntent.BinPicked)
+        assertEquals(3, repo.applied.single().size)
+        assertTrue(repo.applied.single().all { it is PlannedAction.Delete })
+        assertEquals("3 in bin", state.note)
+        assertNull(state.busy)
+        assertEquals(1, saved.size)
+        assertTrue(state.picked.isEmpty())
+    }
+
+    @Test
+    fun cutAndPasteMovesIntoTheOpenFolder() {
+        send(FilesIntent.Browse("Phone"), FilesIntent.TogglePick("Phone/a.txt"), FilesIntent.Cut)
+        assertEquals(listOf("Phone/a.txt"), state.clip)
+        send(FilesIntent.Browse("Phone/A"), FilesIntent.Paste)
+        assertEquals(PlannedAction.Move("Phone/a.txt", "Phone/A/a.txt", "Moved in Files"), repo.applied.single().single())
+        assertEquals("Moved", state.note)
+        assertTrue(state.clip.isEmpty())
+    }
+
+    @Test
+    fun aBadNameKeepsTheBoxOpenWithTheProblem() {
+        send(FilesIntent.Browse("Phone"), FilesIntent.StartNewFolder, FilesIntent.SubmitName("a/b"))
+        assertEquals("Don't use / \\ : * ? \" < > |", state.nameDialog?.problem)
+        send(FilesIntent.NameEdited)
+        assertNull(state.nameDialog?.problem)
+        send(FilesIntent.SubmitName(" New "))
+        assertNull(state.nameDialog)
+        assertEquals(PlannedAction.Mkdir("Phone/New", "Made in Files"), repo.applied.single().single())
+        assertEquals("Folder made", state.note)
+    }
+
+    @Test
+    fun newFolderNeedsAPlaceOpen() {
+        send(FilesIntent.Browse(""), FilesIntent.StartNewFolder, FilesIntent.SubmitName("New"))
+        assertEquals("Open a place first", state.nameDialog?.problem)
+        assertTrue(repo.applied.isEmpty())
+    }
+
+    @Test
+    fun renameToTheSameNameDoesNothing() {
+        send(FilesIntent.Browse("Phone"), FilesIntent.StartRename("Phone/a.txt"), FilesIntent.SubmitName("a.txt"))
+        assertNull(state.nameDialog)
+        assertTrue(repo.applied.isEmpty())
+    }
+
+    @Test
+    fun failuresAreShownAndNotRecorded() {
+        repo.failNext = "Locked"
+        send(FilesIntent.Browse("Phone"), FilesIntent.StartRename("Phone/a.txt"), FilesIntent.SubmitName("c.txt"))
+        assertEquals("1 failed: Locked", state.error)
+        assertNull(state.note)
+        assertTrue(saved.isEmpty())
+    }
+
+    @Test
+    fun undoPutsTheLastChangeBack() {
+        send(FilesIntent.Browse("Phone"), FilesIntent.TogglePick("Phone/a.txt"), FilesIntent.BinPicked)
+        send(FilesIntent.Undo)
+        assertEquals(1, repo.undone.size)
+        assertTrue(saved.isEmpty())
+        assertNull(state.note)
+    }
+}
+
+private fun dir(path: String) = FileEntry(path, path.substringAfterLast('/'), isDir = true, sizeBytes = 0, modifiedMillis = 0)
+
+private fun file(path: String) = FileEntry(path, path.substringAfterLast('/'), isDir = false, sizeBytes = 1, modifiedMillis = 0)

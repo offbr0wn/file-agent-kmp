@@ -40,9 +40,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,9 +52,39 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.fileagent.app.AgentViewModel
+import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.UiState
+import dev.fileagent.app.files.FilesEffect
+import dev.fileagent.app.files.FilesIntent
+import dev.fileagent.app.files.FilesState
+import dev.fileagent.app.files.FilesViewModel
+import dev.fileagent.app.files.NameDialog
 import dev.fileagent.fs.FileEntry
+
+/** Hooks the file manager up to its [FilesViewModel] and to the app (viewer, places, closing). */
+@Composable
+fun FilesRoute(app: AgentViewModel, s: UiState, vm: FilesViewModel = viewModel(factory = FilesViewModel.Factory)) {
+    val files by vm.state.collectAsStateWithLifecycle()
+    // Once per opening (not again after a rotation): start fresh in the last folder.
+    var opened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!opened) {
+            opened = true
+            vm.onIntent(FilesIntent.Opened)
+        }
+    }
+    LaunchedEffect(vm) {
+        vm.effects.collect { effect ->
+            when (effect) {
+                FilesEffect.Close -> app.showFiles(false)
+            }
+        }
+    }
+    FilesScreen(files, s.places, s.nasOffline, vm::onIntent, onView = app::viewFile, localFile = app::localFileFor)
+}
 
 /**
  * A plain file manager over the saved places (phone folders and NAS shares).
@@ -60,20 +92,20 @@ import dev.fileagent.fs.FileEntry
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FilesScreen(vm: AgentViewModel, s: UiState) {
+fun FilesScreen(
+    s: FilesState,
+    places: List<PlaceConfig>,
+    nasOffline: Set<String>,
+    onIntent: (FilesIntent) -> Unit,
+    onView: (String) -> Unit,
+    localFile: (String) -> java.io.File?,
+) {
     val c = LocalSui.current
-    val atRoot = s.filesPath.isEmpty()
-    val picking = s.filesPicked.isNotEmpty()
-    val busy = s.filesBusy != null
-    var rename by remember { mutableStateOf<String?>(null) }
-    var newFolder by remember { mutableStateOf(false) }
+    val atRoot = s.atRoot
+    val picking = s.picking
+    val busy = s.busy != null
 
-    fun back() {
-        when {
-            picking -> vm.clearFilePicks()
-            !vm.filesUp() -> vm.showFiles(false)
-        }
-    }
+    fun back() = onIntent(FilesIntent.Back)
     BackHandler { back() }
 
     Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
@@ -83,18 +115,18 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(
                     when {
-                        picking -> "${s.filesPicked.size} picked"
+                        picking -> "${s.picked.size} picked"
                         atRoot -> "Files"
-                        else -> s.filesPath.substringAfterLast('/')
+                        else -> s.path.substringAfterLast('/')
                     },
                     style = SuiType.title,
                     color = c.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!atRoot && !picking && s.filesPath.contains('/')) {
+                if (!atRoot && !picking && s.path.contains('/')) {
                     Text(
-                        s.filesPath.substringBeforeLast('/').replace("/", " › "),
+                        s.path.substringBeforeLast('/').replace("/", " › "),
                         style = SuiType.bodySm,
                         color = c.textSoft,
                         maxLines = 1,
@@ -107,20 +139,22 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
                     "All",
                     style = SuiType.labelSm,
                     color = c.textSub,
-                    modifier = Modifier.clip(SuiShape.pill).clickable { vm.pickAllFiles() }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.clip(SuiShape.pill).clickable {
+                        onIntent(FilesIntent.PickAll)
+                    }.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             } else if (!atRoot) {
-                BarIcon(Icons.Outlined.CreateNewFolder, "New folder", enabled = !busy) { newFolder = true }
+                BarIcon(Icons.Outlined.CreateNewFolder, "New folder", enabled = !busy) { onIntent(FilesIntent.StartNewFolder) }
             }
         }
 
         if (busy) {
             Column(Modifier.padding(horizontal = SuiSpace.page, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(s.filesBusy.orEmpty(), style = SuiType.labelSm, color = c.textSub)
+                Text(s.busy.orEmpty(), style = SuiType.labelSm, color = c.textSub)
                 LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(SuiShape.pill), color = c.brand, trackColor = c.tile)
             }
         }
-        s.filesError?.let {
+        s.error?.let {
             Text(
                 it,
                 style = SuiType.bodySm,
@@ -129,19 +163,19 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
                     .clip(SuiShape.row).background(c.errorLighter).padding(SuiSpace.inner),
             )
         }
-        s.filesNote?.let { note ->
+        s.note?.let { note ->
             Row(
                 Modifier.padding(horizontal = SuiSpace.page, vertical = 8.dp).fillMaxWidth().clip(SuiShape.row).background(c.tile)
                     .padding(start = SuiSpace.pad, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(note, style = SuiType.labelSm, color = c.text, modifier = Modifier.weight(1f))
-                PillButton("Undo", vm::filesUndo, icon = Icons.Outlined.Undo, small = true, enabled = !busy)
+                PillButton("Undo", { onIntent(FilesIntent.Undo) }, icon = Icons.Outlined.Undo, small = true, enabled = !busy)
             }
         }
 
         // ---- list
-        val entries = s.filesEntries
+        val entries = s.entries
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.textSoft, trackColor = c.tile)
@@ -153,23 +187,25 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
                 )
                 else -> LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(entries, key = { it.path }) { e ->
-                        val on = e.path in s.filesPicked
+                        val on = e.path in s.picked
                         fun open() {
                             when {
-                                picking && !atRoot -> vm.toggleFilePick(e.path)
-                                e.isDir -> vm.browse(e.path)
-                                else -> vm.viewFile(e.path)
+                                picking && !atRoot -> onIntent(FilesIntent.TogglePick(e.path))
+                                e.isDir -> onIntent(FilesIntent.Browse(e.path))
+                                else -> onView(e.path)
                             }
                         }
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 64.dp)
-                                .combinedClickable(onClick = ::open, onLongClick = { if (!atRoot) vm.toggleFilePick(e.path) })
+                                .combinedClickable(onClick = ::open, onLongClick = {
+                                    if (!atRoot) onIntent(FilesIntent.TogglePick(e.path))
+                                })
                                 .padding(horizontal = SuiSpace.page, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             when {
                                 atRoot -> IconTile(
-                                    if (s.places.firstOrNull { it.name == e.name }?.type ==
+                                    if (places.firstOrNull { it.name == e.name }?.type ==
                                         "smb"
                                     ) {
                                         Icons.Outlined.Dns
@@ -179,13 +215,13 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
                                     size = 44.dp,
                                 )
                                 e.isDir -> IconTile(Icons.Outlined.Folder, c.brandDark, c.brandLighter, size = 44.dp)
-                                else -> FileTile(e.name, vm.localFileFor(e.path), size = 44.dp)
+                                else -> FileTile(e.name, localFile(e.path), size = 44.dp)
                             }
                             Spacer(Modifier.width(SuiSpace.inner))
                             Column(Modifier.weight(1f)) {
                                 Text(e.name, style = SuiType.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    metaFor(e, atRoot, s),
+                                    metaFor(e, atRoot, places, nasOffline),
                                     style = SuiType.bodySm,
                                     color = c.textSoft,
                                     maxLines = 1,
@@ -196,7 +232,7 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
                                 Spacer(Modifier.width(SuiSpace.inner))
                                 Box(
                                     Modifier.size(SuiSpace.tap).clip(CircleShape).clickable(onClickLabel = if (on) "Unpick" else "Pick") {
-                                        vm.toggleFilePick(e.path)
+                                        onIntent(FilesIntent.TogglePick(e.path))
                                     },
                                     contentAlignment = Alignment.Center,
                                 ) { RoundTick(on) }
@@ -208,12 +244,12 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
         }
 
         // ---- bottom bar
-        if (s.filesClip.isNotEmpty()) {
+        if (s.clip.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(SuiSpace.pad), horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                PillButton("Cancel", vm::cancelClip)
+                PillButton("Cancel", { onIntent(FilesIntent.CancelClip) })
                 PillButton(
-                    if (atRoot) "Open a folder" else "Move ${s.filesClip.size} here",
-                    vm::pasteHere,
+                    if (atRoot) "Open a folder" else "Move ${s.clip.size} here",
+                    { onIntent(FilesIntent.Paste) },
                     Modifier.weight(1f),
                     icon = Icons.Outlined.DriveFileMove,
                     primary = true,
@@ -222,15 +258,15 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
             }
         } else if (picking) {
             Row(Modifier.fillMaxWidth().padding(SuiSpace.pad), horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                PillButton("Move", vm::cutPicked, Modifier.weight(1f), icon = Icons.Outlined.DriveFileMove, enabled = !busy)
-                if (s.filesPicked.size == 1) {
+                PillButton("Move", { onIntent(FilesIntent.Cut) }, Modifier.weight(1f), icon = Icons.Outlined.DriveFileMove, enabled = !busy)
+                if (s.picked.size == 1) {
                     PillButton("Rename", {
-                        rename = s.filesPicked.first()
+                        onIntent(FilesIntent.StartRename(s.picked.first()))
                     }, Modifier.weight(1f), icon = Icons.Outlined.Edit, enabled = !busy)
                 }
                 PillButton(
                     "Bin",
-                    vm::binPickedFiles,
+                    { onIntent(FilesIntent.BinPicked) },
                     Modifier.weight(1f),
                     icon = Icons.Outlined.DeleteOutline,
                     danger = true,
@@ -240,17 +276,23 @@ fun FilesScreen(vm: AgentViewModel, s: UiState) {
         }
     }
 
-    rename?.let { path ->
-        NameDialog("Rename", path.substringAfterLast('/'), "Rename", onClose = { rename = null }) { vm.renameFile(path, it) }
+    s.nameDialog?.let { d ->
+        val close = { onIntent(FilesIntent.CloseNameDialog) }
+        val edited = { onIntent(FilesIntent.NameEdited) }
+        val save = { name: String -> onIntent(FilesIntent.SubmitName(name)) }
+        when (d) {
+            is NameDialog.Rename ->
+                NameBox("Rename", d.path.substringAfterLast('/'), "Rename", d.problem, onClose = close, onEdit = edited, onSave = save)
+            is NameDialog.NewFolder -> NameBox("New folder", "", "Make", d.problem, onClose = close, onEdit = edited, onSave = save)
+        }
     }
-    if (newFolder) NameDialog("New folder", "", "Make", onClose = { newFolder = false }) { vm.newFolder(it) }
 }
 
-private fun metaFor(e: FileEntry, atRoot: Boolean, s: UiState): String = when {
-    atRoot -> s.places.firstOrNull { it.name == e.name }.let { p ->
+private fun metaFor(e: FileEntry, atRoot: Boolean, places: List<PlaceConfig>, nasOffline: Set<String>): String = when {
+    atRoot -> places.firstOrNull { it.name == e.name }.let { p ->
         when {
             p == null || p.type != "smb" -> "Phone"
-            p.host in s.nasOffline -> "NAS · offline"
+            p.host in nasOffline -> "NAS · offline"
             else -> "NAS · ${p.server.ifBlank { p.host }}"
         }
     }
@@ -286,12 +328,19 @@ private fun BarIcon(icon: ImageVector, label: String, enabled: Boolean = true, o
     ) { Icon(icon, contentDescription = label, tint = if (enabled) c.textSub else c.textSoft, modifier = Modifier.size(22.dp)) }
 }
 
-/** Asks for a name. [onSave] returns a short problem to show, or null when fine. */
+/** Asks for a name. [problem] is why the last name was refused; the box closes once one is taken. */
 @Composable
-private fun NameDialog(title: String, start: String, action: String, onClose: () -> Unit, onSave: (String) -> String?) {
+private fun NameBox(
+    title: String,
+    start: String,
+    action: String,
+    problem: String?,
+    onClose: () -> Unit,
+    onEdit: () -> Unit,
+    onSave: (String) -> Unit,
+) {
     val c = LocalSui.current
     var name by remember { mutableStateOf(start) }
-    var problem by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = c.card,
@@ -302,7 +351,7 @@ private fun NameDialog(title: String, start: String, action: String, onClose: ()
                     value = name,
                     onValueChange = {
                         name = it
-                        problem = null
+                        onEdit()
                     },
                     singleLine = true,
                     shape = SuiShape.control,
@@ -312,14 +361,7 @@ private fun NameDialog(title: String, start: String, action: String, onClose: ()
             }
         },
         confirmButton = {
-            PillButton(action, {
-                problem = onSave(name)
-                if (problem ==
-                    null
-                ) {
-                    onClose()
-                }
-            }, primary = true, small = true, enabled = name.isNotBlank())
+            PillButton(action, { onSave(name) }, primary = true, small = true, enabled = name.isNotBlank())
         },
         dismissButton = { PillButton("Cancel", onClose, small = true) },
     )

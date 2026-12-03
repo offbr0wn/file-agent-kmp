@@ -162,7 +162,7 @@ fun AgentScreen(vm: AgentViewModel, hasAccess: Boolean, onGrantAccess: () -> Uni
                 !s.onboarded -> Welcome(vm, s, hasAccess, onGrantAccess)
                 !hasAccess -> Gate(onGrantAccess)
                 s.showSettings -> SettingsScreen(vm, s)
-                s.showFiles -> FilesScreen(vm, s)
+                s.showFiles -> FilesRoute(vm, s)
                 else -> ChatShell(vm, s)
             }
             // The built-in viewer sits over whatever screen opened it.

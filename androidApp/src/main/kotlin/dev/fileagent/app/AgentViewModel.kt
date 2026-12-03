@@ -8,8 +8,6 @@ import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
-import dev.fileagent.fs.FileEntry
-import dev.fileagent.fs.join
 import dev.fileagent.rules.RuleSorter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -134,20 +132,8 @@ data class UiState(
     val crash: String? = null,
     /** File open in the built-in viewer, over any screen. */
     val viewer: Viewing? = null,
-    // ---- file manager
+    /** The file manager is open. Its own state lives in FilesViewModel. */
     val showFiles: Boolean = false,
-    /** Folder open in the file manager. "" is the list of places. */
-    val filesPath: String = "",
-    /** What is in that folder. Null while loading. */
-    val filesEntries: List<FileEntry>? = null,
-    val filesError: String? = null,
-    val filesPicked: Set<String> = emptySet(),
-    /** Files waiting for "Move here". */
-    val filesClip: List<String> = emptyList(),
-    /** e.g. "Moving 2 of 5" while the file manager works. */
-    val filesBusy: String? = null,
-    /** Short result line, e.g. "3 in bin", with an Undo button. */
-    val filesNote: String? = null,
     /** Progress while a plan is being applied, e.g. "Moving 3 of 10". Null when idle. */
     val applying: String? = null,
     /** The NAS's own name from the last sign-in. */
@@ -179,7 +165,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             model = graph.modelFor(graph.provider),
             modelName = graph.models.info(graph.provider, graph.modelFor(graph.provider)).name,
             modelVision = graph.models.info(graph.provider, graph.modelFor(graph.provider)).vision,
-            undo = graph.loadUndo(),
+            undo = graph.undoHistory.batches.value,
             autoSort = graph.autoSortEnabled,
             places = graph.loadPlaces(),
             memory = graph.loadMemory(),
@@ -205,6 +191,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         if (graph.keyFor(graph.provider).isNotBlank()) refreshModels(graph.provider)
         // The bin keeps deleted files for 7 days, then clears itself.
         viewModelScope.launch(Dispatchers.IO) { purgeOldBin(7L * 24 * 60 * 60 * 1000) }
+        // Undo is shared with the file manager.
+        viewModelScope.launch { graph.undoHistory.batches.collect { b -> _state.update { it.copy(undo = b) } } }
         // Mirror the background chat into the screen state.
         viewModelScope.launch {
             runner.state.collect { r ->
@@ -663,8 +651,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
-            val undo = s.undo + result.batch
-            graph.saveUndo(undo)
+            graph.undoHistory.add(result.batch)
             val binned = result.batch.done.count { it is PlannedAction.Move && "$BIN_FOLDER/" in it.to }
             val moved = result.batch.done.count { it !is PlannedAction.Mkdir } - binned
             val why = result.failures.firstOrNull()?.second?.take(90)
@@ -674,42 +661,24 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 if (result.failures.isNotEmpty()) append(", ${result.failures.size} failed: $why")
             }
             runner.planDone("applied", msg)
-            _state.update { it.copy(undo = undo, applying = null) }
+            _state.update { it.copy(applying = null) }
             msg
         }
     }
 
     fun discardPlan() = runner.planDone("discarded", "Discarded")
 
-    /**
-     * Runs file work (move, copy, bin, undo) with the app held open by [AgentService], in the app's
-     * own scope so closing the screen can't cut it off. [block] returns the line for the "done"
-     * notification. The service is always released, even if the work fails.
-     */
-    private fun fileJob(label: String, block: suspend () -> String) {
-        AgentService.startFileWork(getApplication(), label)
-        graph.appScope.launch {
-            var result = "Done"
-            try {
-                result = block()
-            } catch (e: Exception) {
-                result = "Stopped: ${e.message?.take(80) ?: "error"}"
-                _state.update { it.copy(applying = null, filesBusy = null) }
-            } finally {
-                AgentService.endFileWork(result)
-            }
-        }
-    }
+    /** Runs file work held open by the foreground service, so closing the screen can't cut it off. */
+    private fun fileJob(label: String, block: suspend () -> String) =
+        graph.fileWork.run(label, onFailure = { _state.update { it.copy(applying = null) } }, block)
 
     fun undoLast() {
-        val last = _state.value.undo.lastOrNull() ?: return
+        val last = graph.undoHistory.last ?: return
         fileJob("Putting files back…") {
             val problems = withContext(Dispatchers.IO) { executor().undo(last) }
-            val undo = _state.value.undo.dropLast(1)
-            graph.saveUndo(undo)
+            graph.undoHistory.dropLast()
             val note = if (problems.isEmpty()) "Undid it" else "Undid it, ${problems.size} stuck"
             runner.addNote(note)
-            _state.update { it.copy(undo = undo) }
             note
         }
     }
@@ -761,158 +730,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- file manager --------------------------------------------------------------
 
+    /** Opens or closes the file manager. What it shows lives in FilesViewModel. */
     fun showFiles(open: Boolean) {
-        _state.update { it.copy(showFiles = open, filesPicked = emptySet(), filesNote = null) }
-        if (open) {
-            checkNas()
-            browse(_state.value.filesPath)
-        }
-    }
-
-    /** Opens [path] in the file manager. "" lists the places. */
-    fun browse(path: String, keepNote: Boolean = false) {
-        val p = path.trim('/')
-        _state.update {
-            it.copy(
-                filesPath = p,
-                filesEntries = null,
-                filesError = null,
-                filesPicked = emptySet(),
-                filesNote = if (keepNote) it.filesNote else null,
-            )
-        }
-        viewModelScope.launch {
-            val r = withContext(Dispatchers.IO) {
-                runCatching {
-                    graph.placesFs().list(p)
-                        .filter { it.name != BIN_FOLDER }
-                        .sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
-                }
-            }
-            _state.update {
-                if (it.filesPath != p) {
-                    it
-                } else {
-                    it.copy(
-                        filesEntries = r.getOrDefault(emptyList()),
-                        filesError =
-                        r.exceptionOrNull()?.let { e -> e.message ?: "Can't open this folder" } ?: it.filesError,
-                    )
-                }
-            }
-        }
-    }
-
-    /** Goes up one folder. False when already at the list of places. */
-    fun filesUp(): Boolean {
-        val p = _state.value.filesPath
-        if (p.isEmpty()) return false
-        browse(p.substringBeforeLast('/', ""))
-        return true
-    }
-
-    fun toggleFilePick(path: String) = _state.update {
-        it.copy(filesPicked = if (path in it.filesPicked) it.filesPicked - path else it.filesPicked + path)
-    }
-
-    fun clearFilePicks() = _state.update { it.copy(filesPicked = emptySet()) }
-
-    fun pickAllFiles() = _state.update { st -> st.copy(filesPicked = st.filesEntries.orEmpty().map { it.path }.toSet()) }
-
-    /** Holds the picked files so the user can open another folder and tap "Move here". */
-    fun cutPicked() = _state.update { it.copy(filesClip = it.filesPicked.toList(), filesPicked = emptySet(), filesNote = null) }
-
-    fun cancelClip() = _state.update { it.copy(filesClip = emptyList()) }
-
-    fun pasteHere() {
-        val st = _state.value
-        if (st.filesPath.isEmpty() || st.filesClip.isEmpty()) return
-        val moves = st.filesClip
-            .filter { it.substringBeforeLast('/', "") != st.filesPath }
-            .map { PlannedAction.Move(it, join(st.filesPath, it.substringAfterLast('/')), "Moved in Files") }
-        _state.update { it.copy(filesClip = emptyList()) }
-        if (moves.isNotEmpty()) runFiles("Moving", "moved", moves)
-    }
-
-    fun binPickedFiles() {
-        val picked = _state.value.filesPicked.toList()
-        if (picked.isNotEmpty()) runFiles("Moving", "in bin", picked.map { PlannedAction.Delete(it, "Deleted in Files") })
-    }
-
-    /** Renames one file or folder. Returns a short problem, or null when started. */
-    fun renameFile(path: String, newName: String): String? {
-        val name = newName.trim()
-        badName(name)?.let { return it }
-        val to = join(path.substringBeforeLast('/', ""), name)
-        if (to == path) return null
-        runFiles("Renaming", "renamed", listOf(PlannedAction.Move(path, to, "Renamed in Files")))
-        return null
-    }
-
-    fun newFolder(name: String): String? {
-        val n = name.trim()
-        badName(n)?.let { return it }
-        val here = _state.value.filesPath
-        if (here.isEmpty()) return "Open a place first"
-        runFiles("Making folder", "folder made", listOf(PlannedAction.Mkdir(join(here, n), "Made in Files")))
-        return null
-    }
-
-    private fun badName(name: String): String? = when {
-        name.isEmpty() -> "Type a name"
-        name.any { it in "/\\:*?\"<>|" } -> "Don't use / \\ : * ? \" < > |"
-        name == "." || name == ".." -> "Pick another name"
-        else -> null
-    }
-
-    /** Runs file manager changes through the same executor as plans, so Undo works. */
-    private fun runFiles(verb: String, doneWord: String, actions: List<PlannedAction>) {
-        if (_state.value.filesBusy != null) return
-        val total = actions.size
-        _state.update { it.copy(filesBusy = if (total > 1) "$verb 1 of $total" else verb, filesNote = null, filesError = null) }
-        fileJob(if (total > 1) "$verb $total files…" else "$verb…") {
-            val result = withContext(Dispatchers.IO) {
-                executor().apply(Plan("Files", "Files", actions), System.currentTimeMillis()) { i, n ->
-                    if (n > 1) _state.update { it.copy(filesBusy = "$verb ${i + 1} of $n") }
-                }
-            }
-            val done = result.batch.done.size
-            val undo = if (done > 0) _state.value.undo + result.batch else _state.value.undo
-            graph.saveUndo(undo)
-            val why = result.failures.firstOrNull()?.second?.take(90)
-            _state.update {
-                it.copy(
-                    undo = undo,
-                    filesBusy = null,
-                    filesNote = if (done >
-                        0
-                    ) {
-                        (if (total == 1) doneWord.replaceFirstChar { c -> c.uppercase() } else "$done $doneWord")
-                    } else {
-                        null
-                    },
-                    filesError = why?.let { w -> "${result.failures.size} failed: $w" },
-                )
-            }
-            val err = _state.value.filesError
-            browse(_state.value.filesPath, keepNote = true)
-            if (err != null) _state.update { it.copy(filesError = err) }
-            err ?: _state.value.filesNote ?: "Done"
-        }
-    }
-
-    /** Undoes the last change, from the file manager. */
-    fun filesUndo() {
-        val last = _state.value.undo.lastOrNull() ?: return
-        fileJob("Putting files back…") {
-            val problems = withContext(Dispatchers.IO) { executor().undo(last) }
-            val undo = _state.value.undo.dropLast(1)
-            graph.saveUndo(undo)
-            _state.update { it.copy(undo = undo, filesNote = null) }
-            browse(_state.value.filesPath)
-            if (problems.isNotEmpty()) _state.update { it.copy(filesError = "${problems.size} could not be put back") }
-            if (problems.isEmpty()) "Undid it" else "${problems.size} could not be put back"
-        }
+        _state.update { it.copy(showFiles = open) }
+        if (open) checkNas()
     }
 
     // ---- files shown in the chat -----------------------------------------------
@@ -1108,11 +929,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        val undo = _state.value.undo.filterNot { batch ->
-            batch.done.any { it is PlannedAction.Move && "$BIN_FOLDER/" in it.to }
-        }
-        graph.saveUndo(undo)
-        _state.update { it.copy(undo = undo) }
+        graph.undoHistory.set(
+            graph.undoHistory.batches.value.filterNot { batch ->
+                batch.done.any { it is PlannedAction.Move && "$BIN_FOLDER/" in it.to }
+            },
+        )
         if (_state.value.chatId != null) runner.addNote("Bin emptied")
         countBin()
     }

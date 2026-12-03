@@ -144,6 +144,7 @@ dependencies {
     "githubImplementation"(libs.stripe) // Stripe payment sheet, GitHub version only
 
     testImplementation(libs.junit)
+    testImplementation(libs.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
