@@ -1,12 +1,15 @@
 package dev.fileagent.app.ui
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.graphics.pdf.PdfRenderer
+import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.os.ParcelFileDescriptor
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -45,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -61,11 +65,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import dev.fileagent.app.AgentViewModel
-import dev.fileagent.app.Viewing
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.fileagent.app.viewer.ViewerEffect
+import dev.fileagent.app.viewer.ViewerIntent
+import dev.fileagent.app.viewer.ViewerViewModel
+import dev.fileagent.app.viewer.Viewing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -73,17 +82,45 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** Opens a file from the saved places in the built-in viewer, from any screen. */
+val LocalFileViewer = compositionLocalOf<(String) -> Unit> { {} }
+
+/** Shows the viewer over whatever screen opened it, while a file is open. */
+@Composable
+fun ViewerRoute(vm: ViewerViewModel) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(vm) {
+        vm.effects.collect { effect ->
+            when (effect) {
+                is ViewerEffect.OpenWith -> openWith(context, effect.file)
+            }
+        }
+    }
+    s.viewing?.let { v -> ViewerScreen(v, vm::onIntent, vm::mediaSource) }
+}
+
+/** Hands a file to another app (gallery, player, PDF reader). */
+private fun openWith(context: android.content.Context, file: File) {
+    runCatching {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(Intent.createChooser(view, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
 /**
  * The built-in viewer: photos, video, audio, text and PDF open inside the app,
  * from the phone or a NAS. Anything else can be handed to another app.
  */
 @Composable
-fun ViewerScreen(vm: AgentViewModel, v: Viewing) {
+fun ViewerScreen(v: Viewing, onIntent: (ViewerIntent) -> Unit, mediaSource: (String) -> MediaDataSource?) {
     val c = LocalSui.current
-    BackHandler { vm.closeViewer() }
+    BackHandler { onIntent(ViewerIntent.Close) }
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIcon(Icons.Outlined.Close, "Close") { vm.closeViewer() }
+            RoundIcon(Icons.Outlined.Close, "Close") { onIntent(ViewerIntent.Close) }
             Text(
                 v.name,
                 style = SuiType.label,
@@ -92,7 +129,7 @@ fun ViewerScreen(vm: AgentViewModel, v: Viewing) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            v.file?.let { f -> RoundIcon(Icons.Outlined.OpenInNew, "Open in another app") { vm.openWith(f) } }
+            v.file?.let { f -> RoundIcon(Icons.Outlined.OpenInNew, "Open in another app") { onIntent(ViewerIntent.OpenWith(f)) } }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val file = v.file
@@ -105,7 +142,7 @@ fun ViewerScreen(vm: AgentViewModel, v: Viewing) {
                     CircularProgressIndicator(color = c.brand)
                     Text(v.loading, style = SuiType.label, color = Color.White)
                 }
-                v.kind == "video" || v.kind == "audio" -> MediaView(vm, v)
+                v.kind == "video" || v.kind == "audio" -> MediaView(v, mediaSource)
                 file == null -> Text("Can't open this file", style = SuiType.body, color = Color.White)
                 v.kind == "image" -> PhotoView(file)
                 v.kind == "text" -> TextView(file)
@@ -116,7 +153,9 @@ fun ViewerScreen(vm: AgentViewModel, v: Viewing) {
                 ) {
                     Icon(iconForExtension(file.extension), null, tint = Color.White, modifier = Modifier.size(56.dp))
                     Text("No preview for this type", style = SuiType.body, color = Color.White)
-                    PillButton("Open in another app", { vm.openWith(file) }, icon = Icons.Outlined.OpenInNew, primary = true)
+                    PillButton("Open in another app", {
+                        onIntent(ViewerIntent.OpenWith(file))
+                    }, icon = Icons.Outlined.OpenInNew, primary = true)
                 }
             }
         }
@@ -177,7 +216,7 @@ private fun PhotoView(file: File) {
 // ---- video and audio ------------------------------------------------------------------------
 
 @Composable
-private fun MediaView(vm: AgentViewModel, v: Viewing) {
+private fun MediaView(v: Viewing, mediaSource: (String) -> MediaDataSource?) {
     val c = LocalSui.current
     val player = remember(v.path) { MediaPlayer() }
     var ready by remember(v.path) { mutableStateOf(false) }
@@ -197,7 +236,7 @@ private fun MediaView(vm: AgentViewModel, v: Viewing) {
                 player.setDataSource(local.path)
             } else {
                 // Plays straight from the NAS: only the parts being watched are read.
-                val source = withContext(Dispatchers.IO) { vm.mediaSource(v.path) } ?: error("Can't play this file")
+                val source = withContext(Dispatchers.IO) { mediaSource(v.path) } ?: error("Can't play this file")
                 player.setDataSource(source)
             }
             player.setOnVideoSizeChangedListener { _, w, h -> if (w > 0 && h > 0) aspect = w / h.toFloat() }

@@ -10,44 +10,11 @@ import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.rules.RuleSorter
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/**
- * A file open in the built-in viewer.
- * kind: "image", "video", "audio", "text", "pdf" or "other".
- * [file] is the file on the phone (or a cached copy of a NAS file). Null while a NAS
- * file loads, and for NAS video and audio, which play straight from the NAS.
- */
-data class Viewing(
-    val path: String,
-    val name: String,
-    val kind: String,
-    val file: java.io.File? = null,
-    val loading: String? = null,
-    val error: String? = null,
-)
-
-/** Plays a NAS file without copying it first. */
-internal class NasMediaSource(private val reader: dev.fileagent.fs.RandomReader) : android.media.MediaDataSource() {
-    @Synchronized
-    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
-        if (position >= reader.size) return -1
-        if (size == 0) return 0
-        val n = reader.readAt(position, buffer, offset, size)
-        return if (n <= 0) -1 else n
-    }
-    override fun getSize(): Long = reader.size
-
-    @Synchronized
-    override fun close() {
-        runCatching { reader.close() }
-    }
-}
 
 fun fileKind(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
     "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif" -> "image"
@@ -130,8 +97,6 @@ data class UiState(
     val theme: String = "system",
     /** Why the app closed last time, if it crashed. */
     val crash: String? = null,
-    /** File open in the built-in viewer, over any screen. */
-    val viewer: Viewing? = null,
     /** The file manager is open. Its own state lives in FilesViewModel. */
     val showFiles: Boolean = false,
     /** Progress while a plan is being applied, e.g. "Moving 3 of 10". Null when idle. */
@@ -753,100 +718,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         runner.showQuickPlan(plan.request, plan)
     }
 
-    // ---- built-in viewer ---------------------------------------------------------------
-
-    private var viewJob: kotlinx.coroutines.Job? = null
-
-    /** Shows a file inside the app. NAS video and audio stream; other NAS files load into a cache first. */
-    fun viewFile(path: String) {
-        viewJob?.cancel()
-        val name = path.substringAfterLast('/')
-        val kind = fileKind(name)
-        val local = graph.localFileFor(path)?.takeIf { it.isFile }
-        if (local != null || kind == "video" || kind == "audio") {
-            _state.update { it.copy(viewer = Viewing(path, name, kind, local)) }
-            return
-        }
-        _state.update { it.copy(viewer = Viewing(path, name, kind, loading = "Loading")) }
-        val app = getApplication<Application>()
-        viewJob = viewModelScope.launch {
-            val r = withContext(Dispatchers.IO) {
-                runCatching {
-                    val fs = graph.placesFs()
-                    val total = fs.info(path)?.sizeBytes ?: error("File not found")
-                    require(total <= 300L * 1024 * 1024) { "Too big to show here" }
-                    val dir = java.io.File(app.cacheDir, "view").apply { mkdirs() }
-                    dir.listFiles()?.forEach { it.delete() } // one cached file at a time
-                    val out = java.io.File(dir, name)
-                    fs.openIn(path).use { input ->
-                        out.outputStream().use { o ->
-                            val buf = ByteArray(256 * 1024)
-                            var done = 0L
-                            var shown = -1
-                            while (true) {
-                                ensureActive()
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                o.write(buf, 0, n)
-                                done += n
-                                val pct = if (total > 0) (done * 100 / total).toInt() else 0
-                                if (pct != shown) {
-                                    shown = pct
-                                    _state.update { st ->
-                                        val v = st.viewer
-                                        if (v != null && v.path == path) st.copy(viewer = v.copy(loading = "Loading $pct%")) else st
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    out
-                }
-            }
-            _state.update { st ->
-                val v = st.viewer
-                if (v == null || v.path != path) {
-                    st
-                } else {
-                    st.copy(
-                        viewer = v.copy(
-                            file = r.getOrNull(),
-                            loading = null,
-                            error = r.exceptionOrNull()?.let { it.message ?: "Can't open this file" },
-                        ),
-                    )
-                }
-            }
-        }
-    }
-
     fun clearCrash() {
         runCatching { java.io.File(getApplication<Application>().filesDir, "last-crash.txt").delete() }
         _state.update { it.copy(crash = null) }
-    }
-
-    fun closeViewer() {
-        viewJob?.cancel()
-        _state.update { it.copy(viewer = null) }
-    }
-
-    /** A stream for playing a NAS file. Call off the main thread. */
-    fun mediaSource(path: String): android.media.MediaDataSource? = graph.placesFs().openRandom(path)?.let { NasMediaSource(it) }
-
-    /** Hands a file to another app (gallery, player, PDF reader). */
-    fun openWith(file: java.io.File): Boolean {
-        val app = getApplication<Application>()
-        return runCatching {
-            val uri = androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.files", file)
-            val type = android.webkit.MimeTypeMap.getSingleton()
-                .getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
-            val view = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, type)
-                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            app.startActivity(
-                android.content.Intent.createChooser(view, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-            true
-        }.getOrDefault(false)
     }
 
     fun clearShares() = _state.update { it.copy(nasShares = null, nasError = null, nasSigningIn = false, nasServerName = null) }

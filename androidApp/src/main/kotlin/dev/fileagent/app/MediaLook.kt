@@ -7,6 +7,7 @@ import android.media.MediaMetadataRetriever
 import android.util.Base64
 import dev.fileagent.agent.FileAgent
 import dev.fileagent.agent.MediaInspector
+import dev.fileagent.app.data.NasMediaSource
 import dev.fileagent.fs.PlacesFileSystem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
