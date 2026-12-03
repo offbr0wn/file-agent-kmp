@@ -53,7 +53,6 @@ data class UiState(
     // ---- settings
     val showSettings: Boolean = false,
     val undo: List<UndoBatch> = emptyList(),
-    val autoSort: Boolean = false,
     val places: List<PlaceConfig> = emptyList(),
     val placeTest: String? = null,
     val memory: List<String> = emptyList(),
@@ -61,36 +60,16 @@ data class UiState(
     val localModel: LocalModelState = LocalModelState(),
     /** Phone memory in GB, to warn when the on-phone AI may not fit. */
     val ramGb: Int = 0,
-    /** e.g. "1.0.142". */
-    val appVersion: String = "",
-    /** A newer build that can be installed. */
-    val update: UpdateInfo? = null,
-    /** "Checking", "Downloading 40%", "Up to date" or a short problem. Null when idle. */
-    val updateStatus: String? = null,
-    val updateBusy: Boolean = false,
-    /** First-run guide finished. */
-    val onboarded: Boolean = true,
-    /** "short" or "detailed" replies. */
-    val replyStyle: String = "short",
-    /** "system", "light" or "dark". */
-    val theme: String = "system",
-    /** Why the app closed last time, if it crashed. */
-    val crash: String? = null,
     /** The file manager is open. Its own state lives in FilesViewModel. */
     val showFiles: Boolean = false,
     /** Progress while a plan is being applied, e.g. "Moving 3 of 10". Null when idle. */
     val applying: String? = null,
-    /** Reading size multiplier. */
-    val textScale: Float = 1f,
-    /** What is in the bins of the saved places (files, bytes). Null until counted. */
-    val bin: Pair<Int, Long>? = null,
 )
 
 class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = AppGraph.get(app)
     private val runner = graph.runner
     private val account = graph.accountRepository
-    private val updater = Updater(app)
 
     /** Executes plans on the saved places (same paths the AI used). */
     private fun executor() = PlanExecutor(graph.placesFs())
@@ -103,29 +82,17 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             modelName = graph.models.info(graph.provider, graph.modelFor(graph.provider)).name,
             modelVision = graph.models.info(graph.provider, graph.modelFor(graph.provider)).vision,
             undo = graph.undoHistory.batches.value,
-            autoSort = graph.autoSortEnabled,
             places = graph.placesRepository.places.value,
             memory = graph.loadMemory(),
-            textScale = graph.textScale,
-            onboarded = graph.onboarded,
-            replyStyle = graph.replyStyle,
-            theme = graph.theme,
         ),
     )
     val state: StateFlow<UiState> = _state
 
     init {
-        runCatching { java.io.File(app.filesDir, "last-crash.txt").takeIf { it.exists() }?.readText() }
-            .getOrNull()?.let { text -> _state.update { it.copy(crash = text) } }
-        _state.update { it.copy(appVersion = updater.installedName, ramGb = graph.localModel.ramGb) }
+        _state.update { it.copy(ramGb = graph.localModel.ramGb) }
         watchLocalModel()
-        if (BuildConfig.SELF_UPDATE) checkUpdate(quiet = true) // Play updates the Play version itself
-        // Pin the answer, so leaving the first-run guide half way shows it again next time.
-        if (!graph.onboarded) graph.onboarded = false
         // Keep the model list (and which ones see pictures) up to date.
         if (graph.keyFor(graph.provider).isNotBlank()) refreshModels(graph.provider)
-        // The bin keeps deleted files for 7 days, then clears itself.
-        viewModelScope.launch(Dispatchers.IO) { purgeOldBin(7L * 24 * 60 * 60 * 1000) }
         // Places are shared with the file manager and NAS.
         viewModelScope.launch { graph.placesRepository.places.collect { p -> _state.update { it.copy(places = p) } } }
         // Undo is shared with the file manager.
@@ -281,64 +248,6 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- in-app updates ------------------------------------------------------------
-
-    /** Looks for a newer build. [quiet] (on app start) shows nothing unless there is one. */
-    fun checkUpdate(quiet: Boolean = false) {
-        if (_state.value.updateBusy) return
-        _state.update { it.copy(updateBusy = true, updateStatus = if (quiet) null else "Checking") }
-        viewModelScope.launch {
-            val r = runCatching { updater.check() }
-            _state.update {
-                it.copy(
-                    updateBusy = false,
-                    update = r.getOrNull() ?: it.update.takeIf { _ -> r.isFailure },
-                    updateStatus = when {
-                        quiet -> null
-                        r.isFailure -> r.exceptionOrNull()?.message ?: "Can't check right now"
-                        r.getOrNull() == null -> "Up to date"
-                        else -> null
-                    },
-                )
-            }
-        }
-    }
-
-    /** Downloads the update, then opens Android's install screen. */
-    fun installUpdate() {
-        val info = _state.value.update ?: return
-        if (_state.value.updateBusy) return
-        _state.update { it.copy(updateBusy = true, updateStatus = "Downloading 0%") }
-        viewModelScope.launch {
-            val r = runCatching {
-                val apk = updater.download(info) { pct -> _state.update { it.copy(updateStatus = "Downloading $pct%") } }
-                updater.install(apk)
-            }
-            _state.update {
-                it.copy(
-                    updateBusy = false,
-                    updateStatus =
-                    r.exceptionOrNull()?.let { e -> e.message ?: "Update failed" } ?: "Tap Install when Android asks",
-                )
-            }
-        }
-    }
-
-    fun setReplyStyle(v: String) {
-        graph.replyStyle = v
-        _state.update { it.copy(replyStyle = v) }
-    }
-
-    fun setTheme(v: String) {
-        graph.theme = v
-        _state.update { it.copy(theme = v) }
-    }
-
-    fun finishOnboarding() {
-        graph.onboarded = true
-        _state.update { it.copy(onboarded = true) }
-    }
-
     /** Ticks or unticks a phone folder in the first-run guide. */
     fun togglePhoneFolder(folder: String) {
         val existing = _state.value.places.firstOrNull { it.type == "local" && it.localPath == folder }
@@ -347,11 +256,6 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             addPlace(PlaceConfig(name = folder.substringAfterLast('/'), type = "local", localPath = folder))
         }
-    }
-
-    fun setTextScale(v: Float) {
-        graph.textScale = v
-        _state.update { it.copy(textScale = v) }
     }
 
     fun openChat(id: String) = runner.openChat(id)
@@ -437,7 +341,6 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showSettings(open: Boolean) {
         _state.update { it.copy(showSettings = open, placeTest = null, memory = graph.loadMemory()) }
-        if (open) countBin()
     }
 
     // ---- file manager --------------------------------------------------------------
@@ -462,71 +365,6 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             paths.map { PlannedAction.Delete(it, "You picked it") },
         )
         runner.showQuickPlan(plan.request, plan)
-    }
-
-    fun clearCrash() {
-        runCatching { java.io.File(getApplication<Application>().filesDir, "last-crash.txt").delete() }
-        _state.update { it.copy(crash = null) }
-    }
-
-    // ---- bin: deleted files wait here until emptied -----------------------------
-
-    private fun countBin() = viewModelScope.launch {
-        val info = withContext(Dispatchers.IO) {
-            var files = 0
-            var bytes = 0L
-            fun walk(b: dev.fileagent.fs.RootBackend, path: String) {
-                b.list(path).forEach { e ->
-                    if (e.isDir) {
-                        walk(b, e.path)
-                    } else {
-                        files++
-                        bytes += e.sizeBytes
-                    }
-                }
-            }
-            graph.loadPlaces().forEach { p ->
-                runCatching {
-                    val b = graph.backendFor(p)
-                    if (b.exists(BIN_FOLDER)) walk(b, BIN_FOLDER)
-                }
-            }
-            files to bytes
-        }
-        _state.update { it.copy(bin = info) }
-    }
-
-    /** Removes bin batches (named by the time they were binned) older than [maxAgeMillis]. */
-    private fun purgeOldBin(maxAgeMillis: Long) {
-        val cutoff = System.currentTimeMillis() - maxAgeMillis
-        graph.loadPlaces().forEach { p ->
-            runCatching {
-                val b = graph.backendFor(p)
-                if (b.exists(BIN_FOLDER)) {
-                    b.list(BIN_FOLDER).filter { it.isDir && (it.name.toLongOrNull() ?: Long.MAX_VALUE) < cutoff }
-                        .forEach { runCatching { b.delete(it.path) } }
-                }
-            }
-        }
-    }
-
-    /** Permanently removes everything in the bins. Undo for those deletes stops working. */
-    fun emptyBin() = viewModelScope.launch {
-        withContext(Dispatchers.IO) {
-            graph.loadPlaces().forEach { p ->
-                runCatching {
-                    val b = graph.backendFor(p)
-                    if (b.exists(BIN_FOLDER)) b.delete(BIN_FOLDER)
-                }
-            }
-        }
-        graph.undoHistory.set(
-            graph.undoHistory.batches.value.filterNot { batch ->
-                batch.done.any { it is PlannedAction.Move && "$BIN_FOLDER/" in it.to }
-            },
-        )
-        if (_state.value.chatId != null) runner.addNote("Bin emptied")
-        countBin()
     }
 
     /** Saves a key for [provider] and makes it the active AI. A blank key keeps the saved one. */
@@ -650,12 +488,6 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             }
             _state.update { it.copy(placeTest = msg) }
         }
-    }
-
-    fun setAutoSort(on: Boolean) {
-        graph.autoSortEnabled = on
-        AutoSortWorker.schedule(getApplication(), on)
-        _state.update { it.copy(autoSort = on) }
     }
 }
 
