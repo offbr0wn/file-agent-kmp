@@ -148,6 +148,8 @@ import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.account.AccountViewModel
 import dev.fileagent.app.nas.NasIntent
 import dev.fileagent.app.nas.NasViewModel
+import dev.fileagent.app.settings.SettingsIntent
+import dev.fileagent.app.settings.SettingsViewModel
 import dev.fileagent.app.viewer.ViewerIntent
 import dev.fileagent.app.viewer.ViewerViewModel
 import kotlinx.coroutines.launch
@@ -164,7 +166,10 @@ fun AgentScreen(
     viewer: ViewerViewModel = viewModel(factory = ViewerViewModel.Factory),
     nasVm: NasViewModel = viewModel(factory = NasViewModel.Factory),
     accountVm: AccountViewModel = viewModel(factory = AccountViewModel.Factory),
+    settingsVm: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
+    val settingsState by settingsVm.state.collectAsStateWithLifecycle()
+    val settings = SettingsUi(settingsState, settingsVm::onIntent)
     val s by vm.state.collectAsStateWithLifecycle()
     val nasState by nasVm.state.collectAsStateWithLifecycle()
     val nas = NasUi(nasState, nasVm::onIntent)
@@ -175,20 +180,20 @@ fun AgentScreen(
     val d = LocalDensity.current
     // Reading size from Settings scales every text in the app; any screen can open the viewer.
     CompositionLocalProvider(
-        LocalDensity provides Density(d.density, d.fontScale * s.textScale),
+        LocalDensity provides Density(d.density, d.fontScale * settings.state.textScale),
         LocalFileViewer provides { path -> viewer.onIntent(ViewerIntent.Open(path)) },
     ) {
         Box(Modifier.fillMaxSize().background(c.page)) {
             when {
-                !s.onboarded -> Welcome(vm, s, account, hasAccess, onGrantAccess)
+                !settings.state.onboarded -> Welcome(vm, s, account, settings, hasAccess, onGrantAccess)
                 !hasAccess -> Gate(onGrantAccess)
-                s.showSettings -> SettingsScreen(vm, s, nas, account)
+                s.showSettings -> SettingsScreen(vm, s, nas, account, settings)
                 s.showFiles -> FilesRoute(vm, s, nas)
-                else -> ChatShell(vm, s, nas, account)
+                else -> ChatShell(vm, s, nas, account, settings)
             }
             // The built-in viewer sits over whatever screen opened it.
             ViewerRoute(viewer)
-            s.crash?.let { CrashNote(it, onClose = vm::clearCrash) }
+            settings.state.crash?.let { CrashNote(it, onClose = { settings.onIntent(SettingsIntent.ClearCrash) }) }
             // In its own window, so it shows over the plan sheet that opened it (Get Plus, Top up).
             account.state.signInFor?.let { reason ->
                 androidx.compose.ui.window.Dialog(
@@ -198,7 +203,7 @@ fun AgentScreen(
                         decorFitsSystemWindows = false,
                     ),
                 ) {
-                    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * s.textScale)) {
+                    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * settings.state.textScale)) {
                         SignInPage(account, reason)
                     }
                 }
@@ -521,7 +526,7 @@ private fun GateLine(icon: ImageVector, text: String) {
 // ---- chat shell --------------------------------------------------------------------
 
 @Composable
-private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, account: AccountUi) {
+private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, account: AccountUi, settings: SettingsUi) {
     val c = LocalSui.current
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -602,9 +607,9 @@ private fun ChatShell(vm: AgentViewModel, s: UiState, nas: NasUi, account: Accou
             )
             Box(Modifier.weight(1f)) {
                 if (s.items.isEmpty() && !s.busy) {
-                    Home(vm, s, nas, onSend = { send(it, emptyList()) }, onQuick = ::quick, onFolders = { showFolders = true })
+                    Home(vm, s, nas, settings, onSend = { send(it, emptyList()) }, onQuick = ::quick, onFolders = { showFolders = true })
                 } else {
-                    Thread(vm, s, account, speak)
+                    Thread(vm, s, account, settings, speak)
                 }
             }
             Composer(
@@ -773,7 +778,15 @@ private fun UsagePill(hosted: dev.fileagent.app.HostedState, onClick: () -> Unit
 // ---- home (empty chat) ----------------------------------------------------------------
 
 @Composable
-private fun Home(vm: AgentViewModel, s: UiState, nasUi: NasUi, onSend: (String) -> Unit, onQuick: () -> Unit, onFolders: () -> Unit) {
+private fun Home(
+    vm: AgentViewModel,
+    s: UiState,
+    nasUi: NasUi,
+    settings: SettingsUi,
+    onSend: (String) -> Unit,
+    onQuick: () -> Unit,
+    onFolders: () -> Unit,
+) {
     val c = LocalSui.current
     val place = s.chatPlaces.firstOrNull()
     val cfg = s.places.firstOrNull { it.name == place }
@@ -813,7 +826,7 @@ private fun Home(vm: AgentViewModel, s: UiState, nasUi: NasUi, onSend: (String) 
             }
         }
 
-        s.update?.let { UpdateCard(vm, s) }
+        settings.state.update?.let { UpdateCard(settings) }
 
         // The one big action: sort this folder now, free, no AI.
         OrangePanel {
@@ -900,7 +913,7 @@ private fun Home(vm: AgentViewModel, s: UiState, nasUi: NasUi, onSend: (String) 
 // ---- thread --------------------------------------------------------------------------
 
 @Composable
-private fun Thread(vm: AgentViewModel, s: UiState, account: AccountUi, speak: ((String) -> Unit)?) {
+private fun Thread(vm: AgentViewModel, s: UiState, account: AccountUi, settings: SettingsUi, speak: ((String) -> Unit)?) {
     val list = rememberLazyListState()
     val pendingIndex = s.items.indexOfLast { it.kind == "plan" && it.status == "pending" }
     val openPlan = s.plan
@@ -953,7 +966,7 @@ private fun Thread(vm: AgentViewModel, s: UiState, account: AccountUi, speak: ((
                 }
                 "note" -> item {
                     val canEmpty = "in bin" in item.text && index == lastBinNote && !binEmptiedAfter
-                    NoteRow(item.text, onEmptyBin = if (canEmpty) ({ vm.emptyBin() }) else null)
+                    NoteRow(item.text, onEmptyBin = if (canEmpty) ({ settings.onIntent(SettingsIntent.EmptyBin) }) else null)
                 }
                 "plan" -> if (index == pendingIndex && openPlan != null) {
                     item {
@@ -2196,7 +2209,8 @@ private fun PhoneFolderPicker(vm: AgentViewModel, onAdded: () -> Unit) {
 // ---- settings -------------------------------------------------------------------------
 
 @Composable
-private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: AccountUi) {
+private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: AccountUi, settings: SettingsUi) {
+    LaunchedEffect(Unit) { settings.onIntent(SettingsIntent.CountBin) }
     val c = LocalSui.current
     // Load plan, messages left and payment links, so Get Plus is ready to tap.
     LaunchedEffect(Unit) {
@@ -2210,7 +2224,7 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: 
     var confirmBackupOff by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val activity = LocalContext.current.findActivity()
-    val (files, bytes) = s.bin ?: (0 to 0L)
+    val (files, bytes) = settings.state.bin ?: (0 to 0L)
     BackHandler { vm.showSettings(false) }
 
     Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
@@ -2298,14 +2312,14 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: 
                 ListCard {
                     Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                         Text("Theme", style = SuiType.body, color = c.text)
-                        Segmented(listOf("system", "light", "dark"), s.theme, {
+                        Segmented(listOf("system", "light", "dark"), settings.state.theme, {
                             it.replaceFirstChar { ch -> ch.uppercase() }
-                        }) { vm.setTheme(it) }
+                        }) { settings.onIntent(SettingsIntent.SetTheme(it)) }
                     }
                     ListDivider(inset = SuiSpace.pad)
                     Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                         Text("Text size", style = SuiType.body, color = c.text)
-                        Segmented(listOf(1f, 1.15f, 1.3f), s.textScale, {
+                        Segmented(listOf(1f, 1.15f, 1.3f), settings.state.textScale, {
                             if (it <
                                 1.1f
                             ) {
@@ -2315,12 +2329,12 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: 
                             } else {
                                 "A++"
                             }
-                        }) { vm.setTextScale(it) }
+                        }) { settings.onIntent(SettingsIntent.SetTextScale(it)) }
                     }
                     ListDivider(inset = SuiSpace.pad)
                     Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                         Text("AI replies", style = SuiType.body, color = c.text)
-                        Segmented(listOf("short", "detailed"), s.replyStyle, {
+                        Segmented(listOf("short", "detailed"), settings.state.replyStyle, {
                             if (it ==
                                 "short"
                             ) {
@@ -2328,7 +2342,7 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: 
                             } else {
                                 "More detail"
                             }
-                        }) { vm.setReplyStyle(it) }
+                        }) { settings.onIntent(SettingsIntent.SetReplyStyle(it)) }
                     }
                 }
             }
@@ -2339,7 +2353,7 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: 
                     ListDivider(inset = SuiSpace.pad)
                     SettingRow(
                         "Bin",
-                        if (s.bin ==
+                        if (settings.state.bin ==
                             null
                         ) {
                             ""
@@ -2426,8 +2440,8 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: 
                             Text("Sorts new Downloads once a day.", style = SuiType.bodySm, color = c.textSoft)
                         }
                         Switch(
-                            checked = s.autoSort,
-                            onCheckedChange = vm::setAutoSort,
+                            checked = settings.state.autoSort,
+                            onCheckedChange = { settings.onIntent(SettingsIntent.SetAutoSort(it)) },
                             colors = SwitchDefaults.colors(
                                 checkedTrackColor = c.brand,
                                 checkedThumbColor = Color.White,
@@ -2442,15 +2456,17 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: 
             }
             Column {
                 SectionLabel("App")
-                if (s.update != null) {
-                    UpdateCard(vm, s)
+                if (settings.state.update != null) {
+                    UpdateCard(settings)
                 } else {
                     ListCard {
-                        SettingRow("Version", s.appVersion, chevron = false)
+                        SettingRow("Version", settings.state.appVersion, chevron = false)
                         // The Play version is updated by Google Play, so it has no update button.
                         if (dev.fileagent.app.BuildConfig.SELF_UPDATE) {
                             ListDivider(inset = SuiSpace.pad)
-                            SettingRow("Check for updates", s.updateStatus.orEmpty(), enabled = !s.updateBusy) { vm.checkUpdate() }
+                            SettingRow("Check for updates", settings.state.updateStatus.orEmpty(), enabled = !settings.state.updateBusy) {
+                                settings.onIntent(SettingsIntent.CheckUpdate())
+                            }
                         }
                     }
                 }
@@ -2522,7 +2538,7 @@ private fun SettingsScreen(vm: AgentViewModel, s: UiState, nas: NasUi, account: 
             text = { Text("Files in the bin go for good. This can't be undone.", style = SuiType.body, color = c.textSub) },
             confirmButton = {
                 PillButton("Empty", {
-                    vm.emptyBin()
+                    settings.onIntent(SettingsIntent.EmptyBin)
                     confirmBin = false
                 }, primary = true, small = true)
             },
@@ -3013,7 +3029,14 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
 /** Five small steps in the bold design: hello, file access, folders, look and feel, and the AI. */
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-private fun Welcome(vm: AgentViewModel, s: UiState, account: AccountUi, hasAccess: Boolean, onGrantAccess: () -> Unit) {
+private fun Welcome(
+    vm: AgentViewModel,
+    s: UiState,
+    account: AccountUi,
+    settings: SettingsUi,
+    hasAccess: Boolean,
+    onGrantAccess: () -> Unit,
+) {
     val c = LocalSui.current
     var step by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var showKey by remember { mutableStateOf(false) }
@@ -3103,11 +3126,13 @@ private fun Welcome(vm: AgentViewModel, s: UiState, account: AccountUi, hasAcces
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Theme", style = SuiType.label, color = c.text)
-                Segmented(listOf("system", "light", "dark"), s.theme, { it.replaceFirstChar { ch -> ch.uppercase() } }) { vm.setTheme(it) }
+                Segmented(listOf("system", "light", "dark"), settings.state.theme, {
+                    it.replaceFirstChar { ch -> ch.uppercase() }
+                }) { settings.onIntent(SettingsIntent.SetTheme(it)) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Text size", style = SuiType.label, color = c.text)
-                Segmented(listOf(1f, 1.15f, 1.3f), s.textScale, {
+                Segmented(listOf(1f, 1.15f, 1.3f), settings.state.textScale, {
                     if (it <
                         1.1f
                     ) {
@@ -3117,11 +3142,11 @@ private fun Welcome(vm: AgentViewModel, s: UiState, account: AccountUi, hasAcces
                     } else {
                         "A++"
                     }
-                }) { vm.setTextScale(it) }
+                }) { settings.onIntent(SettingsIntent.SetTextScale(it)) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("AI replies", style = SuiType.label, color = c.text)
-                Segmented(listOf("short", "detailed"), s.replyStyle, {
+                Segmented(listOf("short", "detailed"), settings.state.replyStyle, {
                     if (it ==
                         "short"
                     ) {
@@ -3129,7 +3154,7 @@ private fun Welcome(vm: AgentViewModel, s: UiState, account: AccountUi, hasAcces
                     } else {
                         "More detail"
                     }
-                }) { vm.setReplyStyle(it) }
+                }) { settings.onIntent(SettingsIntent.SetReplyStyle(it)) }
             }
         }
         else -> {
@@ -3140,10 +3165,10 @@ private fun Welcome(vm: AgentViewModel, s: UiState, account: AccountUi, hasAcces
                 "AI.",
                 "Quick tidy works without it. To chat, pick one.",
                 button = "Start tidying",
-                onButton = vm::finishOnboarding,
+                onButton = { settings.onIntent(SettingsIntent.FinishOnboarding) },
                 step = 5,
                 onBack = back,
-                alt = if (s.hasApiKey) null else "Skip for now" to vm::finishOnboarding,
+                alt = if (s.hasApiKey) null else "Skip for now" to { settings.onIntent(SettingsIntent.FinishOnboarding) },
             ) {
                 AiChoice("File Agent AI", "25 free messages, no sign-in needed", hosted) { vm.saveKey(Provider.Hosted, "") }
                 AiChoice(
@@ -3194,9 +3219,9 @@ internal fun WelcomeTitle(title: String, sub: String) {
 
 /** A newer build is ready: what changed, and one button to get it. */
 @Composable
-private fun UpdateCard(vm: AgentViewModel, s: UiState) {
+private fun UpdateCard(settings: SettingsUi) {
     val c = LocalSui.current
-    val info = s.update ?: return
+    val info = settings.state.update ?: return
     Column(
         Modifier.fillMaxWidth().clip(SuiShape.card).background(c.brandLighter).padding(SuiSpace.pad),
         verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
@@ -3209,15 +3234,17 @@ private fun UpdateCard(vm: AgentViewModel, s: UiState) {
         }
         val firstLine = info.notes.lineSequence().firstOrNull { it.isNotBlank() }
         if (firstLine != null) Text(firstLine, style = SuiType.bodySm, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        s.updateStatus?.let { Text(it, style = SuiType.labelSm, color = c.textSub) }
-        if (s.updateBusy) {
+        settings.state.updateStatus?.let { Text(it, style = SuiType.labelSm, color = c.textSub) }
+        if (settings.state.updateBusy) {
             LinearProgressIndicator(
                 Modifier.fillMaxWidth().height(4.dp).clip(SuiShape.pill),
                 color = c.brand,
                 trackColor = c.tile,
             )
         }
-        PillButton("Update", vm::installUpdate, Modifier.fillMaxWidth(), primary = true, enabled = !s.updateBusy)
+        PillButton("Update", {
+            settings.onIntent(SettingsIntent.InstallUpdate)
+        }, Modifier.fillMaxWidth(), primary = true, enabled = !settings.state.updateBusy)
     }
 }
 
