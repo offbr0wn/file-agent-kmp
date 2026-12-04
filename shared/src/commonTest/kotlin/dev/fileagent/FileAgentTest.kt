@@ -342,4 +342,39 @@ class FileAgentTest {
         assertEquals(7, fields.size)
         assertEquals("+3 more folders 60 B · 6 files", fields[6])
     }
+
+    @Test
+    fun replyStyleSettingChangesThePromptOnEveryCall() = runTest {
+        var style = FileAgent.SHORT
+        val prompts = mutableListOf<String>()
+        val sent = mutableListOf<String>()
+        val llm = object : LlmClient {
+            override suspend fun complete(system: String, messages: List<JsonObject>, tools: List<ToolSpec>): AssistantTurn {
+                prompts += system
+                sent += messages.last().toString()
+                return AssistantTurn("", listOf(ToolCall("f", "finish", JsonObject(emptyMap()))), JsonArray(emptyList()), "tool_use")
+            }
+        }
+        val agent = FileAgent(llm, FakeFs(emptyList()), replyStyle = { style })
+        val session = agent.newSession("hi")
+        agent.followUp(session, "what's big?")
+        style = FileAgent.DETAILED
+        agent.followUp(session, "and now?")
+
+        val short = prompts.first()
+        val detailed = prompts.last()
+        assertTrue("Short and simple" in short && "More detail" !in short)
+        assertTrue("More detail" in detailed && "Short and simple" !in detailed)
+        // The rest of the prompt doesn't cap length on its own, so More detail isn't overruled.
+        assertTrue("{{STYLE}}" !in short && "{{STYLE}}" !in detailed)
+        assertTrue("one or two short sentences" !in detailed && "say less" !in detailed)
+        // Follow-ups ask for the matching length too.
+        assertTrue("Reply briefly." in sent.first())
+        assertTrue("Reply briefly." !in sent.last() && "short paragraph" in sent.last())
+    }
+
+    @Test
+    fun unknownReplyStyleIsShort() {
+        assertEquals(FileAgent.styleRules(FileAgent.SHORT), FileAgent.styleRules("whatever"))
+    }
 }
