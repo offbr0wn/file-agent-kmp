@@ -1,0 +1,22 @@
+File Agent is a file manager you can talk to.
+
+Tell it what to tidy, like "move last year's videos to my NAS". It shows you a plan, you tap Move, and Undo puts it all back if you change your mind.
+
+<b>What it does</b>
+• Quick sort a messy folder in one tap, free and no AI needed
+• Browse, rename and move files, and open photos, videos and PDFs in the app
+• Find your NAS on home Wi-Fi and play videos straight from it
+• Keep deleted files in a bin for 7 days
+
+<b>Your privacy</b>
+• Chats are saved on your phone
+• Your files never leave your phone or NAS
+• A cloud AI only sees file names and any picture you ask about
+• The on-phone AI sends nothing at all
+• Keys and passwords are encrypted on the device
+• No ads
+
+<b>Price</b>
+25 free AI messages, no account needed. Plus is £4.99 a month for 1,000 messages.
+
+Needs Android 10+ on a 64-bit phone, and "All files access" to move files.

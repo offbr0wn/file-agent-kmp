@@ -1,0 +1,30 @@
+# Sends the store listing text in play-listing/ to Google Play (needs GOOGLE_PLAY_SA).
+# It never cancels a review that is already running; if one is, it fails with a message and can be run again later.
+name: Play listing
+on:
+  push:
+    branches: [main]
+    paths: ['play-listing/**', '.github/scripts/play_listing.py', '.github/workflows/play-listing.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-listing
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet google-auth requests
+      - name: Send listing to Play
+        env:
+          GOOGLE_PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
+        run: python .github/scripts/play_listing.py
