@@ -27,83 +27,81 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.fileagent.app.R
+import dev.fileagent.app.settings.SettingsIntent
+import dev.fileagent.app.settings.UpdateStep
 
-/** Where a Google Play update is, as the App section shows it. */
-sealed interface PlayUpdateUi {
-    data object Idle : PlayUpdateUi
-
-    data object Checking : PlayUpdateUi
-
-    data object UpToDate : PlayUpdateUi
-
-    data class Available(val version: String) : PlayUpdateUi
-
-    data class Downloading(val version: String, val percent: Int) : PlayUpdateUi
-
-    data class Ready(val version: String) : PlayUpdateUi
-}
-
-/** The App section of Settings for the Play version: version, a manual check and the auto-check switch. */
+/**
+ * Settings > App: the version, a manual "Check for updates", and the switch that checks each
+ * time the app opens. When there is a newer version, a card above gets it.
+ * [restartsToInstall]: Play finishes with a restart, the GitHub version with Android's install screen.
+ */
 @Composable
 fun AppUpdateSection(
     version: String,
-    update: PlayUpdateUi,
+    step: UpdateStep,
     autoCheck: Boolean,
-    onCheck: () -> Unit,
-    onUpdate: () -> Unit,
-    onRestart: () -> Unit,
-    onAutoCheck: (Boolean) -> Unit,
+    restartsToInstall: Boolean,
+    onIntent: (SettingsIntent) -> Unit,
 ) {
     val c = LocalSui.current
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-        when (update) {
-            is PlayUpdateUi.Available -> UpdateBanner(
-                title = "New version ready",
-                meta = update.version,
-                note = "Takes about a minute. You can keep using the app while it downloads.",
-                button = "Update",
-                onClick = onUpdate,
+        when (step) {
+            is UpdateStep.Available -> UpdateBanner(
+                title = stringResource(R.string.update_new_version_ready),
+                meta = step.info.version,
+                note = stringResource(R.string.update_new_version_note),
+                button = stringResource(R.string.settings_update),
+                onClick = { onIntent(SettingsIntent.InstallUpdate) },
             )
-            is PlayUpdateUi.Downloading -> UpdateBanner(
-                title = "Downloading update",
-                meta = "${update.percent}%",
-                note = "You can keep using the app.",
-                progress = update.percent / 100f,
+            is UpdateStep.Downloading -> UpdateBanner(
+                title = stringResource(R.string.update_downloading),
+                meta = "${step.percent}%",
+                note = stringResource(R.string.update_keep_using),
+                progress = step.percent / 100f,
             )
-            is PlayUpdateUi.Ready -> UpdateBanner(
-                title = "Update downloaded",
-                meta = update.version,
-                note = "Restart File Agent to finish. Your chats stay as they are.",
-                button = "Restart to update",
-                onClick = onRestart,
+            is UpdateStep.Ready -> UpdateBanner(
+                title = stringResource(R.string.update_downloaded),
+                meta = step.info.version,
+                note = stringResource(if (restartsToInstall) R.string.update_restart_note else R.string.update_install_note),
+                button = stringResource(if (restartsToInstall) R.string.update_restart else R.string.update_install),
+                onClick = { onIntent(SettingsIntent.FinishUpdate) },
             )
             else -> Unit
         }
         ListCard {
-            SettingRow("Version", version, chevron = false)
+            SettingRow(stringResource(R.string.settings_version), version, chevron = false)
             ListDivider(inset = SuiSpace.pad)
-            val busy = update == PlayUpdateUi.Checking
+            val busy = step is UpdateStep.Checking || step is UpdateStep.Downloading
             Row(
                 Modifier.fillMaxWidth().heightIn(min = SuiSpace.row)
-                    .clickable(enabled = !busy, onClick = onCheck)
-                    .padding(horizontal = SuiSpace.pad),
+                    .clickable(enabled = !busy) { onIntent(SettingsIntent.CheckUpdate()) }
+                    .padding(horizontal = SuiSpace.pad, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Check for updates", style = SuiType.body, color = c.text, modifier = Modifier.weight(1f))
-                when (update) {
-                    PlayUpdateUi.Checking -> {
-                        CircularProgressIndicator(Modifier.size(16.dp), color = c.textSoft, strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Checking", style = SuiType.bodySm.copy(fontSize = 15.sp), color = c.textSoft)
+                Text(stringResource(R.string.settings_check_for_updates), style = SuiType.body, color = c.text)
+                Spacer(Modifier.width(SuiSpace.inner))
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    val status = SuiType.bodySm.copy(fontSize = 15.sp)
+                    when (step) {
+                        UpdateStep.Checking -> {
+                            CircularProgressIndicator(Modifier.size(16.dp), color = c.textSoft, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.update_checking), style = status, color = c.textSoft)
+                        }
+                        UpdateStep.UpToDate -> {
+                            Icon(Icons.Outlined.CheckCircle, null, tint = c.successDark, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.update_up_to_date), style = status, color = c.textSub)
+                        }
+                        is UpdateStep.Failed ->
+                            Text(step.reason, style = status, color = c.textSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        else -> Icon(Icons.Outlined.Refresh, null, tint = c.textSoft, modifier = Modifier.size(20.dp))
                     }
-                    PlayUpdateUi.UpToDate -> {
-                        Icon(Icons.Outlined.CheckCircle, null, tint = c.successDark, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Up to date", style = SuiType.bodySm.copy(fontSize = 15.sp), color = c.textSub)
-                    }
-                    else -> Icon(Icons.Outlined.Refresh, null, tint = c.textSoft, modifier = Modifier.size(20.dp))
                 }
             }
             ListDivider(inset = SuiSpace.pad)
@@ -112,12 +110,12 @@ fun AppUpdateSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Check when the app opens", style = SuiType.body, color = c.text)
-                    Text("Tells you when a new version is out.", style = SuiType.bodySm, color = c.textSoft)
+                    Text(stringResource(R.string.update_check_on_open), style = SuiType.body, color = c.text)
+                    Text(stringResource(R.string.update_check_on_open_note), style = SuiType.bodySm, color = c.textSoft)
                 }
                 Switch(
                     checked = autoCheck,
-                    onCheckedChange = onAutoCheck,
+                    onCheckedChange = { onIntent(SettingsIntent.SetAutoCheckUpdates(it)) },
                     colors = SwitchDefaults.colors(
                         checkedTrackColor = c.brand,
                         checkedThumbColor = Color.White,
@@ -166,24 +164,25 @@ private fun UpdateBanner(
     }
 }
 
-/** Shown once over the chat when the app opens and Play has a newer version. */
+/** Shown once over the chat when the app opens and a newer version is out. */
 @Composable
-fun UpdateNotice(version: String, onLater: () -> Unit, onUpdate: () -> Unit) {
+fun UpdateNotice(version: String, onLater: () -> Unit, onUpdate: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalSui.current
     Row(
-        Modifier.fillMaxWidth().clip(SuiShape.card).background(c.strong).padding(start = SuiSpace.pad, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        modifier.fillMaxWidth().clip(SuiShape.card).background(c.strong)
+            .padding(start = SuiSpace.pad, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("New version out", style = SuiType.label, color = c.onStrong)
+            Text(stringResource(R.string.update_new_version_out), style = SuiType.label, color = c.onStrong)
             Text(version, style = SuiType.bodySm, color = c.onStrong.copy(alpha = 0.7f))
         }
         Text(
-            "Later",
+            stringResource(R.string.update_later),
             style = SuiType.labelSm,
             color = c.onStrong.copy(alpha = 0.8f),
             modifier = Modifier.clip(SuiShape.pill).clickable(onClick = onLater).padding(horizontal = 14.dp, vertical = 12.dp),
         )
-        PillButton("Update", onUpdate, primary = true, small = true)
+        PillButton(stringResource(R.string.settings_update), onUpdate, primary = true, small = true)
     }
 }

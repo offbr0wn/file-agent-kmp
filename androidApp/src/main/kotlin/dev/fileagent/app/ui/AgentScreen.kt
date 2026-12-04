@@ -3,12 +3,15 @@ package dev.fileagent.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -71,6 +74,18 @@ fun AgentScreen(
                 s.showSettings -> SettingsScreen(chat, s, nas, ai, account, settings)
                 s.showFiles -> FilesRoute(chat, s, nas, tabs)
                 else -> ChatShell(chat, s, nas, ai, account, settings, tabs)
+            }
+            // The app-open check found a newer version: one notice over the chat or files.
+            settings.state.updateNotice?.takeIf { settings.state.onboarded && hasAccess && !s.showSettings }?.let { info ->
+                UpdateNotice(
+                    info.version,
+                    onLater = { settings.onIntent(SettingsIntent.HideUpdateNotice(later = true)) },
+                    onUpdate = {
+                        settings.onIntent(SettingsIntent.HideUpdateNotice(later = false))
+                        settings.onIntent(if (info.ready) SettingsIntent.FinishUpdate else SettingsIntent.InstallUpdate)
+                    },
+                    modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp, start = 20.dp, end = 20.dp),
+                )
             }
             // The built-in viewer sits over whatever screen opened it.
             ViewerRoute(viewer)

@@ -20,7 +20,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -33,23 +32,30 @@ class SettingsViewModelTest {
         override var replyStyle = ReplyStyle.Short
         override var onboarded = false
         override var autoSort = false
+        override var autoCheckUpdates = true
+        override var dismissedUpdateBuild = 0
     }
 
     private class FakeUpdates : AppUpdates {
         override val installedName = "1.0.142"
-        override val selfUpdate = true
-        var next: UpdateInfo? = UpdateInfo(150, "Faster", "https://x/app.apk", 10)
-        var installed: File? = null
+        override var restartsToInstall = true
+        var next: UpdateInfo? = UpdateInfo(150)
+        var failCheck = false
+        var accept = true
+        var finished = 0
 
-        override suspend fun check() = next
-
-        override suspend fun download(info: UpdateInfo, onProgress: (Int) -> Unit): File {
-            onProgress(40)
-            return File("/cache/app.apk")
+        override suspend fun check(): UpdateInfo? {
+            if (failCheck) error("Can't reach Google Play right now")
+            return next
         }
 
-        override fun install(apk: File) {
-            installed = apk
+        override suspend fun download(info: UpdateInfo, onProgress: (Int) -> Unit): Boolean {
+            onProgress(40)
+            return accept
+        }
+
+        override fun finish() {
+            finished++
         }
     }
 
@@ -80,6 +86,11 @@ class SettingsViewModelTest {
 
     private val prefs = FakePrefs()
     private val updates = FakeUpdates()
+
+    private fun restart() {
+        vm = SettingsViewModel(prefs, updates, bin, crash, undo, { binNotes++ }, io = dispatcher, now = { 10L * 24 * 60 * 60 * 1000 })
+        scope.advanceUntilIdle()
+    }
     private val bin = FakeBin()
     private val crash = FakeCrash()
     private val binned = UndoBatch("Files", 1, listOf(PlannedAction.Move("Phone/a", "Phone/FileAgent Bin/1/a", "deleted")))
@@ -91,8 +102,7 @@ class SettingsViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        vm = SettingsViewModel(prefs, updates, bin, crash, undo, { binNotes++ }, io = dispatcher, now = { 10L * 24 * 60 * 60 * 1000 })
-        scope.advanceUntilIdle()
+        restart()
     }
 
     @After
@@ -109,8 +119,8 @@ class SettingsViewModelTest {
     fun startupReadsPrefsChecksQuietlyAndPurgesOldBins() {
         assertEquals("1.0.142", state.appVersion)
         assertEquals("NullPointerException", state.crash)
-        assertEquals(150, state.update?.build)
-        assertNull(state.updateStatus)
+        assertEquals(UpdateStep.Available(UpdateInfo(150)), state.update)
+        assertEquals(UpdateInfo(150), state.updateNotice)
         assertEquals(3L * 24 * 60 * 60 * 1000, bin.purgedBefore)
     }
 
@@ -137,7 +147,7 @@ class SettingsViewModelTest {
         assertTrue(prefs.onboarded)
         assertEquals(
             SettingsState(theme = ThemeMode.Dark, textScale = 1.3f, replyStyle = ReplyStyle.Detailed, onboarded = true, autoSort = true),
-            state.copy(appVersion = "", update = null, crash = null),
+            state.copy(appVersion = "", update = UpdateStep.Idle, updateNotice = null, crash = null),
         )
     }
 
@@ -145,16 +155,69 @@ class SettingsViewModelTest {
     fun aManualCheckSaysUpToDate() {
         updates.next = null
         send(SettingsIntent.CheckUpdate())
-        assertEquals("Up to date", state.updateStatus)
-        assertNull(state.update)
-        assertFalse(state.updateBusy)
+        assertEquals(UpdateStep.UpToDate, state.update)
     }
 
     @Test
-    fun installingDownloadsThenAsksAndroid() {
+    fun aFailedCheckSaysWhy() {
+        updates.failCheck = true
+        send(SettingsIntent.CheckUpdate())
+        assertEquals(UpdateStep.Failed("Can't reach Google Play right now"), state.update)
+    }
+
+    @Test
+    fun noCheckOnOpenWhenTheSwitchIsOff() {
+        send(SettingsIntent.SetAutoCheckUpdates(false))
+        assertFalse(prefs.autoCheckUpdates)
+        restart()
+        assertEquals(UpdateStep.Idle, state.update)
+        assertNull(state.updateNotice)
+    }
+
+    @Test
+    fun laterHidesTheNoticeForThatVersionOnly() {
+        send(SettingsIntent.HideUpdateNotice(later = true))
+        assertNull(state.updateNotice)
+        assertEquals(150, prefs.dismissedUpdateBuild)
+        restart()
+        assertNull(state.updateNotice)
+        updates.next = UpdateInfo(151)
+        restart()
+        assertEquals(UpdateInfo(151), state.updateNotice)
+    }
+
+    @Test
+    fun playDownloadsThenWaitsForARestart() {
         send(SettingsIntent.InstallUpdate)
-        assertEquals(File("/cache/app.apk"), updates.installed)
-        assertEquals("Tap Install when Android asks", state.updateStatus)
+        assertEquals(UpdateStep.Ready(UpdateInfo(150)), state.update)
+        assertEquals(0, updates.finished)
+        send(SettingsIntent.FinishUpdate)
+        assertEquals(1, updates.finished)
+    }
+
+    @Test
+    fun githubDownloadsThenOpensAndroidsInstaller() {
+        updates.restartsToInstall = false
+        restart()
+        send(SettingsIntent.InstallUpdate)
+        assertEquals(UpdateStep.Ready(UpdateInfo(150)), state.update)
+        assertEquals(1, updates.finished)
+    }
+
+    @Test
+    fun sayingNoOnPlaysSheetKeepsTheOffer() {
+        updates.accept = false
+        send(SettingsIntent.InstallUpdate)
+        assertEquals(UpdateStep.Available(UpdateInfo(150)), state.update)
+    }
+
+    @Test
+    fun anUpdateAlreadyDownloadedOnlyNeedsARestart() {
+        updates.next = UpdateInfo(150, ready = true)
+        restart()
+        assertEquals(UpdateStep.Ready(UpdateInfo(150, ready = true)), state.update)
+        send(SettingsIntent.InstallUpdate)
+        assertEquals(1, updates.finished)
     }
 
     @Test

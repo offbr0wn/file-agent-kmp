@@ -566,6 +566,14 @@ class AppGraph(context: Context) {
         get() = prefs.getBoolean("auto_sort", false)
         set(v) = prefs.edit().putBoolean("auto_sort", v).apply()
 
+    var autoCheckUpdates: Boolean
+        get() = prefs.getBoolean("auto_check_updates", true)
+        set(v) = prefs.edit().putBoolean("auto_check_updates", v).apply()
+
+    var dismissedUpdateBuild: Int
+        get() = prefs.getInt("dismissed_update_build", 0)
+        set(v) = prefs.edit().putInt("dismissed_update_build", v).apply()
+
     fun loadUndo(): List<UndoBatch> = runCatching { json.decodeFromString<List<UndoBatch>>(undoFile.readText()) }.getOrDefault(emptyList())
 
     fun saveUndo(batches: List<UndoBatch>) = undoFile.writeText(json.encodeToString(batches.takeLast(20)))

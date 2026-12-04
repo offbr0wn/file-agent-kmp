@@ -17,16 +17,38 @@ data class SettingsState(
     val autoSort: Boolean = false,
     /** e.g. "1.0.142". */
     val appVersion: String = "",
-    /** A newer build that can be installed. */
-    val update: UpdateInfo? = null,
-    /** "Checking", "Downloading 40%", "Up to date" or a short problem. Null when idle. */
-    val updateStatus: String? = null,
-    val updateBusy: Boolean = false,
+    /** Where checking for and getting a newer version is. */
+    val update: UpdateStep = UpdateStep.Idle,
+    /** Look for a newer version each time the app opens. */
+    val autoCheckUpdates: Boolean = true,
+    /** The app-open check found this version: shown once over the chat. */
+    val updateNotice: UpdateInfo? = null,
+    /** True when a restart finishes an update (Play); false when Android's install screen does (GitHub). */
+    val restartsToInstall: Boolean = true,
     /** What is in the bins of the saved places (files, bytes). Null until counted. */
     val bin: Pair<Int, Long>? = null,
     /** Why the app closed last time, if it crashed. */
     val crash: String? = null,
 )
+
+/** Steps of an app update, as Settings > App shows them. */
+sealed interface UpdateStep {
+    data object Idle : UpdateStep
+
+    data object Checking : UpdateStep
+
+    data object UpToDate : UpdateStep
+
+    /** Couldn't check or download, with a short reason. */
+    data class Failed(val reason: String) : UpdateStep
+
+    data class Available(val info: UpdateInfo) : UpdateStep
+
+    data class Downloading(val info: UpdateInfo, val percent: Int) : UpdateStep
+
+    /** Downloaded: a restart (Play) or Android's install screen (GitHub) finishes it. */
+    data class Ready(val info: UpdateInfo) : UpdateStep
+}
 
 sealed interface SettingsIntent {
     data class SetTheme(val theme: ThemeMode) : SettingsIntent
@@ -42,8 +64,16 @@ sealed interface SettingsIntent {
     /** Looks for a newer build. [quiet] (on app start) shows nothing unless there is one. */
     data class CheckUpdate(val quiet: Boolean = false) : SettingsIntent
 
-    /** Downloads the update, then opens Android's install screen. */
+    /** Downloads the update (Play asks first), then the GitHub version opens Android's install screen. */
     data object InstallUpdate : SettingsIntent
+
+    /** Installs a downloaded update: Play restarts the app, the GitHub version opens Android's install screen. */
+    data object FinishUpdate : SettingsIntent
+
+    data class SetAutoCheckUpdates(val on: Boolean) : SettingsIntent
+
+    /** Hides the "New version out" notice. [later]: don't show it again for this version. */
+    data class HideUpdateNotice(val later: Boolean) : SettingsIntent
 
     data object CountBin : SettingsIntent
 

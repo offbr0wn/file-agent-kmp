@@ -7,7 +7,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.fileagent.agent.BIN_FOLDER
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.app.AppGraph
-import dev.fileagent.app.BuildConfig
 import dev.fileagent.app.Updater
 import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.app.mvi.MviViewModel
@@ -36,13 +35,15 @@ class SettingsViewModel(
         onboarded = prefs.onboarded,
         autoSort = prefs.autoSort,
         appVersion = updates.installedName,
+        autoCheckUpdates = prefs.autoCheckUpdates,
+        restartsToInstall = updates.restartsToInstall,
         crash = crashLog.read(),
     ),
 ) {
     init {
         // Pin the answer, so leaving the first-run guide half way shows it again next time.
         if (!prefs.onboarded) prefs.onboarded = false
-        if (updates.selfUpdate) checkUpdate(quiet = true) // Play updates the Play version itself
+        if (prefs.autoCheckUpdates) checkUpdate(quiet = true)
         // The bin keeps deleted files for 7 days, then clears itself.
         viewModelScope.launch(io) { bin.purgeOlderThan(BIN_DAYS * 24 * 60 * 60 * 1000, now()) }
     }
@@ -71,6 +72,16 @@ class SettingsViewModel(
             }
             is SettingsIntent.CheckUpdate -> checkUpdate(intent.quiet)
             SettingsIntent.InstallUpdate -> installUpdate()
+            SettingsIntent.FinishUpdate -> finishUpdate()
+            is SettingsIntent.SetAutoCheckUpdates -> {
+                prefs.autoCheckUpdates = intent.on
+                setState { copy(autoCheckUpdates = intent.on) }
+            }
+            is SettingsIntent.HideUpdateNotice -> {
+                val shown = current.updateNotice
+                if (intent.later && shown != null) prefs.dismissedUpdateBuild = shown.build
+                setState { copy(updateNotice = null) }
+            }
             SettingsIntent.CountBin -> countBin()
             SettingsIntent.EmptyBin -> emptyBin()
             SettingsIntent.ClearCrash -> {
@@ -80,43 +91,59 @@ class SettingsViewModel(
         }
     }
 
+    private val updateBusy get() = current.update.let { it is UpdateStep.Checking || it is UpdateStep.Downloading }
+
     private fun checkUpdate(quiet: Boolean) {
-        if (current.updateBusy) return
-        setState { copy(updateBusy = true, updateStatus = if (quiet) null else "Checking") }
+        if (updateBusy) return
+        if (!quiet) setState { copy(update = UpdateStep.Checking) }
         viewModelScope.launch {
             val r = runCatching { updates.check() }
+            val info = r.getOrNull()
             setState {
                 copy(
-                    updateBusy = false,
-                    update = r.getOrNull() ?: update.takeIf { r.isFailure },
-                    updateStatus = when {
-                        quiet -> null
-                        r.isFailure -> r.exceptionOrNull()?.message ?: "Can't check right now"
-                        r.getOrNull() == null -> "Up to date"
-                        else -> null
+                    update = when {
+                        info?.ready == true -> UpdateStep.Ready(info)
+                        info != null -> UpdateStep.Available(info)
+                        quiet -> update
+                        r.isFailure -> UpdateStep.Failed(r.exceptionOrNull()?.message ?: "Can't check right now")
+                        else -> UpdateStep.UpToDate
                     },
+                    updateNotice = info.takeIf { quiet && it != null && it.build != prefs.dismissedUpdateBuild } ?: updateNotice,
                 )
             }
         }
     }
 
     private fun installUpdate() {
-        val info = current.update ?: return
-        if (current.updateBusy) return
-        setState { copy(updateBusy = true, updateStatus = "Downloading 0%") }
+        val info = when (val step = current.update) {
+            is UpdateStep.Available -> step.info
+            is UpdateStep.Ready -> return finishUpdate()
+            else -> current.updateNotice ?: return
+        }
+        if (info.ready) return finishUpdate()
+        if (updateBusy) return
+        setState { copy(update = UpdateStep.Downloading(info, 0), updateNotice = null) }
         viewModelScope.launch {
             val r = runCatching {
-                val apk = updates.download(info) { pct -> setState { copy(updateStatus = "Downloading $pct%") } }
-                updates.install(apk)
+                updates.download(info) { pct -> setState { copy(update = UpdateStep.Downloading(info, pct)) } }
             }
             setState {
                 copy(
-                    updateBusy = false,
-                    updateStatus =
-                    r.exceptionOrNull()?.let { e -> e.message ?: "Update failed" } ?: "Tap Install when Android asks",
+                    update = when {
+                        r.isFailure -> UpdateStep.Failed(r.exceptionOrNull()?.message ?: "Update failed")
+                        r.getOrNull() == true -> UpdateStep.Ready(info)
+                        else -> UpdateStep.Available(info) // said no on Play's sheet
+                    },
                 )
             }
+            // The GitHub version goes straight on to Android's install screen.
+            if (r.getOrNull() == true && !updates.restartsToInstall) finishUpdate()
         }
+    }
+
+    private fun finishUpdate() {
+        val r = runCatching { updates.finish() }
+        r.exceptionOrNull()?.let { e -> setState { copy(update = UpdateStep.Failed(e.message ?: "Update failed")) } }
     }
 
     private fun countBin() {
@@ -144,7 +171,7 @@ class SettingsViewModel(
                 val graph = AppGraph.get(app)
                 SettingsViewModel(
                     GraphPreferences(graph, app),
-                    UpdaterUpdates(Updater(app), selfUpdate = BuildConfig.SELF_UPDATE),
+                    UpdaterUpdates(Updater(app)),
                     PlacesBin(graph),
                     FileCrashLog(File(app.filesDir, "last-crash.txt")),
                     graph.undoHistory,

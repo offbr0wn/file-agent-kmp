@@ -9,6 +9,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.fileagent.app.Provider
 import dev.fileagent.app.ThemeMode
+import dev.fileagent.app.UpdateInfo
+import dev.fileagent.app.settings.UpdateStep
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -133,5 +135,35 @@ class ComponentSnapshotTest {
         }
         compose.waitForIdle()
         captureScreenRoboImage("src/test/snapshots/provider_picker_open.png")
+    }
+
+    @Test
+    fun appUpdateUpToDate() = snap("app_update_up_to_date") {
+        AppUpdateSection("1.0.158", UpdateStep.UpToDate, autoCheck = true, restartsToInstall = true, onIntent = {})
+    }
+
+    @Test
+    fun appUpdateAvailableDark() = snap("app_update_available_dark", dark = true) {
+        AppUpdateSection("1.0.158", UpdateStep.Available(UpdateInfo(171)), autoCheck = true, restartsToInstall = true, onIntent = {})
+    }
+
+    @Test
+    fun appUpdateDownloading() = snap("app_update_downloading") {
+        AppUpdateSection("1.0.158", UpdateStep.Downloading(UpdateInfo(171), 42), autoCheck = false, restartsToInstall = true, onIntent = {})
+    }
+
+    @Test
+    fun appUpdateReadyPlay() = snap("app_update_ready_play") {
+        AppUpdateSection("1.0.158", UpdateStep.Ready(UpdateInfo(171)), autoCheck = true, restartsToInstall = true, onIntent = {})
+    }
+
+    @Test
+    fun appUpdateReadyGithubDark() = snap("app_update_ready_github_dark", dark = true) {
+        AppUpdateSection("1.0.158", UpdateStep.Ready(UpdateInfo(171)), autoCheck = true, restartsToInstall = false, onIntent = {})
+    }
+
+    @Test
+    fun updateNotice() = snap("update_notice") {
+        UpdateNotice("1.0.171", onLater = {}, onUpdate = {})
     }
 }
