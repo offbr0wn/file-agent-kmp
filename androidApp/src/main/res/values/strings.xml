@@ -37,6 +37,7 @@
     <string name="chat_new_chat">New chat</string>
     <string name="chat_files">Files</string>
     <string name="tabs_chat">Chat</string>
+    <string name="tabs_show">Show Chat and Files tabs</string>
     <string name="files_sort_name">Name</string>
     <string name="files_sort_newest">Newest</string>
     <string name="files_sort_largest">Largest</string>

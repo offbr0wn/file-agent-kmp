@@ -82,7 +82,7 @@ internal fun FilesHome(
         if (found != null && s.placeNames.isNotEmpty()) ScopeRow(s, places, onChooseFolders)
         LazyColumn(
             Modifier.weight(1f),
-            contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = 8.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = 8.dp, bottom = MainTabsClearance),
         ) {
             if (s.indexing && (found != null || s.recent.isEmpty())) {
                 item {
