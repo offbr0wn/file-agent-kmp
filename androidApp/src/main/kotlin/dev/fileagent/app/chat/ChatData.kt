@@ -12,6 +12,7 @@ import dev.fileagent.app.AgentRunner
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.RunState
+import dev.fileagent.fs.FileEntry
 import dev.fileagent.rules.RuleSorter
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -76,6 +77,9 @@ interface ChatFiles {
     /** [place] is a place name or a folder inside one ("Downloads/Old"). */
     fun quickSortPlan(place: String): Plan?
 
+    /** Counts for the home screen, from the files right inside [place]. Null when it can't be read. */
+    fun homeStats(place: String): HomeStats?
+
     fun apply(plan: Plan, onProgress: (Int) -> Unit): ExecutionResult
 
     /** Puts a batch back. Returns what couldn't be undone. */
@@ -95,6 +99,10 @@ class GraphChatFiles(private val app: Application, private val graph: AppGraph) 
 
     override fun quickSortPlan(place: String) = runCatching {
         RuleSorter(graph.placesFs(listOf(place.substringBefore('/'))), minAgeMillis = 0).plan(place, System.currentTimeMillis())
+    }.getOrNull()
+
+    override fun homeStats(place: String) = runCatching {
+        HomeStats.of(graph.placesFs(listOf(place.substringBefore('/'))).list(place))
     }.getOrNull()
 
     override fun apply(plan: Plan, onProgress: (Int) -> Unit) =
@@ -140,4 +148,43 @@ class GraphMemory(private val graph: AppGraph) : MemoryStore {
     override fun add(fact: String) = graph.addMemory(fact)
 
     override fun remove(fact: String) = graph.removeMemory(fact)
+}
+
+/** What the home screen counts in a folder. Only files right inside it, like Quick sort. */
+data class HomeStats(
+    /** Files Quick sort would move. */
+    val toSort: Int,
+    /** App installers (.apk and friends). */
+    val installers: Int,
+    /** Extra copies: files with the same size and name, ignoring a " (1)" style suffix. */
+    val duplicates: Int,
+    /** Files of 100 MB or more. */
+    val bigFiles: Int,
+) {
+    companion object {
+        const val BIG_FILE = 100L * 1024 * 1024
+        private val INSTALLERS = setOf("apk", "apks", "xapk")
+        private val COPY_SUFFIX = Regex("""\s*[(\[]\d+[)\]]$""")
+
+        fun of(entries: List<FileEntry>): HomeStats {
+            val files = entries.filter { !it.isDir && !it.name.startsWith(".") }
+            val duplicates = files.filter { it.sizeBytes > 0 }
+                .groupBy { it.sizeBytes to baseName(it.name) }
+                .values.sumOf { it.size - 1 }
+            return HomeStats(
+                toSort = files.size,
+                installers = files.count { it.extension in INSTALLERS },
+                duplicates = duplicates,
+                bigFiles = files.count { it.sizeBytes >= BIG_FILE },
+            )
+        }
+
+        /** "photo (1).jpg" and "photo.jpg" share "photo.jpg". */
+        private fun baseName(name: String): String {
+            val dot = name.lastIndexOf('.')
+            val stem = if (dot > 0) name.substring(0, dot) else name
+            val ext = if (dot > 0) name.substring(dot) else ""
+            return (stem.replace(COPY_SUFFIX, "") + ext).lowercase()
+        }
+    }
 }

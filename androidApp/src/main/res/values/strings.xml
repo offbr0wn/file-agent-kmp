@@ -89,7 +89,7 @@
     <string name="chat_duplicates">Duplicates</string>
     <string name="chat_same_file_saved_twice">Same file saved twice</string>
     <string name="chat_big_files">Big files</string>
-    <string name="chat_what_takes_up_the_most">What takes up the most space</string>
+    <string name="chat_what_takes_up_the_most">100 MB or more</string>
     <string name="chat_on_your_wi_fi">On your Wi-Fi</string>
     <string name="chat_connect">Connect</string>
     <string name="chat_set_up_ai_to_chat">Set up AI to chat</string>
@@ -138,7 +138,6 @@
     <string name="chat_ask_old_installers">Find old or duplicate APK installers I can delete</string>
     <string name="chat_ask_duplicates">Find duplicate files</string>
     <string name="chat_ask_big_files">What\'s taking up the most space?</string>
-    <string name="chat_review">Review</string>
     <string name="chat_report_sent">Thanks. We\'ll check it.</string>
     <string name="chat_report_failed">Couldn\'t send. Try again.</string>
 
@@ -189,6 +188,14 @@
     <plurals name="files_items">
         <item quantity="one">%1$s item</item>
         <item quantity="other">%1$s items</item>
+    </plurals>
+    <plurals name="chat_files_to_sort">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <plurals name="chat_found_count">
+        <item quantity="one">%d found</item>
+        <item quantity="other">%d found</item>
     </plurals>
     <plurals name="chat_stopped_after_steps">
         <item quantity="one">Stopped after %1$d step</item>

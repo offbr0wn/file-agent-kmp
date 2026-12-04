@@ -93,6 +93,7 @@ class ChatViewModel(
             is ChatIntent.OpenChat -> session.openChat(intent.id)
             is ChatIntent.DeleteChat -> session.deleteChat(intent.id)
             ChatIntent.QuickSort -> quickSort()
+            ChatIntent.LoadHomeStats -> loadHomeStats()
             is ChatIntent.QuickSortFolder -> quickSort(intent.path)
             is ChatIntent.Report -> viewModelScope.launch { intent.done(account.api.report(intent.text)) }
             is ChatIntent.ToggleChatPlace -> {
@@ -160,6 +161,14 @@ class ChatViewModel(
         viewModelScope.launch {
             val paths = withContext(io) { images.mapNotNull { files.savePicture(it) } }
             session.send(text, paths)
+        }
+    }
+
+    private fun loadHomeStats() {
+        val place = current.chatPlaces.firstOrNull() ?: return setState { copy(homeStats = null) }
+        viewModelScope.launch {
+            val stats = withContext(io) { files.homeStats(place) }
+            if (current.chatPlaces.firstOrNull() == place) setState { copy(homeStats = stats) }
         }
     }
 

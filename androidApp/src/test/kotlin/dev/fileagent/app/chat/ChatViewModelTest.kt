@@ -16,6 +16,7 @@ import dev.fileagent.app.ai.AiSettings
 import dev.fileagent.app.data.FileWorkRunner
 import dev.fileagent.app.data.PlacesRepository
 import dev.fileagent.app.data.UndoHistory
+import dev.fileagent.fs.FileEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,6 +89,14 @@ class ChatViewModelTest {
 
         override fun quickSortPlan(place: String) =
             Plan("sort", "Sorted", listOf(PlannedAction.Move("$place/a.jpg", "$place/Sorted/image/a.jpg", "image")))
+
+        var stats: HomeStats? = HomeStats(toSort = 84, installers = 12, duplicates = 8, bigFiles = 5)
+        val statsAsked = mutableListOf<String>()
+
+        override fun homeStats(place: String): HomeStats? {
+            statsAsked += place
+            return stats
+        }
 
         override fun apply(plan: Plan, onProgress: (Int) -> Unit): ExecutionResult {
             applied = plan
@@ -227,6 +236,30 @@ class ChatViewModelTest {
         api.left = 10
         vm.send(ChatIntent.Send("hello"))
         assertEquals(listOf("hello"), session.sent)
+    }
+
+    @Test fun `loads home counts for the chat's first folder`() {
+        val vm = vm()
+        vm.send(ChatIntent.LoadHomeStats)
+        assertEquals(listOf("Downloads"), files.statsAsked)
+        assertEquals(HomeStats(84, 12, 8, 5), vm.state.value.homeStats)
+    }
+
+    @Test fun `home counts count files right inside the folder`() {
+        fun f(name: String, size: Long = 10, dir: Boolean = false) = FileEntry("Downloads/$name", name, dir, size, 0)
+        val stats = HomeStats.of(
+            listOf(
+                f("app.apk"),
+                f("app (1).apk"),
+                f("other.apk", size = 99),
+                f("movie.mkv", size = HomeStats.BIG_FILE),
+                f(".hidden"),
+                f("Sorted", size = 0, dir = true),
+                f("empty.txt", size = 0),
+                f("empty (1).txt", size = 0),
+            ),
+        )
+        assertEquals(HomeStats(toSort = 6, installers = 3, duplicates = 1, bigFiles = 1), stats)
     }
 
     @Test fun `quick sort shows a plan with every action ticked`() {
