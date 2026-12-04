@@ -495,7 +495,7 @@ private fun FilterRow(sort: FileSort, kind: FileKind?, onIntent: (FilesIntent) -
         val sortLabel = sortName(sort)
         Box {
             Row(
-                Modifier.height(36.dp).clip(SuiShape.pill).background(c.card).border(1.dp, c.stroke, SuiShape.pill)
+                Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill).background(c.card).border(1.dp, c.stroke, SuiShape.pill)
                     .clickable(onClickLabel = stringResource(R.string.files_sort_by, sortLabel)) { open = true }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -554,7 +554,7 @@ private fun KindChip(label: String, on: Boolean, onClick: () -> Unit) {
         label,
         style = SuiType.labelSm,
         color = if (on) c.onStrong else c.text,
-        modifier = Modifier.height(36.dp).clip(SuiShape.pill).background(if (on) c.strong else c.tile)
+        modifier = Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill).background(if (on) c.strong else c.tile)
             .selectable(selected = on, role = Role.Tab, onClick = onClick)
             .wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 14.dp),
     )
