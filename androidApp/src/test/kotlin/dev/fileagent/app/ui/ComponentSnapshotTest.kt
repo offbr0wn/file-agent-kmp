@@ -10,6 +10,11 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.fileagent.app.Provider
 import dev.fileagent.app.ThemeMode
 import dev.fileagent.app.UpdateInfo
+import dev.fileagent.app.bin.BinGroup
+import dev.fileagent.app.bin.BinItem
+import dev.fileagent.app.bin.BinNote
+import dev.fileagent.app.bin.BinSource
+import dev.fileagent.app.bin.BinState
 import dev.fileagent.app.settings.UpdateStep
 import org.junit.Rule
 import org.junit.Test
@@ -189,5 +194,43 @@ class ComponentSnapshotTest {
             "::tags Nothing deleted | Undo any time\n" +
             "::file Download/boarding-pass.pdf | 2 Dec · 240 KB\n" +
             "::choices Bin both | Keep them"
+    }
+
+    private val binGroups = listOf(
+        BinGroup(
+            1_764_864_660_000,
+            BinSource.Chat,
+            7,
+            listOf("IMG_2041 (1).jpg", "IMG_2041 (2).jpg", "Trip video copy.mp4", "CV final (1).pdf", "CV final (2).pdf").map {
+                BinItem("Download", "FileAgent Bin/1764864660000/$it", it, 3_300_000, 1_764_864_660_000)
+            },
+        ),
+        BinGroup(
+            1_764_581_400_000,
+            BinSource.Files,
+            4,
+            listOf(BinItem("NAS", "FileAgent Bin/1764581400000/Documents/Old invoice.pdf", "Documents/Old invoice.pdf", 98_000, 1_764_581_400_000)),
+        ),
+    )
+
+    @Test
+    fun binList() = snap("bin_list") {
+        BinScreen(BinUi(BinState(binGroups)) {}, { null }) {}
+    }
+
+    @Test
+    fun binPickedDark() = snap("bin_picked_dark", dark = true) {
+        val picked = binGroups[0].items.take(2).map { it.placePath }.toSet()
+        BinScreen(BinUi(BinState(binGroups, picked)) {}, { null }) {}
+    }
+
+    @Test
+    fun binPutBack() = snap("bin_put_back") {
+        BinScreen(BinUi(BinState(binGroups.drop(1), note = BinNote.PutBack(5, "Download", 0))) {}, { null }) {}
+    }
+
+    @Test
+    fun binEmptyDark() = snap("bin_empty_dark", dark = true) {
+        BinScreen(BinUi(BinState(emptyList())) {}, { null }) {}
     }
 }

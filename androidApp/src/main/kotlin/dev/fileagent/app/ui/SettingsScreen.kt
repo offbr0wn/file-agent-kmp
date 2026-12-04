@@ -80,10 +80,18 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
     var showFolders by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
     var confirmBin by remember { mutableStateOf(false) }
+    var showBin by remember { mutableStateOf(false) }
     var confirmBackupOff by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val activity = LocalContext.current.findActivity()
     val (files, bytes) = settings.state.bin ?: (0 to 0L)
+    if (showBin) {
+        BinRoute(chat.localFileFor) {
+            showBin = false
+            settings.onIntent(SettingsIntent.CountBin)
+        }
+        return
+    }
     BackHandler { chat.onIntent(ChatIntent.ShowSettings(false)) }
 
     Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
@@ -234,8 +242,7 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
                         } else {
                             stringResource(R.string.settings_files, files, sizeLabel(bytes))
                         },
-                        chevron = false,
-                    )
+                    ) { showBin = true }
                     ListDivider(inset = SuiSpace.pad)
                     SettingRow(stringResource(R.string.settings_clear_bin_after), stringResource(R.string.settings_7_days), chevron = false)
                     ListDivider(inset = SuiSpace.pad)
@@ -662,7 +669,7 @@ private fun MemorySheet(chat: ChatUi, s: ChatState, onClose: () -> Unit) {
     }
 }
 
-private fun sizeLabel(bytes: Long): String = when {
+internal fun sizeLabel(bytes: Long): String = when {
     bytes >= 1L shl 30 -> "%.1f GB".format(bytes / (1L shl 30).toDouble())
     bytes >= 1L shl 20 -> "%.0f MB".format(bytes / (1L shl 20).toDouble())
     bytes >= 1L shl 10 -> "%.0f KB".format(bytes / 1024.0)
