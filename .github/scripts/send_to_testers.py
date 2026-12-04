@@ -29,6 +29,11 @@ PACKAGE = "dev.fileagent.app"
 TRACK = "alpha"
 LANG = "en-GB"
 LIMIT = 500
+
+
+def play_len(text):
+    """Play counts UTF-16 units, so most emoji count as 2 characters."""
+    return len(text.encode("utf-16-le")) // 2
 API = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}/edits"
 
 
@@ -102,9 +107,9 @@ def changelog(old_code, new_code, previous_notes=""):
     if not lines:
         return "🛠 Small fixes and improvements"
     more = "🛠 And more small fixes"
-    while len("\n".join(lines)) > LIMIT:
+    while play_len("\n".join(lines)) > LIMIT:
         lines.pop()  # drop the oldest
-        if len("\n".join(lines + [more])) <= LIMIT:
+        if play_len("\n".join(lines + [more])) <= LIMIT:
             lines.append(more)
             break
     return "\n".join(lines)
