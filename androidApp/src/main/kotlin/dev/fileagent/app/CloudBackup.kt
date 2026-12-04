@@ -85,9 +85,12 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
         if (!lock.tryLock()) return
         _state.update { it.copy(busy = true) }
         try {
-            val sent = withContext(Dispatchers.IO) { upload(key) }
-            prefs.edit().putLong(LAST, System.currentTimeMillis()).apply()
-            _state.update { it.copy(lastSync = System.currentTimeMillis(), note = if (manual) BackupNotes.backedUp(sent) else null) }
+            val result = withContext(Dispatchers.IO) { upload(key) }
+            // "Last backup" is when the cloud copy last changed, not when the app last checked:
+            // checks run every time the app opens, which kept it at "0 minutes ago".
+            val last = BackupNotes.lastBackupAfterSync(prefs.getLong(LAST, 0), result.changed, System.currentTimeMillis())
+            prefs.edit().putLong(LAST, last).apply()
+            _state.update { it.copy(lastSync = last, note = if (manual) BackupNotes.backedUp(result.sent) else null) }
         } catch (e: BackupError) {
             _state.update { it.copy(note = e.message) }
         } catch (e: java.io.IOException) {
@@ -151,8 +154,10 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
         File(files, dir).listFiles().orEmpty().filter { it.isFile }.map { "$dir/${it.name}" to it }
     }.toMap()
 
-    /** Returns how many files were sent. */
-    private fun upload(key: ByteArray): Int {
+    /** How a sync went: files sent, and whether anything in the cloud changed (sent or removed). */
+    private class Uploaded(val sent: Int, val changed: Boolean)
+
+    private fun upload(key: ByteArray): Uploaded {
         val local = localFiles()
         val done = doneMap()
         var changed = false
@@ -181,7 +186,7 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
             val o = JSONObject(call("GET", "/v1/backup").second)
             _state.update { it.copy(used = o.optLong("used"), quota = o.optLong("quota")) }
         }
-        return sent
+        return Uploaded(sent, changed)
     }
 
     private fun download(key: ByteArray): Int {
@@ -207,8 +212,6 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
             n++
         }
         saveDone(done)
-        prefs.edit().putLong(LAST, System.currentTimeMillis()).apply()
-        _state.update { it.copy(lastSync = System.currentTimeMillis()) }
         return n
     }
 
@@ -339,6 +342,9 @@ object BackupNotes {
         1 -> "Backed up 1 new file."
         else -> "Backed up $sent new files."
     }
+
+    /** The new "Last backup" time after a sync: moves only when the cloud copy changed, or on the first one. */
+    fun lastBackupAfterSync(previous: Long, changed: Boolean, now: Long): Long = if (changed || previous == 0L) now else previous
 
     /** "Last backup: just now" rather than "0 minutes ago". [relative] is the phone's own wording. */
     fun lastBackup(at: Long, now: Long, relative: () -> String): String = if (now - at in 0 until 60_000) "just now" else relative()

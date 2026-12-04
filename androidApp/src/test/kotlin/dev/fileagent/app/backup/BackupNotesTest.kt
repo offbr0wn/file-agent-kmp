@@ -23,6 +23,13 @@ class BackupNotesTest {
     }
 
     @Test
+    fun lastBackupMovesOnlyWhenTheCloudCopyChanged() {
+        assertEquals(100L, BackupNotes.lastBackupAfterSync(previous = 100L, changed = false, now = 900L))
+        assertEquals(900L, BackupNotes.lastBackupAfterSync(previous = 100L, changed = true, now = 900L))
+        assertEquals(900L, BackupNotes.lastBackupAfterSync(previous = 0L, changed = false, now = 900L))
+    }
+
+    @Test
     fun sealedFilesOpenOnlyUnderTheirOwnName() {
         val key = ByteArray(32) { it.toByte() }
         val sealed = Crypto.seal(key, "hello".toByteArray(), "a")
