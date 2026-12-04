@@ -6,7 +6,8 @@ this script, so every merged build goes to review and reaches testers once Googl
 A new send replaces a build still in review. If there is no draft, it does nothing.
 
 "What's new" is made from the titles of the merged PRs that changed the app (androidApp/ or
-shared/) since the last build sent. The previous release's notes are kept below the new lines,
+shared/) since the last build sent, styled as one short line per change with a fitting emoji
+(see EMOJI below). The previous release's notes are kept below the new lines,
 because that release may be replaced before testers get it. PR titles are written as plain sentences
 ("Make AI chat replies short and visual"). A PR can give its own tester-facing line instead: a
 line in the PR description starting "What's new:" wins over the title, and "What's new: none"
@@ -49,6 +50,35 @@ def pr_line(title):
     return clean
 
 
+# Release notes style (Shashank, 2026-12-04): one short plain line per change, each starting
+# with a fitting emoji, no full stops. A "What's new:" line that already starts with an emoji
+# is used as it is; otherwise the first matching emoji below is added.
+EMOJI = [
+    (r"\bundo\b", "↩️"),
+    (r"\b(crash|bug|error|freeze)", "🛠"),
+    (r"\b(key|keys|encrypt|privacy|private|secure|security|password|sign.?in)\b", "🔒"),
+    (r"\b(ai|chat|repl(y|ies)|model|provider|assistant)\b", "✨"),
+    (r"\b(share|sharing)\b", "📤"),
+    (r"\b(search)\b", "🔍"),
+    (r"\b(nas|network|smb|server|backup|cloud|sync)\b", "🌐"),
+    (r"\b(text|font|fonts|phone|phones|screen|readable|dark|theme|look|button|tap)\b", "📱"),
+    (r"\b(file|files|folder|folders|filter|filters|sort|grid|tidy|photo|photos)\b", "🗂"),
+    (r"\b(fast|faster|speed|battery|smaller)\b", "⚡"),
+]
+STARTS_WITH_EMOJI = re.compile(r"^[^\w\s(\"'“‘]")
+
+
+def styled(text):
+    """'Make AI chat replies short and visual.' -> '✨ Make AI chat replies short and visual'."""
+    text = text.strip().lstrip("•-* ").rstrip(".").strip()
+    if not text or STARTS_WITH_EMOJI.match(text):
+        return text
+    for pattern, emoji in EMOJI:
+        if re.search(pattern, text, re.IGNORECASE):
+            return f"{emoji} {text}"
+    return f"🛠 {text}"
+
+
 def changelog(old_code, new_code, previous_notes=""):
     """Bullet list of app changes between two builds, newest first, then the previous notes, at most LIMIT characters."""
     # build-apk.yml runs this before the new build's tag exists, so it passes NEW_REF=HEAD.
@@ -64,11 +94,14 @@ def changelog(old_code, new_code, previous_notes=""):
     else:
         titles = [pr_line(t.strip()) for t in out.stdout.splitlines() if t.strip()]
         titles = [t for t in titles if t]
-    lines = [f"• {t.rstrip('.')}." for t in titles]
-    lines += [ln for ln in previous_notes.splitlines() if ln.strip() and ln not in lines and "...and more" not in ln]
+    lines = [styled(t) for t in titles]
+    for ln in previous_notes.splitlines():
+        ln = styled(ln)
+        if ln and ln not in lines and "and more" not in ln:
+            lines.append(ln)
     if not lines:
-        return "• Small fixes and improvements."
-    more = "• ...and more small fixes."
+        return "🛠 Small fixes and improvements"
+    more = "🛠 And more small fixes"
     while len("\n".join(lines)) > LIMIT:
         lines.pop()  # drop the oldest
         if len("\n".join(lines + [more])) <= LIMIT:
