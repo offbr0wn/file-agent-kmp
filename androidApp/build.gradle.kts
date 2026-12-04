@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.sentry)
 }
 
 /**
@@ -183,4 +184,25 @@ tasks.withType<Test>().configureEach {
     inputs.files(robolectricAndroidAll).withNormalizer(ClasspathNormalizer::class)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricJarsDir.get().asFile.absolutePath)
+}
+
+// Sends each release build's R8 mapping to Sentry, so crash reports show real class names and
+// lines. The upload runs only when the SENTRY_AUTH_TOKEN secret is set (CI); local builds skip it.
+// Everything else the plugin can do is off: it must not add SDKs, read source files or wrap
+// file and network calls (that would put file names into reports).
+val sentryToken = System.getenv("SENTRY_AUTH_TOKEN")?.takeIf { it.isNotBlank() }
+sentry {
+    org.set("trueload")
+    projectName.set("file-agent-android")
+    authToken.set(sentryToken)
+    ignoredBuildTypes.set(setOf("debug"))
+    includeProguardMapping.set(true)
+    autoUploadProguardMapping.set(sentryToken != null)
+    uploadNativeSymbols.set(false)
+    includeNativeSources.set(false)
+    includeSourceContext.set(false)
+    includeDependenciesReport.set(false)
+    telemetry.set(false)
+    autoInstallation { enabled.set(false) }
+    tracingInstrumentation { enabled.set(false) }
 }
