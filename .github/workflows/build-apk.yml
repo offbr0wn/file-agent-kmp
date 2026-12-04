@@ -194,7 +194,7 @@ jobs:
             [ -f /tmp/out/FileAgent-play.aab ] && echo "| Play bundle | $(du -h /tmp/out/FileAgent-play.aab | cut -f1) |"
             echo "| Signed for Play | ${PLAY_READY:-no} |"
             echo "| Sent to Play test | ${{ steps.play.outcome || 'skipped' }} |"
-            echo "| Crash reports | ${{ vars.SENTRY_DSN != '' && 'on' || 'off (set the SENTRY_DSN variable)' }} |"
+            if [ -n "${{ vars.SENTRY_DSN }}" ] || grep -q '^sentryDsn=.' gradle.properties; then echo "| Crash reports | on |"; else echo "| Crash reports | off (set sentryDsn in gradle.properties) |"; fi
             if [ "$GITHUB_REF" = "refs/heads/main" ]; then echo "| Release | https://github.com/${GITHUB_REPOSITORY}/releases/tag/build-${GITHUB_RUN_NUMBER} |"; fi
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "${{ steps.play.outcome }}" = "failure" ]; then echo "::warning::Sending to the Play closed test failed. Check the step above."; fi

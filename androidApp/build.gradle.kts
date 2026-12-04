@@ -4,6 +4,13 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
+/**
+ * A CI environment variable, else a gradle.properties value. GitHub Actions passes an unset
+ * repository variable as an empty string, so a blank variable must not hide the property.
+ */
+fun envOrProperty(env: String, property: String): String =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: (project.findProperty(property)?.toString() ?: "")
+
 android {
     namespace = "dev.fileagent.app"
     compileSdk = 36
@@ -12,14 +19,14 @@ android {
         buildConfigField(
             "String",
             "GOOGLE_WEB_CLIENT_ID",
-            "\"${System.getenv("GOOGLE_WEB_CLIENT_ID") ?: (project.findProperty("googleWebClientId") ?: "")}\"",
+            "\"${envOrProperty("GOOGLE_WEB_CLIENT_ID", "googleWebClientId")}\"",
         )
         // Crash reports (Sentry). The DSN only lets the app send reports, so it is not a secret.
-        // CI sets it from the SENTRY_DSN repository variable. Empty = crash reports off.
+        // A SENTRY_DSN repository variable wins, else sentryDsn in gradle.properties. Empty = off.
         buildConfigField(
             "String",
             "SENTRY_DSN",
-            "\"${System.getenv("SENTRY_DSN") ?: (project.findProperty("sentryDsn") ?: "")}\"",
+            "\"${envOrProperty("SENTRY_DSN", "sentryDsn")}\"",
         )
         applicationId = "dev.fileagent.app"
         minSdk = 29 // Android 10 uses legacy storage, Android 11+ uses All-files access
