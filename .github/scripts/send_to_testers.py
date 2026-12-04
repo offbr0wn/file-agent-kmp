@@ -14,8 +14,9 @@ stream of merges kept anything from getting through. So:
 
 "What's new" is made from the titles of the merged PRs that changed the app (androidApp/ or
 shared/) since the last build sent, styled as one short line per change with a fitting emoji
-(see EMOJI below). The previous release's notes are kept below the new lines,
-because that release may be replaced before testers get it. PR titles are written as plain sentences
+(see EMOJI below). Builds go out one at a time, so the last build sent is the one testers already
+have, and the notes list exactly what is new for them. A build with no app changes since then
+(CI or tooling only) is not sent at all. PR titles are written as plain sentences
 ("Make AI chat replies short and visual"). A PR can give its own tester-facing line instead: a
 line in the PR description starting "What's new:" wins over the title, and "What's new: none"
 leaves that PR out (for changes testers won't notice). Play allows 500 characters, so the
@@ -93,8 +94,9 @@ def styled(text):
     return f"🛠 {text}"
 
 
-def changelog(old_code, new_code, previous_notes=""):
-    """Bullet list of app changes between two builds, newest first, then the previous notes, at most LIMIT characters."""
+def changelog(old_code, new_code):
+    """Lines for the app changes between two builds, newest first, at most LIMIT characters.
+    None if no PR in between touched the app."""
     # build-apk.yml runs this before the new build's tag exists, so it passes NEW_REF=HEAD.
     new = os.environ.get("NEW_REF") or f"build-{new_code}"
     rng = f"build-{old_code}..{new}" if old_code else f"{new}~10..{new}"
@@ -106,13 +108,11 @@ def changelog(old_code, new_code, previous_notes=""):
         print(f"Could not read the changes ({out.stderr.strip()}). Using a general note.")
         titles = []
     else:
-        titles = [pr_line(t.strip()) for t in out.stdout.splitlines() if t.strip()]
-        titles = [t for t in titles if t]
+        commits = [t.strip() for t in out.stdout.splitlines() if t.strip()]
+        if not commits:
+            return None
+        titles = [t for t in (pr_line(c) for c in commits) if t]
     lines = [styled(t) for t in titles]
-    for ln in previous_notes.splitlines():
-        ln = styled(ln)
-        if ln and ln not in lines and "and more" not in ln:
-            lines.append(ln)
     if not lines:
         return "🛠 Small fixes and improvements"
     more = "🛠 And more small fixes"
@@ -181,14 +181,18 @@ if old_code and code <= old_code:
     call("DELETE", f"{API}/{eid}")
     sys.exit(0)
 
+notes = changelog(old_code, code)
+if notes is None:
+    print(f"Build {code} has no app changes since build {old_code}, which testers have. Not sending it.")
+    call("DELETE", f"{API}/{eid}")
+    sys.exit(0)
+
 if assets is not None:
     folder = tempfile.mkdtemp()
     aab = download(assets["FileAgent-play.aab"], os.path.join(folder, "FileAgent-play.aab"))
     if "mapping.txt" in assets:
         mapping = download(assets["mapping.txt"], os.path.join(folder, "mapping.txt"))
 
-previous = next((n["text"] for r in sent for n in r.get("releaseNotes", []) if n.get("language") == LANG), "")
-notes = changelog(old_code, code, previous)
 print(f"Uploading build {code}. What's new:\n{notes}")
 
 with open(aab, "rb") as f:
