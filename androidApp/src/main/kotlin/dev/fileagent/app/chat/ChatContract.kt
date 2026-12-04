@@ -37,6 +37,8 @@ data class ChatState(
     val showFiles: Boolean = false,
     /** Progress while a plan is being applied, e.g. "Moving 3 of 10". Null when idle. */
     val applying: String? = null,
+    /** Counts for the home screen's first folder. Null until loaded or when it can't be read. */
+    val homeStats: HomeStats? = null,
 )
 
 sealed interface ChatIntent {
@@ -51,6 +53,9 @@ sealed interface ChatIntent {
 
     /** Free sort with no AI: files in the chat's first folder go into Sorted/<type>. */
     data object QuickSort : ChatIntent
+
+    /** Counts the files in the chat's first folder for the home screen. */
+    data object LoadHomeStats : ChatIntent
 
     /** Quick sort one folder (a place or a folder inside it), from the file manager. */
     data class QuickSortFolder(val path: String) : ChatIntent

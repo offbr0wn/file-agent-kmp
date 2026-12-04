@@ -57,6 +57,8 @@ internal fun Composer(
     onSend: (String, List<Uri>) -> Unit,
     onFolders: () -> Unit,
     onSwitchModel: () -> Unit,
+    /** The folder chip. Off on the home screen, which has its own picker at the top. */
+    showPlaces: Boolean = true,
 ) {
     val c = LocalSui.current
     var text by remember { mutableStateOf("") }
@@ -103,19 +105,8 @@ internal fun Composer(
                 PillButton(stringResource(R.string.composer_switch), onSwitchModel, small = true)
             }
         }
-        Column(
-            Modifier.fillMaxWidth().clip(shape).background(c.card).border(1.dp, c.stroke, shape)
-                .padding(start = SuiSpace.page, end = 8.dp, top = SuiSpace.pad, bottom = 8.dp),
-        ) {
-            if (images.isNotEmpty()) {
-                Row(
-                    Modifier.padding(bottom = SuiSpace.inner).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    images.forEach { u -> PickedThumb(u) { images = images - u } }
-                }
-            }
-            Box(Modifier.fillMaxWidth().padding(end = 8.dp)) {
+        val field: @Composable (Modifier) -> Unit = { m ->
+            Box(m) {
                 if (text.isEmpty()) {
                     Text(
                         if (images.isNotEmpty()) stringResource(R.string.composer_ask_about_the_picture) else placeholder,
@@ -135,56 +126,90 @@ internal fun Composer(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Spacer(Modifier.height(SuiSpace.inner))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    Modifier.size(SuiSpace.tapSm).clip(CircleShape).border(1.dp, c.stroke, CircleShape)
-                        .clickable(enabled = enabled && images.size < 4, onClickLabel = stringResource(R.string.composer_add_a_picture)) {
-                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Outlined.AddPhotoAlternate,
-                        stringResource(R.string.composer_add_a_picture),
-                        tint = c.textSub,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+        }
+        val attach: @Composable () -> Unit = {
+            Box(
+                Modifier.size(SuiSpace.tapSm).clip(CircleShape).border(1.dp, c.stroke, CircleShape)
+                    .clickable(enabled = enabled && images.size < 4, onClickLabel = stringResource(R.string.composer_add_a_picture)) {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.AddPhotoAlternate,
+                    stringResource(R.string.composer_add_a_picture),
+                    tint = c.textSub,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        val sendButton: @Composable () -> Unit = {
+            Box(
+                Modifier.size(SuiSpace.tapSm).clip(CircleShape).background(if (ready) c.primary else c.tile)
+                    .clickable(enabled = ready, onClickLabel = stringResource(R.string.composer_send), onClick = ::send),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.ArrowUpward,
+                    stringResource(R.string.composer_send),
+                    tint = if (ready) c.onStrong else c.textSoft,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(c.card).border(1.dp, c.stroke, shape)
+                .padding(
+                    start = if (showPlaces) SuiSpace.page else 8.dp,
+                    end = 8.dp,
+                    top = if (showPlaces) SuiSpace.pad else 8.dp,
+                    bottom = 8.dp,
+                ),
+        ) {
+            if (images.isNotEmpty()) {
                 Row(
-                    Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill).border(1.dp, c.stroke, SuiShape.pill)
-                        .clickable(enabled = enabled, onClick = onFolders).padding(start = 12.dp, end = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier.padding(bottom = SuiSpace.inner).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        Icons.Outlined.Folder,
-                        null,
-                        tint = if (s.chatPlaces.isEmpty()) c.brand else c.textSub,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        chipLabel,
-                        style = SuiType.labelSm,
-                        color = c.textSub,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 150.dp),
-                    )
-                    Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSoft, modifier = Modifier.size(16.dp))
+                    images.forEach { u -> PickedThumb(u) { images = images - u } }
                 }
-                Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier.size(SuiSpace.tapSm).clip(CircleShape).background(if (ready) c.primary else c.tile)
-                        .clickable(enabled = ready, onClickLabel = stringResource(R.string.composer_send), onClick = ::send),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Outlined.ArrowUpward,
-                        stringResource(R.string.composer_send),
-                        tint = if (ready) c.onStrong else c.textSoft,
-                        modifier = Modifier.size(20.dp),
-                    )
+            }
+            if (!showPlaces) {
+                // No folder chip: one row, so the home screen keeps its room.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    attach()
+                    field(Modifier.weight(1f))
+                    sendButton()
+                }
+            } else {
+                field(Modifier.fillMaxWidth().padding(end = 8.dp))
+                Spacer(Modifier.height(SuiSpace.inner))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    attach()
+                    Row(
+                        Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill).border(1.dp, c.stroke, SuiShape.pill)
+                            .clickable(enabled = enabled, onClick = onFolders).padding(start = 12.dp, end = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Folder,
+                            null,
+                            tint = if (s.chatPlaces.isEmpty()) c.brand else c.textSub,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            chipLabel,
+                            style = SuiType.labelSm,
+                            color = c.textSub,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 150.dp),
+                        )
+                        Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSoft, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    sendButton()
                 }
             }
         }

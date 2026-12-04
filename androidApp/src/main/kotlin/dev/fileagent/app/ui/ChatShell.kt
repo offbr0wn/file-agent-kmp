@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,11 +18,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -29,8 +32,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Dns
@@ -39,7 +44,6 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -181,6 +186,8 @@ internal fun ChatShell(
                 onSend = ::send,
                 onFolders = { showFolders = true },
                 onSwitchModel = ::switchToVision,
+                // Home already has the folder picker at the top.
+                showPlaces = s.items.isNotEmpty() || s.busy,
             )
             tabs()
         }
@@ -362,17 +369,21 @@ private fun Home(
     var connect by remember { mutableStateOf<FoundNas?>(null) }
 
     LaunchedEffect(Unit) { nasUi.onIntent(NasIntent.StartScan) }
+    // Counts for the orange panel and Quick tidy. Again after an undo, since files moved back.
+    LaunchedEffect(place, s.undo.size) { chat.onIntent(ChatIntent.LoadHomeStats) }
+    val stats = s.homeStats?.takeIf { place != null }
     DisposableEffect(Unit) { onDispose { nasUi.onIntent(NasIntent.StopScan) } }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = SuiSpace.page, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(SuiSpace.section),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         // Hello, and where we are (tap to change folder)
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            BoldHeadline(stringResource(R.string.chat_hi_there), stringResource(R.string.chat_let_s_tidy), size = 38)
+            BoldHeadline(stringResource(R.string.chat_hi_there), stringResource(R.string.chat_let_s_tidy), size = 34)
             Row(
-                Modifier.clip(SuiShape.pill).background(c.card).clickable(onClick = onFolders).padding(horizontal = 14.dp, vertical = 9.dp),
+                Modifier.heightIn(min = SuiSpace.tapSm).clip(SuiShape.pill).background(c.card).border(1.dp, c.stroke, SuiShape.pill)
+                    .clickable(onClick = onFolders).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -398,14 +409,27 @@ private fun Home(
 
         // The one big action: sort this folder now, free, no AI.
         OrangePanel {
-            Text(
-                stringResource(R.string.chat_free_no_ai_needed),
-                style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
-                color = Ink.copy(alpha = 0.75f),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.chat_free_no_ai_needed),
+                    style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
+                    color = Ink.copy(alpha = 0.78f),
+                    modifier = Modifier.weight(1f),
+                )
+                if (stats != null && stats.toSort > 0) {
+                    Text(
+                        pluralStringResource(R.plurals.chat_files_to_sort, stats.toSort, stats.toSort),
+                        style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
+                        color = Ink,
+                        modifier = Modifier.clip(
+                            SuiShape.pill,
+                        ).background(Ink.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
+            }
             Text(
                 stringResource(R.string.chat_sort_in_one_tap, place ?: stringResource(R.string.chat_a_folder)),
-                style = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
+                style = TextStyle(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
                 color = Ink,
             )
             InkButton(stringResource(R.string.chat_quick_sort), onQuick)
@@ -415,7 +439,6 @@ private fun Home(
         val askApks = stringResource(R.string.chat_ask_old_installers)
         val askDuplicates = stringResource(R.string.chat_ask_duplicates)
         val askBig = stringResource(R.string.chat_ask_big_files)
-        val review = stringResource(R.string.chat_review)
         Column {
             SectionLabel(stringResource(R.string.chat_quick_tidy))
             ListCard {
@@ -426,7 +449,7 @@ private fun Home(
                         IconTile(iconForExtension("apk"), c.successDark, c.successLighter)
                     },
                     onClick = { onSend(askApks) },
-                    trailing = { PillButton(review, { onSend(askApks) }, small = true) },
+                    trailing = { TidyCount(stats?.installers) },
                 )
                 ListDivider()
                 ListRow(
@@ -436,17 +459,17 @@ private fun Home(
                         IconTile(Icons.Outlined.ContentCopy, c.brandDark, c.brandLighter)
                     },
                     onClick = { onSend(askDuplicates) },
-                    trailing = { PillButton(review, { onSend(askDuplicates) }, small = true) },
+                    trailing = { TidyCount(stats?.duplicates) },
                 )
                 ListDivider()
                 ListRow(
                     stringResource(R.string.chat_big_files),
                     stringResource(R.string.chat_what_takes_up_the_most),
                     leading = {
-                        IconTile(Icons.Outlined.Search, c.infoDark, c.infoLighter)
+                        IconTile(Icons.Outlined.BarChart, c.infoDark, c.infoLighter)
                     },
                     onClick = { onSend(askBig) },
-                    trailing = { PillButton(review, { onSend(askBig) }, small = true) },
+                    trailing = { TidyCount(stats?.bigFiles) },
                 )
             }
         }
@@ -486,4 +509,24 @@ private fun Home(
     }
 
     connect?.let { f -> NasConnectSheet(chat, s, nasUi, f.name, f.host, onClose = { connect = null }) }
+}
+
+/** A Quick tidy row's end: how many were found (when known and not zero), then an arrow. */
+@Composable
+private fun TidyCount(count: Int?) {
+    val c = LocalSui.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (count != null && count > 0) {
+            val found = pluralStringResource(R.plurals.chat_found_count, count, count)
+            Text(
+                count.toString(),
+                style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
+                color = c.text,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { contentDescription = found }
+                    .clip(SuiShape.pill).background(c.tile).widthIn(min = 28.dp).padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = c.textSoft, modifier = Modifier.size(20.dp))
+    }
 }
