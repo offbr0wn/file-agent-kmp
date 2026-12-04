@@ -1,6 +1,17 @@
 package dev.fileagent.app.ui
 
 import android.net.Uri
+import kotlinx.coroutines.delay
+import kotlin.math.abs
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -173,7 +184,25 @@ internal fun ChatShell(
                     null
                 },
             )
-            Box(Modifier.weight(1f)) {
+            // In a chat the tabs tuck away so the chat gets the whole screen; the handle brings them back,
+            // and they tuck away again after a few seconds or as soon as the chat is scrolled.
+            val inChat = !(s.items.isEmpty() && !s.busy)
+            var tabsShown by remember { mutableStateOf(false) }
+            LaunchedEffect(tabsShown, inChat) {
+                if (tabsShown && inChat) {
+                    delay(4_000)
+                    tabsShown = false
+                }
+            }
+            val hideOnScroll = remember {
+                object : NestedScrollConnection {
+                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        if (abs(available.y) > 2f) tabsShown = false
+                        return Offset.Zero
+                    }
+                }
+            }
+            Box(Modifier.weight(1f).nestedScroll(hideOnScroll)) {
                 if (s.items.isEmpty() && !s.busy) {
                     Home(chat, s, nas, settings, onSend = { send(it, emptyList()) }, onQuick = ::quick, onFolders = { showFolders = true })
                 } else {
@@ -189,7 +218,16 @@ internal fun ChatShell(
                 // Home already has the folder picker at the top.
                 showPlaces = s.items.isNotEmpty() || s.busy,
             )
-            tabs()
+            if (!inChat) {
+                tabs()
+            } else {
+                AnimatedVisibility(
+                    tabsShown,
+                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                ) { tabs() }
+                if (!tabsShown) MainTabsHandle { tabsShown = true }
+            }
         }
     }
 

@@ -160,6 +160,7 @@ fun FilesScreen(
     val atRoot = s.atRoot
     val picking = s.picking
     val busy = s.busy != null
+    val showTabs = !picking && s.clip.isEmpty()
 
     fun back() = onIntent(FilesIntent.Back)
     BackHandler { back() }
@@ -267,7 +268,7 @@ fun FilesScreen(
                     modifier = Modifier.align(Alignment.Center),
                 )
                 s.grid && !atRoot -> FileGrid(entries, s.picked, onIntent, onView, localFile)
-                else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = if (atRoot) 8.dp else 88.dp)) {
+                else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = MainTabsClearance)) {
                     items(entries, key = { it.path }) { e ->
                         val on = e.path in s.picked
                         fun open() {
@@ -330,8 +331,13 @@ fun FilesScreen(
                 }
             }
             if (!atRoot && !picking && s.clip.isEmpty() && !busy && s.entries.orEmpty().isNotEmpty()) {
-                TidyButton(Modifier.align(Alignment.BottomEnd).padding(SuiSpace.page)) { onIntent(FilesIntent.TidyHere) }
+                TidyButton(
+                    Modifier.align(Alignment.BottomEnd).padding(end = SuiSpace.page, bottom = if (showTabs) MainTabsClearance else SuiSpace.page),
+                ) { onIntent(FilesIntent.TidyHere) }
             }
+            // The tabs float over the list, which scrolls behind them. While picking or moving,
+            // the action bar takes the bottom instead.
+            if (showTabs) Box(Modifier.align(Alignment.BottomCenter)) { tabs() }
         }
 
         // ---- bottom bar
@@ -372,7 +378,6 @@ fun FilesScreen(
                 }
             }
         }
-        tabs()
     }
 
     s.nameDialog?.let { d ->
@@ -579,7 +584,7 @@ private fun FileGrid(
     val c = LocalSui.current
     LazyVerticalGrid(
         GridCells.Fixed(3),
-        contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = 8.dp, bottom = 88.dp),
+        contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = 8.dp, bottom = MainTabsClearance),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
