@@ -310,4 +310,36 @@ class FileAgentTest {
         assertTrue(agent.isReply("Here.\n::stat 1 GB | in Seal", listOf("show_files")))
         assertTrue(!agent.isReply("Let me check the folders.", listOf("list_dir")))
     }
+
+    @Test
+    fun folderSizesCountsEveryFileInEverySubfolder() {
+        val fs = FakeFs(
+            listOf(
+                "Download/Seal/a.mp4",
+                "Download/Seal/b.mp4",
+                "Download/Seal/c.mp4",
+                "Download/Seal/old/d.mp4",
+                "Download/Videos/v.mp4",
+                "Download/notes.txt",
+            ),
+            dirs = listOf("Download/Empty"),
+        )
+        val out = FileAgent(ScriptedLlm(emptyList()), fs).folderSizes("Download")
+        val line = out.lines().single { it.startsWith("::folders ") }
+        assertEquals(
+            "::folders 60 B · in Download · 6 files | Download/Seal 40 B · 4 files | Download/Videos 10 B · 1 file | " +
+                "Download/Empty 0 B · 0 files | +Loose files 10 B · 1 file",
+            line,
+        )
+    }
+
+    @Test
+    fun folderSizesGroupsSmallFoldersPastFive() {
+        val files = (1..8).flatMap { n -> (1..n).map { "Phone/F$n/x$it" } }
+        val out = FileAgent(ScriptedLlm(emptyList()), FakeFs(files)).folderSizes("Phone")
+        val fields = out.lines().single { it.startsWith("::folders ") }.split(" | ")
+        assertEquals("Phone/F8 80 B · 8 files", fields[1])
+        assertEquals(7, fields.size)
+        assertEquals("+3 more folders 60 B · 6 files", fields[6])
+    }
 }

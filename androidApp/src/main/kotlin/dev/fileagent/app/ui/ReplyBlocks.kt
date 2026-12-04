@@ -22,11 +22,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +63,12 @@ sealed interface ReplyBlock {
     /** Files with their sizes, drawn as size bars. */
     data class Sizes(val items: List<SizeItem>) : ReplyBlock
 
+    /**
+     * How much space each folder takes, with real totals from the folder_sizes tool.
+     * [problem] is set when some folders couldn't be counted.
+     */
+    data class Folders(val total: String, val small: String, val rows: List<FolderRow>, val problem: String) : ReplyBlock
+
     /** One file the user can tap to open. */
     data class File(val path: String, val meta: String) : ReplyBlock
 
@@ -77,6 +87,9 @@ sealed interface ReplyBlock {
 
 data class SizeItem(val name: String, val size: String, val bytes: Double)
 
+/** A row of the folder sizes card. [path] is null for rows that aren't one folder ("Loose files"). */
+data class FolderRow(val name: String, val path: String?, val size: String, val bytes: Double, val small: String)
+
 /** A piece of a reply: plain text, a card of visual blocks, a file card, or choices. */
 sealed interface ReplyPart {
     data class Text(val text: String) : ReplyPart
@@ -91,6 +104,7 @@ sealed interface ReplyPart {
 
 object ReplyBlocks {
     private val sizeRe = Regex("^(.*\\S)\\s+([\\d.,]+)\\s*(B|KB|MB|GB|TB)$", RegexOption.IGNORE_CASE)
+    private val folderRe = Regex("^(\\+?)(.*\\S)\\s+([\\d.,]+)\\s*(B|KB|MB|GB|TB)(?:\\s*·\\s*(.*))?$", RegexOption.IGNORE_CASE)
     private val countRe = Regex("^(.*\\S)\\s+(\\d[\\d,]*)$")
     private val doneRe = Regex("^(\\d[\\d,]*)\\s*(?:of|/)\\s*(\\d[\\d,]*)\\s*(.*)$", RegexOption.IGNORE_CASE)
 
@@ -113,6 +127,7 @@ object ReplyBlocks {
                     SizeItem(it.groupValues[1], "${it.groupValues[2]} $unit", n * unitBytes(unit))
                 }
             }.takeIf { it.isNotEmpty() }?.let { ReplyBlock.Sizes(it) }
+            "folders" -> folders(fields)
             "file" -> ReplyBlock.File(fields[0], fields.getOrElse(1) { "" })
             "done" -> doneRe.find(fields[0])?.let {
                 val done = it.groupValues[1].replace(",", "").toInt()
@@ -131,6 +146,29 @@ object ReplyBlocks {
             "choices" -> ReplyBlock.Choices(fields.take(4))
             else -> null
         }
+    }
+
+    /** `::folders 6.3 GB · in Download · 858 files | Download/Seal 3.6 GB · 412 files | +Loose files 2 MB · 5 files | !problem` */
+    private fun folders(fields: List<String>): ReplyBlock? {
+        val head = fields[0]
+        val rows = fields.drop(1).filter { !it.startsWith("!") }.mapNotNull { f ->
+            folderRe.find(f)?.let {
+                val n = it.groupValues[3].replace(",", "").toDoubleOrNull() ?: return@let null
+                val unit = it.groupValues[4].uppercase()
+                val other = it.groupValues[1] == "+"
+                val label = it.groupValues[2]
+                FolderRow(
+                    name = if (other) label else label.trimEnd('/').substringAfterLast('/'),
+                    path = if (other) null else label.trim('/'),
+                    size = "${it.groupValues[3]} $unit",
+                    bytes = n * unitBytes(unit),
+                    small = it.groupValues[5].trim(),
+                )
+            }
+        }
+        if (rows.isEmpty()) return null
+        val problem = fields.drop(1).firstOrNull { it.startsWith("!") }?.drop(1)?.trim().orEmpty()
+        return ReplyBlock.Folders(head.substringBefore(" · ").trim(), head.substringAfter(" · ", "").trim(), rows, problem)
     }
 
     /** Splits a reply into text and blocks, in order. */
@@ -188,6 +226,7 @@ object ReplyBlocks {
             is ReplyBlock.Stat -> listOf(b.big, b.small).filter { it.isNotEmpty() }.joinToString(", ")
             is ReplyBlock.Bar -> b.items.joinToString(", ") { "${it.first} ${it.second}" }
             is ReplyBlock.Sizes -> b.items.joinToString(", ") { "${it.name} ${it.size}" }
+            is ReplyBlock.Folders -> (listOf("${b.total} ${b.small}".trim()) + b.rows.map { "${it.name} ${it.size}" }).joinToString(", ")
             is ReplyBlock.File -> listOf(b.path.substringAfterLast('/'), b.meta).filter { it.isNotEmpty() }.joinToString(", ")
             is ReplyBlock.Done -> listOf(b.title, b.small).filter { it.isNotEmpty() }.joinToString(", ")
             is ReplyBlock.Warn -> listOf(b.title, b.small).filter { it.isNotEmpty() }.joinToString(", ")
@@ -238,6 +277,7 @@ private fun BlockCard(blocks: List<ReplyBlock>) {
                 is ReplyBlock.Stat -> StatBlock(b)
                 is ReplyBlock.Bar -> BarBlock(b)
                 is ReplyBlock.Sizes -> SizesBlock(b)
+                is ReplyBlock.Folders -> FoldersBlock(b)
                 is ReplyBlock.Done -> DoneBlock(b)
                 is ReplyBlock.Warn -> WarnBlock(b)
                 is ReplyBlock.Tags -> TagsBlock(b)
@@ -346,6 +386,84 @@ private fun SizesBlock(b: ReplyBlock.Sizes) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Opens a folder in the Files tab. */
+val LocalFolderOpener = compositionLocalOf<((String) -> Unit)?> { null }
+
+@Composable
+private fun FoldersBlock(b: ReplyBlock.Folders) {
+    val c = LocalSui.current
+    val colors = barColors()
+    val openFolder = LocalFolderOpener.current
+    val total = b.rows.sumOf { it.bytes }.coerceAtLeast(1.0)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Headline(b.total, b.small)
+        Row(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            b.rows.forEachIndexed { i, row ->
+                // A sliver for tiny folders, so every colour in the list shows up in the bar.
+                Box(Modifier.weight((row.bytes / total).toFloat().coerceAtLeast(0.012f)).fillMaxHeight().background(colors[i % colors.size]))
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            b.rows.forEachIndexed { i, row ->
+                val share = row.bytes / total * 100
+                val canOpen = row.path != null && openFolder != null
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(SuiShape.control)
+                        .then(
+                            if (canOpen) {
+                                Modifier.clickable(onClickLabel = stringResource(R.string.chat_open, row.name)) { openFolder?.invoke(row.path!!) }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(36.dp).clip(SuiShape.control).background(c.tile), contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (row.path != null) Icons.Outlined.Folder else Icons.Outlined.InsertDriveFile,
+                            null,
+                            tint = colors[i % colors.size],
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(
+                            row.name,
+                            style = SuiType.bodySm.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                            color = c.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (row.small.isNotEmpty()) Text(row.small, style = SuiType.bodySm, color = c.textSub, maxLines = 1)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(row.size, style = SuiType.bodySm.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = c.text)
+                        Text(if (share >= 1) "${share.toInt()}%" else "<1%", style = SuiType.bodySm, color = c.textSub)
+                    }
+                    Box(Modifier.width(24.dp), contentAlignment = Alignment.CenterEnd) {
+                        if (canOpen) Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSub, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.stroke))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val warn = b.problem.isNotEmpty()
+            Icon(
+                if (warn) Icons.Outlined.ErrorOutline else Icons.Outlined.Check,
+                null,
+                tint = if (warn) c.errorDark else c.textSub,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                if (warn) b.problem else stringResource(R.string.chat_block_folders_all),
+                style = SuiType.bodySm.copy(fontSize = 13.sp),
+                color = c.textSub,
+            )
         }
     }
 }

@@ -3,6 +3,7 @@ package dev.fileagent.app.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -64,6 +65,21 @@ class ComponentSnapshotTest {
     @Test
     fun mainTabsFilesDark() = snap("main_tabs_files_dark", dark = true) {
         MainTabsBar(MainTab.Files, onSelect = {})
+    }
+
+    private val foldersReply = "**Seal** takes over half of Download.\n" +
+        "::folders 6.3 GB · in Download · 858 files | Download/Seal 3.6 GB · 412 files | Download/Videos 2.2 GB · 38 files | " +
+        "Download/Telegram 130 MB · 214 files | Download/Photos 75 MB · 96 files | Download/Documents 18 MB · 41 files | " +
+        "+Loose files 260 MB · 57 files"
+
+    @Test
+    fun chatFolderSizes() = snap("chat_folder_sizes") {
+        CompositionLocalProvider(LocalFolderOpener provides {}) { ReplyContent(foldersReply) }
+    }
+
+    @Test
+    fun chatFolderSizesDark() = snap("chat_folder_sizes_dark", dark = true) {
+        CompositionLocalProvider(LocalFolderOpener provides {}) { ReplyContent(foldersReply + " | !Couldn't open 2 folders") }
     }
 
     @Test

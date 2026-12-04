@@ -107,7 +107,7 @@ fun FilesRoute(
     LaunchedEffect(Unit) {
         if (!opened) {
             opened = true
-            vm.onIntent(FilesIntent.Opened)
+            vm.onIntent(s.filesStart?.let { FilesIntent.OpenAt(it) } ?: FilesIntent.Opened)
             nas.onIntent(NasIntent.CheckOnline)
         }
     }

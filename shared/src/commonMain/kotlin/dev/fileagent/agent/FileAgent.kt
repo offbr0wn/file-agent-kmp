@@ -195,6 +195,7 @@ class FileAgent(
                             text
                         }
                         "file_details" -> fileDetails(call, onEvent)
+                        "folder_sizes" -> folderSizes(call.str("path").orEmpty(), onEvent)
                         "undo_last_change" -> {
                             val undo = undo ?: error("Undo isn't available here. Tell the user to tap Undo last change in Settings.")
                             onEvent(AgentEvent.ToolUsed("undo_last_change", ""))
@@ -356,6 +357,79 @@ class FileAgent(
             put("data", img.base64)
         }
     }
+
+    /**
+     * Real per-folder totals for [path]: walks every subfolder and counts every file, then gives the
+     * AI a ready `::folders` line so the app draws the folder sizes card with true numbers.
+     */
+    internal fun folderSizes(path: String, onEvent: (AgentEvent) -> Unit = {}): String {
+        val dir = path.trim('/')
+        onEvent(AgentEvent.ToolUsed("folder_sizes", dir.ifBlank { "/" }))
+        val entries = fs.list(dir)
+        var budget = MAX_WALK
+        var unreadable = 0
+
+        fun tally(start: String): Pair<Long, Int> {
+            var bytes = 0L
+            var files = 0
+            val stack = ArrayDeque(listOf(start))
+            while (stack.isNotEmpty() && budget > 0) {
+                val here = stack.removeLast()
+                val list = try {
+                    fs.list(here)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    unreadable++
+                    continue
+                }
+                for (e in list) {
+                    budget--
+                    if (e.isDir) {
+                        stack.addLast(e.path)
+                    } else {
+                        bytes += e.sizeBytes
+                        files++
+                    }
+                }
+            }
+            return bytes to files
+        }
+
+        val folders = entries.filter { it.isDir }.map { e -> tally(e.path).let { (b, n) -> FolderSize(e.path, b, n) } }
+        val loose = entries.filter { !it.isDir }
+        val looseBytes = loose.sumOf { it.sizeBytes }
+        val totalBytes = folders.sumOf { it.bytes } + looseBytes
+        val totalFiles = folders.sumOf { it.files } + loose.size
+        if (folders.isEmpty() && loose.isEmpty()) return "(empty)"
+
+        val sorted = folders.sortedByDescending { it.bytes }
+        val shown = if (sorted.size > MAX_FOLDER_ROWS + 1) sorted.take(MAX_FOLDER_ROWS) else sorted
+        val rest = sorted.drop(shown.size)
+        val name = dir.substringAfterLast('/').ifBlank { "your folders" }
+        val fields = mutableListOf("${readableSize(totalBytes)} · in $name · ${countText(totalFiles)}")
+        shown.forEach { fields += "${it.path} ${readableSize(it.bytes)} · ${countText(it.files)}" }
+        if (rest.isNotEmpty()) {
+            fields += "+${rest.size} more folders ${readableSize(rest.sumOf { it.bytes })} · ${countText(rest.sumOf { it.files })}"
+        }
+        if (loose.isNotEmpty()) fields += "+Loose files ${readableSize(looseBytes)} · ${countText(loose.size)}"
+        if (budget <= 0) {
+            fields += "!Stopped counting at ${grouped(MAX_WALK.toLong())} items, real totals are bigger"
+        } else if (unreadable > 0) {
+            fields += "!Couldn't open $unreadable ${if (unreadable == 1) "folder" else "folders"}"
+        }
+        val table = sorted.joinToString("\n") { "${it.path}  ${readableSize(it.bytes)}  ${countText(it.files)}" }
+        return "Exact totals for ${dir.ifBlank { "/" }} (every file counted):\n$table" +
+            (if (loose.isNotEmpty()) "\nfiles directly in it  ${readableSize(looseBytes)}  ${countText(loose.size)}" else "") +
+            "\n\nTo show this as the folder sizes card, put this line in your reply exactly as it is:\n::folders " +
+            fields.joinToString(" | ")
+    }
+
+    private class FolderSize(val path: String, val bytes: Long, val files: Int)
+
+    private fun countText(n: Int) = if (n == 1) "1 file" else "${grouped(n.toLong())} files"
+
+    private fun grouped(n: Long): String = n.toString().reversed().chunked(3).joinToString(",").reversed()
 
     private fun runTool(call: ToolCall, actions: MutableList<PlannedAction>, onEvent: (AgentEvent) -> Unit): String = when (call.name) {
         "list_dir" -> {
@@ -612,6 +686,7 @@ class FileAgent(
             To know what is IN a photo or video (what it shows, who or what is in it, to sort by content), call look_at.
             For a photo or video's size in pixels, length, frame rate, camera or date taken, call file_details.
             Never say you can't see inside a file before trying these tools.
+            For how much space folders take, call folder_sizes. Never estimate folder sizes from list_dir.
             You CAN tell a video or photo's size in pixels, length and what it shows, even if earlier messages
             in this chat said you could not. Those were from an older version.
             When asked if you can do something with files, try it with the tools on a real file, then answer.
@@ -622,6 +697,7 @@ class FileAgent(
             ::stat 4.2 GB | in 4 big files            a big number or short headline, with one line under it
             ::bar PDFs 18 | Images 12 | Other 4       counts by kind, drawn as a coloured bar
             ::sizes Wedding.mp4 2.1 GB | Backup.zip 1.2 GB    big files with sizes, drawn as size bars
+            ::folders ...    folder sizes card: copy the line folder_sizes gives you exactly, never write one yourself
             ::file Download/boarding-pass.pdf | 2 Dec · 240 KB    one file the user can tap to open (up to 4)
             ::done 38 of 42 moved | 4 skipped: open in another app    a finished job
             ::warn Can't reach the NAS | Last seen 2 hours ago    something went wrong
@@ -678,6 +754,8 @@ class FileAgent(
         }
 
         private const val MAX_SHOWN = 60
+        private const val MAX_WALK = 200_000
+        private const val MAX_FOLDER_ROWS = 5
         private const val MAX_LOOK = 6
         private const val MAX_FRAMES = 4
         private const val MAX_PICTURES = 16
@@ -692,6 +770,12 @@ class FileAgent(
                 "file_info",
                 "Get size and modified time for one path.",
                 schema("path" to "Relative path", required = listOf("path")),
+            ),
+            ToolSpec(
+                "folder_sizes",
+                "Exact size and file count of each folder inside a folder, counting every file in every subfolder. " +
+                    "Use it whenever the user asks how much space folders take or for folder stats. Returns a ::folders line to show.",
+                schema("path" to "Folder to break down, e.g. Download. \"\" for all places", required = emptyList()),
             ),
             ToolSpec(
                 "propose_mkdir",

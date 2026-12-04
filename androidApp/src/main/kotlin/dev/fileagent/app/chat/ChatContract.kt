@@ -35,6 +35,8 @@ data class ChatState(
     val memory: List<String> = emptyList(),
     /** The file manager is open. Its own state lives in FilesViewModel. */
     val showFiles: Boolean = false,
+    /** The folder the file manager opens at, e.g. a folder tapped on the folder sizes card. Null: where it was. */
+    val filesStart: String? = null,
     /** Progress while a plan is being applied, e.g. "Moving 3 of 10". Null when idle. */
     val applying: String? = null,
     /** Counts for the home screen's first folder. Null until loaded or when it can't be read. */
@@ -87,7 +89,7 @@ sealed interface ChatIntent {
     data class ShowSettings(val open: Boolean) : ChatIntent
 
     /** Opens or closes the file manager. What it shows lives in FilesViewModel. */
-    data class ShowFiles(val open: Boolean) : ChatIntent
+    data class ShowFiles(val open: Boolean, val path: String? = null) : ChatIntent
 
     /** Remembers ticks in a picture grid; the AI is told about them with the next message. */
     data class SetPicked(val index: Int, val picked: List<String>) : ChatIntent
