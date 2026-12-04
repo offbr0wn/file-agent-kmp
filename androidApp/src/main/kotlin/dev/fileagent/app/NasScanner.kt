@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import kotlin.coroutines.CoroutineContext
 
 /** A file-sharing device found on the Wi-Fi. */
 data class FoundNas(val name: String, val host: String)
@@ -33,7 +35,13 @@ data class ShareLookup(val shares: List<String>, val error: String? = null, val 
  * listens for SMB services (mDNS `_smb._tcp`), and also probes the
  * common NetBIOS/SMB port across the phone's subnet as a fallback.
  */
-class NasScanner(private val context: Context) {
+class NasScanner internal constructor(
+    private val context: Context,
+    private val scanContext: CoroutineContext,
+    private val ownAddress: () -> String?,
+) {
+    constructor(context: Context) : this(context, Dispatchers.IO, ::wifiAddress)
+
     private val _found = MutableStateFlow<List<FoundNas>>(emptyList())
     val found: StateFlow<List<FoundNas>> = _found
     private val _scanning = MutableStateFlow(false)
@@ -44,7 +52,7 @@ class NasScanner(private val context: Context) {
 
     fun start() {
         if (scope != null) return
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scope = it }
+        val s = CoroutineScope(SupervisorJob() + scanContext).also { scope = it }
         _found.value = emptyList()
         announced.clear()
         probed.clear()
@@ -66,14 +74,14 @@ class NasScanner(private val context: Context) {
     }
 
     fun stop() {
-        runCatching { listener?.let { nsd().stopServiceDiscovery(it) } }
+        runCatching { listener?.let { nsd()?.stopServiceDiscovery(it) } }
         listener = null
         scope?.cancel()
         scope = null
         _scanning.value = false
     }
 
-    private fun nsd() = context.getSystemService(Context.NSD_SERVICE) as NsdManager
+    private fun nsd() = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
 
     // Drives that announce themselves as file servers (mDNS), and hosts that only have the SMB port open.
     private val announced = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -105,7 +113,7 @@ class NasScanner(private val context: Context) {
     }
 
     private fun startNsd(s: CoroutineScope) {
-        val manager = nsd()
+        val manager = nsd() ?: return
         val l = object : NsdManager.DiscoveryListener {
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {}
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
@@ -149,25 +157,29 @@ class NasScanner(private val context: Context) {
 
     /** Checks every address on the phone's /24 for an open SMB port. Quick: 200 ms each, in parallel. */
     private suspend fun probeSubnet() {
-        val mine = localAddress() ?: return
+        val mine = ownAddress() ?: return
         val prefix = mine.substringBeforeLast('.')
-        val jobs = (1..254).map { n ->
-            val ip = "$prefix.$n"
-            scope!!.launch {
-                if (ip == mine || ip == router) return@launch
-                val open = runCatching {
-                    Socket().use {
-                        it.connect(InetSocketAddress(ip, 445), 250)
-                        true
+        // The probes are children of this scan, so stop() cancels them. Reading the `scope` field
+        // here instead crashed the app when the scan was stopped (leaving the Files home, e.g. via
+        // "Tidy this folder") while the phone's address was still being looked up.
+        coroutineScope {
+            for (n in 1..254) {
+                val ip = "$prefix.$n"
+                launch {
+                    if (ip == mine || ip == router) return@launch
+                    val open = runCatching {
+                        Socket().use {
+                            it.connect(InetSocketAddress(ip, 445), 250)
+                            true
+                        }
+                    }.getOrDefault(false)
+                    if (open) {
+                        probed[ip] = netbiosName(ip) ?: ip
+                        publish()
                     }
-                }.getOrDefault(false)
-                if (open) {
-                    probed[ip] = netbiosName(ip) ?: ip
-                    publish()
                 }
             }
         }
-        jobs.forEach { it.join() }
     }
 
     /** The device's own name (NetBIOS, like SHASHANK-NAS); falls back to reverse DNS. */
@@ -180,14 +192,6 @@ class NasScanner(private val context: Context) {
         val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
         cm.getLinkProperties(cm.activeNetwork)?.routes
             ?.firstOrNull { it.isDefaultRoute && it.gateway is java.net.Inet4Address }?.gateway?.hostAddress
-    }.getOrNull()
-
-    private fun localAddress(): String? = runCatching {
-        java.net.NetworkInterface.getNetworkInterfaces().toList()
-            .filter { it.isUp && !it.isLoopback }
-            .flatMap { it.inetAddresses.toList() }
-            .firstOrNull { it is java.net.Inet4Address && it.isSiteLocalAddress }
-            ?.hostAddress
     }.getOrNull()
 
     companion object {
@@ -285,4 +289,13 @@ private fun serverNameOf(conn: Any): String? = runCatching {
     val ctx = conn.javaClass.methods.firstOrNull { it.name == "getConnectionContext" || it.name == "getConnectionInfo" }
         ?.invoke(conn) ?: return null
     (ctx.javaClass.methods.firstOrNull { it.name == "getNetBiosName" }?.invoke(ctx) as? String)?.takeIf { it.isNotBlank() }
+}.getOrNull()
+
+/** The phone's own address on the Wi-Fi. */
+private fun wifiAddress(): String? = runCatching {
+    java.net.NetworkInterface.getNetworkInterfaces().toList()
+        .filter { it.isUp && !it.isLoopback }
+        .flatMap { it.inetAddresses.toList() }
+        .firstOrNull { it is java.net.Inet4Address && it.isSiteLocalAddress }
+        ?.hostAddress
 }.getOrNull()
