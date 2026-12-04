@@ -57,7 +57,7 @@ jobs:
       - name: Run tests
         # Also fetches Robolectric's Android image, so main's Gradle cache (which PR runs start
         # from) already has it and PR checks don't download it again.
-        run: .github/scripts/gradle-retry.sh :shared:testDebugUnitTest :androidApp:copyRobolectricJars --stacktrace
+        run: .github/scripts/gradle-retry.sh :shared:testAndroidHostTest :androidApp:copyRobolectricJars --stacktrace
 
       # The Play version is signed with the Play upload key when it is set up.
       # Without it, the bundle is signed with the GitHub key and can only be used for testing.
