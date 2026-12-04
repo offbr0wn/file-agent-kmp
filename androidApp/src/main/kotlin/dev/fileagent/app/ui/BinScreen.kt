@@ -61,6 +61,13 @@ class BinUi(val state: BinState, val onIntent: (BinIntent) -> Unit)
 internal fun BinRoute(localFileFor: (String) -> File?, onClose: () -> Unit) {
     val vm: BinViewModel = viewModel(factory = BinViewModel.Factory)
     val state by vm.state.collectAsStateWithLifecycle()
+    // The ViewModel lives as long as the activity, so read the bins each time the screen shows
+    // (and on coming back to the app), and forget them when it closes.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        vm.onIntent(BinIntent.Load)
+        onPauseOrDispose { }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.onIntent(BinIntent.Close) } }
     BinScreen(BinUi(state, vm::onIntent), localFileFor, onClose)
 }
 
