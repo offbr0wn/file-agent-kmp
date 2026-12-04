@@ -1,12 +1,11 @@
 package dev.fileagent.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,18 +18,18 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.fileagent.app.R
 
@@ -51,10 +50,17 @@ fun MainTabs(selected: MainTab, onSelect: (MainTab) -> Unit) {
 @Composable
 internal fun MainTabsBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
     val c = LocalSui.current
-    Column(Modifier.fillMaxWidth().background(c.card)) {
-        HorizontalDivider(thickness = 1.dp, color = c.stroke)
+    // A small floating pill, centred above the bottom edge. It takes its own row,
+    // so nothing on the screen ever sits behind it.
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 24.dp, vertical = 8.dp),
+            Modifier
+                .shadow(8.dp, SuiShape.pill, clip = false)
+                .clip(SuiShape.pill)
+                .background(c.card)
+                .border(1.dp, c.stroke, SuiShape.pill)
+                .selectableGroup()
+                .padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Tab(Icons.Outlined.ChatBubbleOutline, stringResource(R.string.tabs_chat), selected == MainTab.Chat) { onSelect(MainTab.Chat) }
@@ -63,21 +69,15 @@ internal fun MainTabsBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
     }
 }
 
+/** Icon only; the label is read out by TalkBack. The open tab sits in a soft orange pill. */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Tab(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+private fun Tab(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     val c = LocalSui.current
-    val ink = if (on) c.brandDark else c.textSub
-    Column(
-        Modifier.weight(1f).clip(SuiShape.row)
+    Box(
+        Modifier.width(76.dp).height(48.dp).clip(SuiShape.pill)
+            .background(if (on) c.brandLighter else Color.Transparent)
             .selectable(selected = on, role = Role.Tab, onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier.width(64.dp).height(32.dp).clip(SuiShape.pill).background(if (on) c.brandLighter else Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp)) }
-        Spacer(Modifier.height(4.dp))
-        Text(label, style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold), color = ink)
-    }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = null, tint = if (on) c.brandDark else c.textSub, modifier = Modifier.size(24.dp)) }
 }
