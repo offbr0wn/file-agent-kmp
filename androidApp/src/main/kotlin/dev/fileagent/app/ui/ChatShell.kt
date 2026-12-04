@@ -1,15 +1,6 @@
 package dev.fileagent.app.ui
 
 import android.net.Uri
-import kotlinx.coroutines.delay
-import kotlin.math.abs
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.AnimatedVisibility
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -183,25 +174,7 @@ internal fun ChatShell(
                     null
                 },
             )
-            // In a chat the tabs tuck away so the chat gets the whole screen; the handle brings them back,
-            // and they tuck away again after a few seconds or as soon as the chat is scrolled.
-            val inChat = !(s.items.isEmpty() && !s.busy)
-            var tabsShown by remember { mutableStateOf(false) }
-            LaunchedEffect(tabsShown, inChat) {
-                if (tabsShown && inChat) {
-                    delay(4_000)
-                    tabsShown = false
-                }
-            }
-            val hideOnScroll = remember {
-                object : NestedScrollConnection {
-                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                        if (abs(available.y) > 2f) tabsShown = false
-                        return Offset.Zero
-                    }
-                }
-            }
-            Box(Modifier.weight(1f).nestedScroll(hideOnScroll)) {
+            Box(Modifier.weight(1f)) {
                 if (s.items.isEmpty() && !s.busy) {
                     Home(chat, s, nas, settings, onSend = { send(it, emptyList()) }, onQuick = ::quick, onFolders = { showFolders = true })
                 } else {
@@ -216,20 +189,11 @@ internal fun ChatShell(
                 onSwitchModel = ::switchToVision,
                 // Home already has the folder picker at the top.
                 showPlaces = s.items.isNotEmpty() || s.busy,
+                // The Chat/Files pill shrinks to a round Files button beside the message box.
+                leading = { MainTabsButton { chat.onIntent(ChatIntent.ShowFiles(true)) } },
             )
-            // The bar is drawn over the whole app; here the chat only makes room for it.
-            val drawerShut = drawer.currentValue == DrawerValue.Closed && drawer.targetValue == DrawerValue.Closed
-            SideEffect { onTabsShown((!inChat || tabsShown) && drawerShut) }
-            if (!inChat) {
-                MainTabsSpace()
-            } else {
-                AnimatedVisibility(
-                    tabsShown,
-                    enter = expandVertically(expandFrom = Alignment.Top),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Top),
-                ) { MainTabsSpace() }
-                if (!tabsShown) MainTabsHandle { tabsShown = true }
-            }
+            // The floating pill is for Files; the chat has its round button instead.
+            SideEffect { onTabsShown(false) }
         }
     }
 
