@@ -205,13 +205,13 @@ internal fun PlainRow(
         leading()
         Spacer(Modifier.width(SuiSpace.inner))
         Column(Modifier.weight(1f)) {
-            Text(title, style = SuiType.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = SuiType.label, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!meta.isNullOrBlank()) {
                 Text(
                     meta,
                     style = SuiType.bodySm,
                     color = c.textSoft,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
