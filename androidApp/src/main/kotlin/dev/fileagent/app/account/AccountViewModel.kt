@@ -52,7 +52,7 @@ class AccountViewModel(
             AccountIntent.ManageSubscription -> manageSubscription()
             AccountIntent.BackupOn ->
                 if (!current.hosted.signedIn) askSignIn("Sign in to back up your chats.") else viewModelScope.launch { backup.turnOn() }
-            AccountIntent.BackupNow -> viewModelScope.launch { backup.sync() }
+            AccountIntent.BackupNow -> viewModelScope.launch { backup.sync(manual = true) }
             is AccountIntent.BackupOff -> viewModelScope.launch { backup.turnOff(intent.deleteCloud) }
             AccountIntent.BackupRestore ->
                 if (!current.hosted.signedIn) {

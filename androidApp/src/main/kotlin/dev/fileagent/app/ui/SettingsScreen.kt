@@ -519,7 +519,9 @@ private fun BackupCard(account: AccountUi, onTurnOff: () -> Unit) {
                 ) {
                     stringResource(R.string.settings_not_yet)
                 } else {
-                    android.text.format.DateUtils.getRelativeTimeSpanString(b.lastSync).toString()
+                    dev.fileagent.app.BackupNotes.lastBackup(b.lastSync, System.currentTimeMillis()) {
+                        android.text.format.DateUtils.getRelativeTimeSpanString(b.lastSync).toString()
+                    }
                 }
                 Text(
                     (if (b.busy) stringResource(R.string.settings_backing_up) else stringResource(R.string.settings_last_backup, last)) +

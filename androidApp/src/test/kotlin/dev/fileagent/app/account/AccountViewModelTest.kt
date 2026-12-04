@@ -81,6 +81,7 @@ class AccountViewModelTest {
         override val state = MutableStateFlow(BackupState())
         var on = false
         var restores = 0
+        var manualSyncs = 0
 
         override suspend fun turnOn() {
             on = true
@@ -90,7 +91,9 @@ class AccountViewModelTest {
             on = false
         }
 
-        override suspend fun sync() = Unit
+        override suspend fun sync(manual: Boolean) {
+            if (manual) manualSyncs++
+        }
 
         override suspend fun restore(quiet: Boolean): Int? {
             restores++
@@ -187,6 +190,12 @@ class AccountViewModelTest {
         assertEquals(1, backup.restores)
         assertEquals(1, chatsReloaded)
         assertEquals(listOf(Product.Plus), store.bought)
+    }
+
+    @Test
+    fun backUpNowAsksForAManualBackupSoTheCardSaysHowItWent() {
+        send(AccountIntent.BackupNow)
+        assertEquals(1, backup.manualSyncs)
     }
 
     @Test

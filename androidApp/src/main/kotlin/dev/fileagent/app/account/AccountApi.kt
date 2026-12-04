@@ -80,7 +80,8 @@ interface ChatBackup {
 
     suspend fun turnOff(deleteCloud: Boolean)
 
-    suspend fun sync()
+    /** [manual]: Back up now was tapped, so the card says how it went. */
+    suspend fun sync(manual: Boolean = false)
 
     /** Brings chats back from the cloud. Returns how many files came back, or null on failure. */
     suspend fun restore(quiet: Boolean = false): Int?
@@ -97,7 +98,7 @@ class CloudChatBackup(private val backup: CloudBackup) : ChatBackup {
         backup.turnOff(deleteCloud)
     }
 
-    override suspend fun sync() = backup.sync()
+    override suspend fun sync(manual: Boolean) = backup.sync(manual)
 
     override suspend fun restore(quiet: Boolean) = backup.restore(quiet)
 
