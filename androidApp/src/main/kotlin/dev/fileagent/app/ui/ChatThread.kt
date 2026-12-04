@@ -6,7 +6,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -469,8 +468,8 @@ internal fun Steps(item: ChatItem) {
                     SuiShape.row,
                 ).background(c.tile).heightIn(max = 240.dp).verticalScroll(rememberScrollState()).padding(SuiSpace.inner),
             ) {
-                Column(Modifier.horizontalScroll(rememberScrollState())) {
-                    lines.takeLast(60).forEach { Text(it, style = SuiType.mono, color = c.textSub) }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    lines.takeLast(60).forEach { Text(it, style = SuiType.bodySm, color = c.textSub) }
                 }
             }
         }
