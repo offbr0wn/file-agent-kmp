@@ -1,1 +1,1 @@
-{ "name": "file-agent-server", "private": true, "devDependencies": { "wrangler": "^4" } }
+{"name":"file-agent-server","private":true,"devDependencies":{"wrangler":"^4"},"dependencies":{"@sentry/cloudflare":"^11.23.0"}}

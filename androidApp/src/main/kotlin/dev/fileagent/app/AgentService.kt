@@ -50,7 +50,7 @@ class AgentRunner(
     /** Maps place names saved in old chats to their current names. */
     private val fixPlaces: (List<String>) -> List<String> = { it },
     /** Called once per message the user sends, before the AI runs. */
-    private val onNewMessage: () -> Unit = {},
+    private val onNewMessage: (chatId: String) -> Unit = {},
     /** Called after a chat is saved or deleted (cloud backup uploads the change). */
     private val onChatsChanged: () -> Unit = {},
 ) {
@@ -105,7 +105,8 @@ class AgentRunner(
     /** Sends a message (and any pictures) in the open chat. The AI keeps the whole conversation as context. */
     fun send(text: String, images: List<String> = emptyList()): Boolean {
         if (_state.value.busy || (text.isBlank() && images.isEmpty())) return false
-        onNewMessage()
+        val id = _state.value.chatId ?: store.newId()
+        onNewMessage(id)
         val places = _state.value.places
         val agent = newAgent(places) // fresh each time so the chat's folders are current
         // Tell the AI when the folders changed mid-chat. The bubble shows only what the user typed.
@@ -132,7 +133,6 @@ class AgentRunner(
             }.getOrNull()
         }
         sentPlaces = places
-        val id = _state.value.chatId ?: store.newId()
         _state.update {
             it.copy(
                 busy = true,
