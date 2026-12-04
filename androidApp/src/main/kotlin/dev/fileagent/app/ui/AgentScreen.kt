@@ -2,6 +2,8 @@ package dev.fileagent.app.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -11,9 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -79,6 +79,7 @@ private fun pageTransition(from: Screen, to: Screen): ContentTransform {
 
 // ---- entry --------------------------------------------------------------------------
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AgentScreen(
     chatVm: ChatViewModel,
@@ -108,7 +109,10 @@ fun AgentScreen(
         LocalDensity provides Density(d.density, d.fontScale * settings.state.textScale),
         LocalFileViewer provides { path -> viewer.onIntent(ViewerIntent.Open(path)) },
     ) {
-        Box(Modifier.fillMaxSize().background(c.page)) {
+        // Shared bounds let the chat's round Files button grow into the pill, and shrink back.
+        SharedTransitionLayout(Modifier.fillMaxSize().background(c.page)) {
+        val shared = this
+        Box(Modifier.fillMaxSize()) {
             val screen = when {
                 !settings.state.onboarded -> Screen.Welcome
                 !hasAccess -> Screen.Gate
@@ -128,7 +132,9 @@ fun AgentScreen(
                     Screen.Gate -> Gate(onGrantAccess)
                     Screen.Settings -> SettingsScreen(chat, s, nas, ai, account, settings)
                     Screen.Files -> FilesRoute(chat, s, nas, onTabsShown = { tabsWanted[MainTab.Files] = it })
-                    Screen.Chat -> ChatShell(chat, s, nas, ai, account, settings, onTabsShown = { tabsWanted[MainTab.Chat] = it })
+                    Screen.Chat -> CompositionLocalProvider(LocalTabsMorph provides TabsMorph(shared, this)) {
+                        ChatShell(chat, s, nas, ai, account, settings, onTabsShown = { tabsWanted[MainTab.Chat] = it })
+                    }
                 }
             }
             // One bar over both tabs, so it stays still while the page under it changes.
@@ -136,10 +142,12 @@ fun AgentScreen(
             AnimatedVisibility(
                 visible = (screen == Screen.Chat || screen == Screen.Files) && tabsWanted[tab] != false,
                 modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing),
-                enter = fadeIn(tween(200)) + slideInVertically(tween(280, easing = PageEase)) { it / 3 },
-                exit = fadeOut(tween(150)) + slideOutVertically(tween(280, easing = PageEase)) { it / 3 },
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(150)),
             ) {
-                MainTabs(tab) { chat.onIntent(ChatIntent.ShowFiles(it == MainTab.Files)) }
+                CompositionLocalProvider(LocalTabsMorph provides TabsMorph(shared, this)) {
+                    MainTabs(tab) { chat.onIntent(ChatIntent.ShowFiles(it == MainTab.Files)) }
+                }
             }
             // The app-open check found a newer version: one notice over the chat or files.
             settings.state.updateNotice?.takeIf { settings.state.onboarded && hasAccess && !s.showSettings }?.let { info ->
@@ -170,6 +178,7 @@ fun AgentScreen(
                     }
                 }
             }
+        }
         }
     }
 }
