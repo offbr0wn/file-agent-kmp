@@ -31,7 +31,8 @@ interface ChatSession {
 
     fun send(text: String, images: List<String>)
 
-    fun planDone(outcome: String, note: String)
+    /** [noteStatus] is saved on the result note, e.g. [undoTag] so its change can be undone from it. */
+    fun planDone(outcome: String, note: String, noteStatus: String = "")
 
     fun setPicked(index: Int, picked: List<String>)
 
@@ -55,7 +56,7 @@ class RunnerSession(private val runner: AgentRunner) : ChatSession {
         runner.send(text, images)
     }
 
-    override fun planDone(outcome: String, note: String) = runner.planDone(outcome, note)
+    override fun planDone(outcome: String, note: String, noteStatus: String) = runner.planDone(outcome, note, noteStatus)
 
     override fun setPicked(index: Int, picked: List<String>) = runner.setPicked(index, picked)
 

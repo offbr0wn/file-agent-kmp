@@ -62,6 +62,12 @@ class ComponentSnapshotTest {
     }
 
     @Test
+    fun chatResultUndo() = snap("chat_result_undo") { NoteRow("Moved 4", onUndo = {}) }
+
+    @Test
+    fun chatResultUndoDark() = snap("chat_result_undo_dark", dark = true) { NoteRow("3 in bin", onUndo = {}) }
+
+    @Test
     fun chatUserBubble() = snap("chat_user_bubble") {
         UserBubble("Sort my Downloads folder by type, please")
     }

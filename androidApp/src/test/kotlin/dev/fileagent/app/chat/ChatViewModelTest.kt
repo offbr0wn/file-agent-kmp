@@ -60,8 +60,11 @@ class ChatViewModelTest {
             sent += text
         }
 
-        override fun planDone(outcome: String, note: String) {
+        var noteStatus = ""
+
+        override fun planDone(outcome: String, note: String, noteStatus: String) {
             done = outcome to note
+            this.noteStatus = noteStatus
             state.update { it.copy(plan = null) }
         }
 
@@ -316,6 +319,29 @@ class ChatViewModelTest {
         assertEquals(listOf(second, first), undone)
         assertEquals(listOf("Undid it", "Undid it"), session.notes)
         assertTrue(vm.state.value.undo.isEmpty())
+    }
+
+    @Test fun `the result of a change offers Undo while it is the newest change`() {
+        val vm = vm()
+        session.showQuickPlan("tidy", Plan("tidy", "Tidy", listOf(PlannedAction.Move("Downloads/a", "Downloads/A/a", "x"))))
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.ApplyPlan)
+        assertEquals(undoTag(1), session.noteStatus)
+        assertEquals(1L, undoableChange(session.noteStatus, vm.state.value.undo))
+
+        // Something newer (e.g. a change in Files) hides it, and a stale tap does nothing.
+        undo.add(UndoBatch("files", 2, listOf(PlannedAction.Move("Downloads/b", "Downloads/c", "x"))))
+        scope.advanceUntilIdle()
+        assertNull(undoableChange(session.noteStatus, vm.state.value.undo))
+        vm.send(ChatIntent.UndoChange(1))
+        assertNull(files.undone)
+
+        // Once the newer one is undone, the chat's Undo puts its own change back.
+        vm.send(ChatIntent.UndoLast)
+        vm.send(ChatIntent.UndoChange(1))
+        assertEquals(1L, files.undone?.appliedAtMillis)
+        assertTrue(vm.state.value.undo.isEmpty())
+        assertNull(undoableChange(session.noteStatus, vm.state.value.undo))
     }
 
     @Test fun `a plan that changed nothing is not offered for undo`() {
