@@ -162,7 +162,7 @@ internal fun Composer(
         if (showPlaces) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.End) {
                 Row(
-                    Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill).background(c.card.copy(alpha = 0.9f)).border(1.dp, c.stroke, SuiShape.pill)
+                    Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill).background(c.card.copy(alpha = 0.85f)).border(1.dp, c.stroke, SuiShape.pill)
                         .clickable(enabled = enabled, onClick = onFolders).padding(start = 12.dp, end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -191,7 +191,7 @@ internal fun Composer(
                 Spacer(Modifier.width(8.dp))
             }
             Column(
-                Modifier.weight(1f).clip(shape).background(c.card.copy(alpha = 0.9f)).border(1.dp, c.stroke, shape)
+                Modifier.weight(1f).clip(shape).background(c.card.copy(alpha = 0.85f)).border(1.dp, c.stroke, shape)
                     .padding(8.dp),
             ) {
                 if (images.isNotEmpty()) {
