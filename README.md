@@ -116,7 +116,7 @@ Files move  →  an undo record is saved
 ### Build
 
 ```bash
-./gradlew :shared:testDebugUnitTest   # tests, with a fake AI and fake file system
+./gradlew :shared:testAndroidHostTest   # tests, with a fake AI and fake file system
 ./gradlew :androidApp:assembleRelease # the APK
 ```
 

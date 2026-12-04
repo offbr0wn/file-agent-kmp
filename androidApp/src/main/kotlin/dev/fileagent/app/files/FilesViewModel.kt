@@ -38,7 +38,7 @@ class FilesViewModel(
             is FilesIntent.Browse -> browse(intent.path)
             FilesIntent.Back -> when {
                 current.picking -> setState { copy(picked = emptySet()) }
-                current.atRoot && current.searching -> setState { copy(query = "", find = null, found = null) }
+                current.atRoot && current.searching -> setState { copy(query = "", find = null, found = null, everywhere = false) }
                 current.atRoot -> sendEffect(FilesEffect.Close)
                 else -> browse(current.path.substringBeforeLast('/', ""))
             }
@@ -71,10 +71,21 @@ class FilesViewModel(
                 refreshFound()
             }
             is FilesIntent.Find -> {
-                setState { copy(find = if (find == intent.filter) null else intent.filter) }
-                refreshFound()
+                setState { copy(find = if (find == intent.filter) null else intent.filter, everywhere = false) }
+                walkScope()
             }
-            FilesIntent.ClearSearch -> setState { copy(query = "", find = null, found = null) }
+            FilesIntent.ClearSearch -> {
+                setState { copy(query = "", find = null, found = null, everywhere = false) }
+                walkScope()
+            }
+            is FilesIntent.SetScope -> if (intent.names != current.scope) {
+                setState { copy(scope = intent.names, everywhere = false) }
+                walkScope()
+            }
+            FilesIntent.LookEverywhere -> {
+                setState { copy(everywhere = true) }
+                walkScope()
+            }
             FilesIntent.SharePicked -> {
                 val files = current.entries.orEmpty().filter { !it.isDir && it.path in current.picked }.map { it.path }
                 if (files.isNotEmpty()) {
@@ -85,40 +96,78 @@ class FilesViewModel(
         }
     }
 
-    /** Every file in every place, for search, quick filters and Recently added. */
-    private var index: List<FileEntry> = emptyList()
+    /** Every file in each place looked through so far, by place name, for search, quick filters and Recently added. */
+    private val index = mutableMapOf<String, List<FileEntry>>()
+    private val walking = mutableSetOf<String>()
+    private var places: List<FileEntry> = emptyList()
     private var indexedAt = 0L
 
-    /** Looks through the places again when the home opens and the last look is over a minute old. */
-    private fun loadHome(places: List<FileEntry>) {
-        if (now() - indexedAt < INDEX_MAX_AGE_MS && indexedAt > 0) return
+    /** Bumped when [index] is thrown away, so a walk that was still running doesn't fill it with old files. */
+    private var generation = 0
+
+    /**
+     * Counts what is in each place, and looks through the places search uses again when the home
+     * opens and the last look is over a minute old. Places that aren't ticked aren't walked at all.
+     */
+    private fun loadHome(found: List<FileEntry>) {
+        places = found
+        setState { copy(placeNames = found.map { it.name }) }
+        if (indexedAt > 0 && now() - indexedAt < INDEX_MAX_AGE_MS) {
+            walkScope()
+            return
+        }
         indexedAt = now()
-        setState { copy(indexing = true) }
+        index.clear()
+        walking.clear()
+        generation++
         viewModelScope.launch {
             val counts = mutableMapOf<String, Int>()
-            val all = mutableListOf<FileEntry>()
-            for (place in places) {
-                val (count, files) = withContext(io) {
-                    runCatching { repo.list(place.path).size }.getOrNull() to repo.walk(place.path, WALK_MAX)
-                }
-                count?.let { counts[place.name] = it }
-                all += files
-                index = all.toList()
-                setState { copy(counts = counts.toMap(), recent = index.sortedByDescending { it.modifiedMillis }.take(RECENT)) }
-                refreshFound()
+            for (place in found) {
+                withContext(io) { runCatching { repo.list(place.path).size }.getOrNull() }?.let { counts[place.name] = it }
+                setState { copy(counts = counts.toMap()) }
             }
-            setState { copy(indexing = false) }
+        }
+        walkScope()
+    }
+
+    /** Walks the places being looked in that haven't been walked yet, then updates what's shown. */
+    private fun walkScope() {
+        val gen = generation
+        val todo = places.filter { it.name in current.lookingIn && it.name !in index && it.name !in walking }
+        refreshShown()
+        if (todo.isEmpty()) {
+            if (walking.isEmpty()) setState { copy(indexing = false) }
+            return
+        }
+        walking += todo.map { it.name }
+        setState { copy(indexing = true) }
+        viewModelScope.launch {
+            for (place in todo) {
+                val files = withContext(io) { repo.walk(place.path, WALK_MAX) }
+                if (gen != generation) return@launch
+                walking -= place.name
+                index[place.name] = files
+                refreshShown()
+            }
+            setState { copy(indexing = walking.isNotEmpty()) }
         }
     }
 
-    private fun refreshFound() {
+    /** Recently added and the search results, from the places being looked in. */
+    private fun refreshShown() {
+        val looked = current.lookingIn.flatMap { index[it].orEmpty() }
+        setState { copy(recent = looked.sortedByDescending { it.modifiedMillis }.take(RECENT)) }
+        refreshFound(looked)
+    }
+
+    private fun refreshFound(looked: List<FileEntry> = current.lookingIn.flatMap { index[it].orEmpty() }) {
         val st = current
         if (!st.searching) {
             setState { copy(found = null) }
             return
         }
         val words = st.query.trim().lowercase()
-        var hits = index.filter { words.isEmpty() || words in it.name.lowercase() }
+        var hits = looked.filter { words.isEmpty() || words in it.name.lowercase() }
         hits = when (val f = st.find) {
             null -> hits.sortedByDescending { it.modifiedMillis }
             FindFilter.BigFiles -> hits.filter { it.sizeBytes >= BIG_FILE }.sortedByDescending { it.sizeBytes }

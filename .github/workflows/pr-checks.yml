@@ -94,7 +94,7 @@ jobs:
       # so it is fetched with retries and kept in the Gradle cache above.
       - run: chmod +x gradlew
       - name: Run unit tests
-        run: .github/scripts/gradle-retry.sh :shared:testDebugUnitTest :androidApp:testGithubDebugUnitTest --continue
+        run: .github/scripts/gradle-retry.sh :shared:testAndroidHostTest :androidApp:testGithubDebugUnitTest --continue
       - uses: actions/upload-artifact@v5
         if: failure()
         with:
