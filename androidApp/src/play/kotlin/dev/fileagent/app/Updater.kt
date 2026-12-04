@@ -1,9 +1,7 @@
 package dev.fileagent.app
 
 import android.app.Activity
-import android.app.Application
 import android.content.Context
-import android.os.Bundle
 import com.google.android.gms.tasks.Task
 import com.google.android.play.core.appupdate.AppUpdateInfo
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
@@ -14,9 +12,9 @@ import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.InstallErrorCode
 import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
+import io.sentry.Sentry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
-import java.lang.ref.WeakReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -27,10 +25,6 @@ import kotlin.coroutines.resumeWithException
  */
 class Updater(private val context: Context) {
     private val manager by lazy { AppUpdateManagerFactory.create(context) }
-
-    init {
-        (context.applicationContext as? Application)?.let(::trackActivities)
-    }
 
     /** A restart finishes the update. */
     val restartsToInstall = true
@@ -64,14 +58,18 @@ class Updater(private val context: Context) {
             when (state.installStatus()) {
                 InstallStatus.DOWNLOADED -> done.complete(true)
                 InstallStatus.CANCELED -> done.complete(false)
-                InstallStatus.FAILED -> done.completeExceptionally(IllegalStateException("The download didn't finish. Try again."))
+                InstallStatus.FAILED -> {
+                    val e = IllegalStateException("The download didn't finish. Try again. (Play error ${state.installErrorCode()})")
+                    Sentry.captureException(e)
+                    done.completeExceptionally(e)
+                }
             }
         }
         manager.registerListener(listener)
         try {
             val busy = now.installStatus() == InstallStatus.DOWNLOADING || now.installStatus() == InstallStatus.PENDING
             if (!busy) {
-                val activity = current?.get() ?: error("Open File Agent and try again")
+                val activity = CurrentActivity.get() ?: fail("Open File Agent and try again")
                 val options = AppUpdateOptions.defaultOptions(AppUpdateType.FLEXIBLE)
                 if (!now.isUpdateTypeAllowed(options)) error("Update from the Play Store instead")
                 val answer = manager.startUpdateFlow(now, activity, options).await()
@@ -91,42 +89,18 @@ class Updater(private val context: Context) {
     private suspend fun playInfo(): AppUpdateInfo = try {
         manager.appUpdateInfo.await()
     } catch (e: InstallException) {
+        // Sent to crash reports so a failing check can be traced (error code only, nothing personal).
+        Sentry.captureException(e)
         if (e.errorCode == InstallErrorCode.ERROR_APP_NOT_OWNED) error("Install File Agent from Google Play to get updates")
         error("Can't reach Google Play right now")
     }
+}
 
-    private companion object {
-        /** The activity on screen, for Play's update sheet. */
-        @Volatile var current: WeakReference<Activity>? = null
-
-        @Volatile var tracking = false
-
-        fun trackActivities(app: Application) {
-            if (tracking) return
-            tracking = true
-            app.registerActivityLifecycleCallbacks(
-                object : Application.ActivityLifecycleCallbacks {
-                    override fun onActivityResumed(activity: Activity) {
-                        current = WeakReference(activity)
-                    }
-
-                    override fun onActivityPaused(activity: Activity) {
-                        if (current?.get() === activity) current = null
-                    }
-
-                    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-
-                    override fun onActivityStarted(activity: Activity) = Unit
-
-                    override fun onActivityStopped(activity: Activity) = Unit
-
-                    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-
-                    override fun onActivityDestroyed(activity: Activity) = Unit
-                },
-            )
-        }
-    }
+/** Fails with [reason], shown to the person, and sends it to crash reports. */
+private fun fail(reason: String): Nothing {
+    val e = IllegalStateException(reason)
+    Sentry.captureException(e)
+    throw e
 }
 
 private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
