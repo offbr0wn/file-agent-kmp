@@ -8,8 +8,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.AnimatedVisibility
 import android.text.format.DateUtils
@@ -65,6 +63,7 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -108,7 +107,7 @@ internal fun ChatShell(
     ai: AiUi,
     account: AccountUi,
     settings: SettingsUi,
-    tabs: @Composable () -> Unit = {},
+    onTabsShown: (Boolean) -> Unit = {},
 ) {
     val c = LocalSui.current
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -218,14 +217,17 @@ internal fun ChatShell(
                 // Home already has the folder picker at the top.
                 showPlaces = s.items.isNotEmpty() || s.busy,
             )
+            // The bar is drawn over the whole app; here the chat only makes room for it.
+            val drawerShut = drawer.currentValue == DrawerValue.Closed && drawer.targetValue == DrawerValue.Closed
+            SideEffect { onTabsShown((!inChat || tabsShown) && drawerShut) }
             if (!inChat) {
-                tabs()
+                MainTabsSpace()
             } else {
                 AnimatedVisibility(
                     tabsShown,
-                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
-                ) { tabs() }
+                    enter = expandVertically(expandFrom = Alignment.Top),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top),
+                ) { MainTabsSpace() }
                 if (!tabsShown) MainTabsHandle { tabsShown = true }
             }
         }

@@ -1,14 +1,33 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,6 +49,33 @@ import dev.fileagent.app.viewer.ViewerIntent
 import dev.fileagent.app.viewer.ViewerViewModel
 
 internal val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+/** The top-level screens, in the order they are checked. */
+private enum class Screen { Welcome, Gate, Settings, Files, Chat }
+
+/** Same curve and length as the tab bar's sliding highlight, so the page and the bar move as one. */
+private val PageEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private const val PAGE_MS = 280
+private const val FADE_OUT_MS = 80
+
+/**
+ * Chat and Files slide a short way towards the tab you tapped (Files sits to the right of Chat)
+ * while they cross-fade. Every other change is an instant cut, as before.
+ * With the phone's "Remove animations" setting on, Compose skips straight to the end.
+ */
+private fun pageTransition(from: Screen, to: Screen): ContentTransform {
+    val tabs = setOf(Screen.Chat, Screen.Files)
+    if (from !in tabs || to !in tabs) return EnterTransition.None togetherWith ExitTransition.None
+    val dir = if (to == Screen.Files) 1 else -1
+    val nudge = { width: Int -> (width * 0.08f).toInt().coerceAtMost(96) }
+    return (
+        slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { dir * nudge(it) } +
+            fadeIn(tween(PAGE_MS - FADE_OUT_MS, delayMillis = FADE_OUT_MS, easing = LinearEasing))
+        ) togetherWith (
+        slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { -dir * nudge(it) } +
+            fadeOut(tween(FADE_OUT_MS, easing = LinearEasing))
+        )
+}
 
 // ---- entry --------------------------------------------------------------------------
 
@@ -63,17 +109,37 @@ fun AgentScreen(
         LocalFileViewer provides { path -> viewer.onIntent(ViewerIntent.Open(path)) },
     ) {
         Box(Modifier.fillMaxSize().background(c.page)) {
-            val tabs: @Composable () -> Unit = {
-                MainTabs(if (s.showFiles) MainTab.Files else MainTab.Chat) { tab ->
-                    chat.onIntent(ChatIntent.ShowFiles(tab == MainTab.Files))
+            val screen = when {
+                !settings.state.onboarded -> Screen.Welcome
+                !hasAccess -> Screen.Gate
+                s.showSettings -> Screen.Settings
+                s.showFiles -> Screen.Files
+                else -> Screen.Chat
+            }
+            // Each tab says whether it wants the bar right now (hidden in a chat, while picking files...).
+            val tabsWanted = remember { mutableStateMapOf<MainTab, Boolean>() }
+            AnimatedContent(
+                targetState = screen,
+                transitionSpec = { pageTransition(initialState, targetState) },
+                label = "page",
+            ) { shown ->
+                when (shown) {
+                    Screen.Welcome -> Welcome(chat, s, ai, account, settings, hasAccess, onGrantAccess)
+                    Screen.Gate -> Gate(onGrantAccess)
+                    Screen.Settings -> SettingsScreen(chat, s, nas, ai, account, settings)
+                    Screen.Files -> FilesRoute(chat, s, nas, onTabsShown = { tabsWanted[MainTab.Files] = it })
+                    Screen.Chat -> ChatShell(chat, s, nas, ai, account, settings, onTabsShown = { tabsWanted[MainTab.Chat] = it })
                 }
             }
-            when {
-                !settings.state.onboarded -> Welcome(chat, s, ai, account, settings, hasAccess, onGrantAccess)
-                !hasAccess -> Gate(onGrantAccess)
-                s.showSettings -> SettingsScreen(chat, s, nas, ai, account, settings)
-                s.showFiles -> FilesRoute(chat, s, nas, tabs)
-                else -> ChatShell(chat, s, nas, ai, account, settings, tabs)
+            // One bar over both tabs, so it stays still while the page under it changes.
+            val tab = if (screen == Screen.Files) MainTab.Files else MainTab.Chat
+            AnimatedVisibility(
+                visible = (screen == Screen.Chat || screen == Screen.Files) && tabsWanted[tab] != false,
+                modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing),
+                enter = fadeIn(tween(200)) + slideInVertically(tween(280, easing = PageEase)) { it / 3 },
+                exit = fadeOut(tween(150)) + slideOutVertically(tween(280, easing = PageEase)) { it / 3 },
+            ) {
+                MainTabs(tab) { chat.onIntent(ChatIntent.ShowFiles(it == MainTab.Files)) }
             }
             // The app-open check found a newer version: one notice over the chat or files.
             settings.state.updateNotice?.takeIf { settings.state.onboarded && hasAccess && !s.showSettings }?.let { info ->
