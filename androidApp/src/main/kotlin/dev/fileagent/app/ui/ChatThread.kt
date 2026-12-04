@@ -68,6 +68,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fileagent.app.ChatItem
@@ -81,7 +82,15 @@ import dev.fileagent.app.settings.SettingsIntent
 // ---- thread --------------------------------------------------------------------------
 
 @Composable
-internal fun Thread(chat: ChatUi, s: ChatState, account: AccountUi, settings: SettingsUi, speak: ((String) -> Unit)?) {
+internal fun Thread(
+    chat: ChatUi,
+    s: ChatState,
+    account: AccountUi,
+    settings: SettingsUi,
+    speak: ((String) -> Unit)?,
+    /** Room under the last message for the message box floating over the chat. */
+    bottom: Dp = 0.dp,
+) {
     val list = rememberLazyListState()
     val pendingIndex = s.items.indexOfLast { it.kind == "plan" && it.status == "pending" }
     val openPlan = s.plan
@@ -97,7 +106,7 @@ internal fun Thread(chat: ChatUi, s: ChatState, account: AccountUi, settings: Se
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = SuiSpace.page, vertical = SuiSpace.inner),
+        contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = SuiSpace.inner, bottom = SuiSpace.inner + bottom),
         verticalArrangement = Arrangement.spacedBy(SuiSpace.pad),
     ) {
         // One reply per turn: the AI's texts between two user messages are shown together, once.

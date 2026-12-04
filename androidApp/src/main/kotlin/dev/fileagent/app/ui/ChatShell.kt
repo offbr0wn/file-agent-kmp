@@ -76,6 +76,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fileagent.app.FoundNas
@@ -174,24 +178,47 @@ internal fun ChatShell(
                     null
                 },
             )
+            // The message box floats over the chat, which scrolls on behind it, under a soft fade.
+            val density = LocalDensity.current
+            var composerHeight by remember { mutableStateOf(0.dp) }
             Box(Modifier.weight(1f)) {
                 if (s.items.isEmpty() && !s.busy) {
-                    Home(chat, s, nas, settings, onSend = { send(it, emptyList()) }, onQuick = ::quick, onFolders = { showFolders = true })
+                    Home(
+                        chat,
+                        s,
+                        nas,
+                        settings,
+                        onSend = { send(it, emptyList()) },
+                        onQuick = ::quick,
+                        onFolders = { showFolders = true },
+                        bottom = composerHeight,
+                    )
                 } else {
-                    Thread(chat, s, account, settings, speak)
+                    Thread(chat, s, account, settings, speak, bottom = composerHeight)
+                }
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .onSizeChanged { composerHeight = with(density) { it.height.toDp() } },
+                ) {
+                    // Fades the chat out under the box, so text doesn't clash with it.
+                    Box(
+                        Modifier.matchParentSize().background(
+                            Brush.verticalGradient(0f to c.page.copy(alpha = 0f), 0.55f to c.page.copy(alpha = 0.9f), 1f to c.page),
+                        ),
+                    )
+                    Composer(
+                        s = s,
+                        placeholder = stringResource(if (s.plan != null) R.string.chat_ask_about_this_plan else R.string.chat_ask_file_agent),
+                        onSend = ::send,
+                        onFolders = { showFolders = true },
+                        onSwitchModel = ::switchToVision,
+                        // Home already has the folder picker at the top.
+                        showPlaces = s.items.isNotEmpty() || s.busy,
+                        // The Chat/Files pill shrinks to a round Files button beside the message box.
+                        leading = { MainTabsButton { chat.onIntent(ChatIntent.ShowFiles(true)) } },
+                    )
                 }
             }
-            Composer(
-                s = s,
-                placeholder = stringResource(if (s.plan != null) R.string.chat_ask_about_this_plan else R.string.chat_ask_file_agent),
-                onSend = ::send,
-                onFolders = { showFolders = true },
-                onSwitchModel = ::switchToVision,
-                // Home already has the folder picker at the top.
-                showPlaces = s.items.isNotEmpty() || s.busy,
-                // The Chat/Files pill shrinks to a round Files button beside the message box.
-                leading = { MainTabsButton { chat.onIntent(ChatIntent.ShowFiles(true)) } },
-            )
             // The floating pill is for Files; the chat has its round button instead.
             SideEffect { onTabsShown(false) }
         }
@@ -365,6 +392,8 @@ private fun Home(
     onSend: (String) -> Unit,
     onQuick: () -> Unit,
     onFolders: () -> Unit,
+    /** Room at the end for the message box floating over the screen. */
+    bottom: Dp = 0.dp,
 ) {
     val c = LocalSui.current
     val place = s.chatPlaces.firstOrNull()
@@ -379,7 +408,8 @@ private fun Home(
     DisposableEffect(Unit) { onDispose { nasUi.onIntent(NasIntent.StopScan) } }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = SuiSpace.page, vertical = 8.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = SuiSpace.page, end = SuiSpace.page, top = 8.dp, bottom = 8.dp + bottom),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         // Hello, and where we are (tap to change folder)
