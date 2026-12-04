@@ -110,6 +110,10 @@ fun FilesRoute(
             nas.onIntent(NasIntent.CheckOnline)
         }
     }
+    // Search and quick filters only look in the folders ticked for the chat.
+    LaunchedEffect(s.chatPlaces) { vm.onIntent(FilesIntent.SetScope(s.chatPlaces)) }
+    var showFolders by rememberSaveable { mutableStateOf(false) }
+    if (showFolders) FoldersSheet(chat, s, nas, forFiles = true) { showFolders = false }
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(vm) {
         vm.effects.collect { effect ->
@@ -132,6 +136,7 @@ fun FilesRoute(
         onView = LocalFileViewer.current,
         localFile = chat.localFileFor,
         tabs = tabs,
+        onChooseFolders = { showFolders = true },
     )
 }
 
@@ -149,6 +154,7 @@ fun FilesScreen(
     onView: (String) -> Unit,
     localFile: (String) -> java.io.File?,
     tabs: @Composable () -> Unit = {},
+    onChooseFolders: () -> Unit = {},
 ) {
     val c = LocalSui.current
     val atRoot = s.atRoot
@@ -248,7 +254,7 @@ fun FilesScreen(
         val entries = s.shown
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                atRoot && !picking -> FilesHome(s, places, nasOffline, onIntent, onView, localFile)
+                atRoot && !picking -> FilesHome(s, places, nasOffline, onIntent, onView, localFile, onChooseFolders)
                 entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.textSoft, trackColor = c.tile)
                 entries.isEmpty() -> Text(
                     when {
