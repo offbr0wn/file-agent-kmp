@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -24,14 +23,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -364,24 +361,13 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
             }
             Column {
                 SectionLabel(stringResource(R.string.settings_app))
-                if (settings.state.update != null) {
-                    UpdateCard(settings)
-                } else {
-                    ListCard {
-                        SettingRow(stringResource(R.string.settings_version), settings.state.appVersion, chevron = false)
-                        // The Play version is updated by Google Play, so it has no update button.
-                        if (dev.fileagent.app.BuildConfig.SELF_UPDATE) {
-                            ListDivider(inset = SuiSpace.pad)
-                            SettingRow(
-                                stringResource(R.string.settings_check_for_updates),
-                                settings.state.updateStatus.orEmpty(),
-                                enabled = !settings.state.updateBusy,
-                            ) {
-                                settings.onIntent(SettingsIntent.CheckUpdate())
-                            }
-                        }
-                    }
-                }
+                AppUpdateSection(
+                    version = settings.state.appVersion,
+                    step = settings.state.update,
+                    autoCheck = settings.state.autoCheckUpdates,
+                    restartsToInstall = settings.state.restartsToInstall,
+                    onIntent = settings.onIntent,
+                )
             }
             Column {
                 SectionLabel(stringResource(R.string.settings_memory))
@@ -724,39 +710,4 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
         },
         dismissButton = { PillButton(stringResource(R.string.settings_close), onClose, small = true) },
     )
-}
-
-/** A newer build is ready: what changed, and one button to get it. */
-@Composable
-internal fun UpdateCard(settings: SettingsUi) {
-    val c = LocalSui.current
-    val info = settings.state.update ?: return
-    Column(
-        Modifier.fillMaxWidth().clip(SuiShape.card).background(c.brandLighter).padding(SuiSpace.pad),
-        verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.ArrowUpward, null, tint = c.brandDark, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.settings_update_ready), style = SuiType.label, color = c.brandDark, modifier = Modifier.weight(1f))
-            Text(
-                stringResource(R.string.settings_build_mb, info.build, info.bytes / (1024 * 1024)),
-                style = SuiType.bodySm,
-                color = c.brandDark,
-            )
-        }
-        val firstLine = info.notes.lineSequence().firstOrNull { it.isNotBlank() }
-        if (firstLine != null) Text(firstLine, style = SuiType.bodySm, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        settings.state.updateStatus?.let { Text(it, style = SuiType.labelSm, color = c.textSub) }
-        if (settings.state.updateBusy) {
-            LinearProgressIndicator(
-                Modifier.fillMaxWidth().height(4.dp).clip(SuiShape.pill),
-                color = c.brand,
-                trackColor = c.tile,
-            )
-        }
-        PillButton(stringResource(R.string.settings_update), {
-            settings.onIntent(SettingsIntent.InstallUpdate)
-        }, Modifier.fillMaxWidth(), primary = true, enabled = !settings.state.updateBusy)
-    }
 }

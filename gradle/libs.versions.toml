@@ -13,6 +13,7 @@ smbj = "0.13.0"
 smbjRpc = "0.12.13"
 litertlm = "0.20.0"
 billing = "8.0.0"
+appUpdate = "2.1.0"
 credentials = "1.5.0"
 googleid = "1.1.1"
 sentry = "8.66.0"
@@ -53,6 +54,7 @@ credentials-play = { module = "androidx.credentials:credentials-play-services-au
 sentry-android-core = { module = "io.sentry:sentry-android-core", version.ref = "sentry" }
 sentry-android-ndk = { module = "io.sentry:sentry-android-ndk", version.ref = "sentry" }
 billing = { module = "com.android.billingclient:billing", version.ref = "billing" }
+app-update = { module = "com.google.android.play:app-update", version.ref = "appUpdate" }
 
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }

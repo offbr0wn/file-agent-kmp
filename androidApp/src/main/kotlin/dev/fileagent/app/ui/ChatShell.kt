@@ -394,8 +394,6 @@ private fun Home(
             }
         }
 
-        settings.state.update?.let { UpdateCard(settings) }
-
         // The one big action: sort this folder now, free, no AI.
         OrangePanel {
             Text(

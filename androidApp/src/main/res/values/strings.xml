@@ -279,9 +279,22 @@
     <string name="settings_email_us_these_details_so">Email us these details so we can fix it.</string>
     <string name="settings_email_us">Email us</string>
     <string name="settings_close">Close</string>
-    <string name="settings_update_ready">Update ready</string>
-    <string name="settings_build_mb">Build %1$s · %2$s MB</string>
     <string name="settings_update">Update</string>
+    <string name="update_new_version_ready">New version ready</string>
+    <string name="update_new_version_note">Takes about a minute. You can keep using the app while it downloads.</string>
+    <string name="update_downloading">Downloading update</string>
+    <string name="update_keep_using">You can keep using the app.</string>
+    <string name="update_downloaded">Update downloaded</string>
+    <string name="update_restart_note">Restart File Agent to finish. Your chats stay as they are.</string>
+    <string name="update_restart">Restart to update</string>
+    <string name="update_install_note">Tap Install when Android asks. Your chats stay as they are.</string>
+    <string name="update_install">Install</string>
+    <string name="update_checking">Checking</string>
+    <string name="update_up_to_date">Up to date</string>
+    <string name="update_check_on_open">Check when the app opens</string>
+    <string name="update_check_on_open_note">Tells you when a new version is out.</string>
+    <string name="update_new_version_out">New version out</string>
+    <string name="update_later">Later</string>
 
     <string name="settings_delete_my_data_note">Deletes your File Agent AI account, messages left and cloud backup. Chats on this phone stay. You can also do this at file-agent.shashank201011.workers.dev/delete</string>
     <string name="settings_delete_my_data_warning">This deletes your File Agent AI account, messages left and cloud backup straight away. It can\'t be undone. Chats on this phone stay. A Google Play subscription is cancelled in the Play Store.</string>

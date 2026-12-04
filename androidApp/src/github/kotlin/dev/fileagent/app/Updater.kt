@@ -11,14 +11,17 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** A newer build waiting on GitHub. */
-data class UpdateInfo(val build: Int, val notes: String, val url: String, val bytes: Long)
-
 /**
  * In-app updates from the project's GitHub releases. Each CI build is a release tagged
  * "build-<number>", and that number is also the app's version code.
  */
 class Updater(private val context: Context) {
+
+    /** Android's install screen finishes the update, not a restart. */
+    val restartsToInstall = false
+
+    /** The last downloaded APK, waiting for [finish]. */
+    private var apk: File? = null
 
     val installedBuild: Int
         get() = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt() }.getOrDefault(0)
@@ -40,16 +43,24 @@ class Updater(private val context: Context) {
             val build = o.optString("tag_name").removePrefix("build-").toIntOrNull() ?: return@withContext null
             if (build <= installedBuild) return@withContext null
             val assets = o.optJSONArray("assets") ?: return@withContext null
-            val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
+            val asset = (0 until assets.length()).map { assets.getJSONObject(it) }
                 .firstOrNull { it.optString("name").endsWith(".apk") } ?: return@withContext null
-            UpdateInfo(build, o.optString("body").trim().take(600), apk.getString("browser_download_url"), apk.optLong("size"))
+            UpdateInfo(build, o.optString("body").trim().take(600), asset.getString("browser_download_url"), asset.optLong("size"))
         } finally {
             conn.disconnect()
         }
     }
 
-    /** Downloads the APK. [onProgress] gets 0..100. */
-    suspend fun download(info: UpdateInfo, onProgress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
+    /** Downloads the APK. [onProgress] gets 0..100. True when it is ready for [finish]. */
+    suspend fun download(info: UpdateInfo, onProgress: (Int) -> Unit): Boolean {
+        apk = downloadApk(info, onProgress)
+        return true
+    }
+
+    /** Opens Android's install screen for the downloaded update. */
+    fun finish() = install(apk ?: error("Download the update first"))
+
+    private suspend fun downloadApk(info: UpdateInfo, onProgress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         // Only ever fetch from this project's GitHub releases.
         require(info.url.startsWith("https://github.com/$REPO/releases/download/")) { "Unexpected download address" }
         val dir = File(context.cacheDir, "update").apply { mkdirs() }
@@ -106,7 +117,7 @@ class Updater(private val context: Context) {
     }.getOrDefault(false)
 
     /** Hands the APK to Android's installer. Android asks the user before installing. */
-    fun install(apk: File) {
+    private fun install(apk: File) {
         if (!trusted(apk)) {
             apk.delete()
             error("This update isn't signed by File Agent. Not installing.")
