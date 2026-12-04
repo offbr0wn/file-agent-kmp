@@ -200,7 +200,8 @@ class ChatViewModel(
                     }
                 }
             }
-            undoHistory.add(result.batch)
+            // A plan where every step failed changed nothing: don't offer to undo it.
+            if (result.batch.changesFiles) undoHistory.add(result.batch)
             val binned = result.batch.done.count { it is PlannedAction.Move && "$BIN_FOLDER/" in it.to }
             val moved = result.batch.done.count { it !is PlannedAction.Mkdir } - binned
             val why = result.failures.firstOrNull()?.second?.take(90)
@@ -220,10 +221,9 @@ class ChatViewModel(
         fileWork.run(label, onFailure = { setState { copy(applying = null) } }, block)
 
     private fun undoLast() {
-        val last = undoHistory.last ?: return
-        fileJob("Putting files back…") {
+        val last = undoHistory.takeLast() ?: return
+        fileWork.run("Putting files back…", onFailure = { undoHistory.add(last) }) {
             val problems = withContext(io) { files.undo(last) }
-            undoHistory.dropLast()
             val note = if (problems.isEmpty()) "Undid it" else "Undid it, ${problems.size} stuck"
             session.addNote(note)
             note

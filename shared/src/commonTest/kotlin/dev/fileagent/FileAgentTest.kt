@@ -40,6 +40,11 @@ class FakeFs(files: List<String>, dirs: List<String> = emptyList()) : FileSystem
         check(!exists(to))
         check(fileSet.remove(from))
         fileSet += to
+        dirSet += parentOf(to)
+    }
+    override fun removeEmptyFolder(path: String): Boolean {
+        if (path !in dirSet || (fileSet + dirSet).any { it.startsWith("$path/") }) return false
+        return dirSet.remove(path)
     }
 }
 
@@ -184,5 +189,58 @@ class FileAgentTest {
 
         exec.undo(result.batch)
         assertTrue("Download/old.apk" in fs.fileSet)
+        assertTrue(!fs.exists("Download/FileAgent Bin"), "the bin folder Undo emptied is taken away")
+    }
+
+    @Test
+    fun undoTakesAwayFoldersTheChangeMadeButKeepsOthers() {
+        val fs = FakeFs(listOf("Download/cv.pdf", "Download/bill.pdf", "Download/Old/x.txt"))
+        val plan = dev.fileagent.agent.Plan(
+            "sort",
+            "Sort",
+            listOf(
+                PlannedAction.Mkdir("Download/Docs/Letters", "new"),
+                PlannedAction.Mkdir("Download/Old", "already there"),
+                PlannedAction.Move("Download/cv.pdf", "Download/Docs/Letters/cv.pdf", "pdf"),
+                PlannedAction.Move("Download/bill.pdf", "Download/Old/bill.pdf", "pdf"),
+            ),
+        )
+        val exec = PlanExecutor(fs)
+        val result = exec.apply(plan, 0)
+        assertEquals(listOf("Download/Docs/Letters", "Download/Docs"), result.batch.createdDirs)
+
+        assertTrue(exec.undo(result.batch).isEmpty())
+        assertTrue("Download/cv.pdf" in fs.fileSet && "Download/bill.pdf" in fs.fileSet)
+        assertTrue(!fs.exists("Download/Docs/Letters") && !fs.exists("Download/Docs"))
+        assertTrue(fs.exists("Download/Old"), "a folder that was already there stays")
+    }
+
+    @Test
+    fun undoKeepsAMadeFolderThatHoldsNewFiles() {
+        val fs = FakeFs(listOf("Download/cv.pdf"))
+        val plan = dev.fileagent.agent.Plan(
+            "sort",
+            "Sort",
+            listOf(PlannedAction.Move("Download/cv.pdf", "Download/Docs/cv.pdf", "pdf")),
+        )
+        val exec = PlanExecutor(fs)
+        val result = exec.apply(plan, 0)
+        fs.fileSet += "Download/Docs/new.txt" // the user saved something there since
+        exec.undo(result.batch)
+        assertTrue("Download/cv.pdf" in fs.fileSet)
+        assertTrue("Download/Docs/new.txt" in fs.fileSet)
+    }
+
+    @Test
+    fun aPlanWhereEverythingFailedHasNothingToUndo() {
+        val fs = FakeFs(listOf("Download/cv.pdf"))
+        val plan = dev.fileagent.agent.Plan(
+            "sort",
+            "Sort",
+            listOf(PlannedAction.Move("Download/gone.pdf", "Download/cv.pdf", "pdf")),
+        )
+        val result = PlanExecutor(fs).apply(plan, 0)
+        assertEquals(1, result.failures.size)
+        assertTrue(!result.batch.changesFiles)
     }
 }

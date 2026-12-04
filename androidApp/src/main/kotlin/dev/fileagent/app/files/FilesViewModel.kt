@@ -187,7 +187,7 @@ class FilesViewModel(
                 repo.apply(actions, now()) { i, n -> if (n > 1) setState { copy(busy = "$verb ${i + 1} of $n") } }
             }
             val done = result.batch.done.size
-            if (done > 0) undo.add(result.batch)
+            if (result.batch.changesFiles) undo.add(result.batch)
             val why = result.failures.firstOrNull()?.second?.take(90)
             setState {
                 copy(
@@ -208,11 +208,13 @@ class FilesViewModel(
     }
 
     private fun undoLast() {
-        val last = undo.last ?: return
+        val last = undo.takeLast() ?: return
         indexedAt = 0L
-        work.run("Putting files back…", onFailure = { setState { copy(busy = null) } }) {
+        work.run("Putting files back…", onFailure = {
+            undo.add(last)
+            setState { copy(busy = null) }
+        }) {
             val problems = withContext(io) { repo.undo(last) }
-            undo.dropLast()
             setState { copy(note = null) }
             browse(current.path)
             if (problems.isNotEmpty()) setState { copy(error = "${problems.size} could not be put back") }
