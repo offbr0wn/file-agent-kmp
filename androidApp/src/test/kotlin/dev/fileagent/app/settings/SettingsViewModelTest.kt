@@ -221,6 +221,17 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun recountingTheBinNeverShowsTheOldCount() {
+        send(SettingsIntent.CountBin)
+        assertEquals(3 to 300L, state.bin)
+        bin.files = 8 // files were binned from the chat meanwhile
+        vm.onIntent(SettingsIntent.CountBin)
+        assertEquals(null, state.bin)
+        scope.advanceUntilIdle()
+        assertEquals(8 to 300L, state.bin)
+    }
+
+    @Test
     fun emptyingTheBinDropsItsUndoStepsAndRecounts() {
         send(SettingsIntent.CountBin)
         assertEquals(3 to 300L, state.bin)

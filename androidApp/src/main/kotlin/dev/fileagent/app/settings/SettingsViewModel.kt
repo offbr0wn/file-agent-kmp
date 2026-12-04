@@ -147,6 +147,8 @@ class SettingsViewModel(
     }
 
     private fun countBin() {
+        // Drop the last count first, so an old "Empty" is never shown while the bin is re-read.
+        setState { copy(bin = null) }
         viewModelScope.launch {
             val info = withContext(io) { bin.count() }
             setState { copy(bin = info) }
