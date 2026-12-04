@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -265,6 +264,7 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
                                 }
                             },
                             chevron = false,
+                            oneLine = true,
                         )
                         ListDivider(inset = SuiSpace.pad)
                         if (account.state.hosted.plan == "plus") {
@@ -554,25 +554,42 @@ internal fun SettingRow(
     chevron: Boolean = true,
     color: Color? = null,
     enabled: Boolean = true,
+    /** Never wrap the value (an email): it shrinks a little to fit instead. */
+    oneLine: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val c = LocalSui.current
     var m = Modifier.fillMaxWidth().heightIn(min = SuiSpace.row)
     if (onClick != null) m = m.clickable(enabled = enabled, onClick = onClick)
+    val labelStyle = SuiType.body
+    val valueStyle = SuiType.bodySm.copy(fontSize = 15.sp)
+    val labelColor = if (!enabled) c.textSoft else color ?: c.text
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.foundation.layout.BoxWithConstraints(m.padding(horizontal = SuiSpace.pad), contentAlignment = Alignment.CenterStart) {
-        // The value never squeezes the label: it gets at most half the row and wraps there.
-        val valueMax = maxWidth / 2
+        // Label and value side by side when both fit on one line. A long value (an email,
+        // a price with details) goes under the label instead of wrapping on the right.
+        val fits = value.isEmpty() ||
+            with(density) {
+                val labelW = measurer.measure(label, labelStyle).size.width.toDp()
+                val valueW = measurer.measure(value, valueStyle).size.width.toDp()
+                labelW + SuiSpace.inner + valueW + (if (chevron) 24.dp else 0.dp) <= maxWidth
+            }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = SuiType.body, color = if (!enabled) c.textSoft else color ?: c.text, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(SuiSpace.inner))
-            Text(
-                value,
-                style = SuiType.bodySm.copy(fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End),
-                color = c.textSoft,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = valueMax),
-            )
+            if (fits) {
+                Text(label, style = labelStyle, color = labelColor, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(SuiSpace.inner))
+                Text(value, style = valueStyle, color = c.textSoft, maxLines = 1)
+            } else {
+                Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                    Text(label, style = labelStyle, color = labelColor)
+                    if (oneLine) {
+                        FitText(value, style = valueStyle, color = c.textSoft)
+                    } else {
+                        Text(value, style = valueStyle, color = c.textSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
             if (chevron) {
                 Spacer(Modifier.width(4.dp))
                 Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft, modifier = Modifier.size(20.dp))
