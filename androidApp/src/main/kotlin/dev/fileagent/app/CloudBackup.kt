@@ -70,20 +70,34 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
         _state.update { it.copy(on = false, note = if (deleteCloud) "Cloud backup deleted." else null) }
     }
 
-    /** Uploads what changed since last time. Safe to call often; does nothing when off. */
-    suspend fun sync() {
-        if (!prefs.getBoolean(ON, false) || hosted.token.isBlank()) return
-        val key = backupKey() ?: return
+    /**
+     * Uploads what changed since last time. Safe to call often; does nothing when off.
+     * [manual]: the person tapped Back up now, so always say how it went, even when nothing changed.
+     */
+    suspend fun sync(manual: Boolean = false) {
+        if (!prefs.getBoolean(ON, false)) return
+        if (hosted.token.isBlank()) {
+            if (manual) note("Sign in again in Settings, Account.")
+            return
+        }
+        // A phone that lost its saved key (new screen lock, cleared Keystore) gets it again from the server.
+        val key = (if (manual) fetchKey() else backupKey()) ?: return
         if (!lock.tryLock()) return
         _state.update { it.copy(busy = true) }
         try {
-            withContext(Dispatchers.IO) { upload(key) }
-            prefs.edit().putLong(LAST, System.currentTimeMillis()).apply()
-            _state.update { it.copy(lastSync = System.currentTimeMillis(), note = null) }
+            val result = withContext(Dispatchers.IO) { upload(key) }
+            // "Last backup" is when the cloud copy last changed, not when the app last checked:
+            // checks run every time the app opens, which kept it at "0 minutes ago".
+            val last = BackupNotes.lastBackupAfterSync(prefs.getLong(LAST, 0), result.changed, System.currentTimeMillis())
+            prefs.edit().putLong(LAST, last).apply()
+            _state.update { it.copy(lastSync = last, note = if (manual) BackupNotes.backedUp(result.sent) else null) }
         } catch (e: BackupError) {
             _state.update { it.copy(note = e.message) }
-        } catch (e: Exception) {
+        } catch (e: java.io.IOException) {
             _state.update { it.copy(note = "Backup paused: no connection. It will try again.") }
+        } catch (e: Exception) {
+            report(e)
+            _state.update { it.copy(note = "Backup hit a problem. It will try again.") }
         } finally {
             _state.update { it.copy(busy = false) }
             lock.unlock()
@@ -112,7 +126,15 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
             _state.update { it.copy(on = true, note = if (n == 0) "Up to date." else "Restored $n files.") }
             n
         } catch (e: Exception) {
-            if (!quiet) _state.update { it.copy(note = (e as? BackupError)?.message ?: "Couldn't restore. Check your connection.") }
+            val text = when (e) {
+                is BackupError -> e.message
+                is java.io.IOException -> "Couldn't restore. Check your connection."
+                else -> {
+                    report(e)
+                    "Couldn't open your backup. Try again, or sign out and back in."
+                }
+            }
+            if (!quiet) _state.update { it.copy(note = text) }
             null
         } finally {
             _state.update { it.copy(busy = false) }
@@ -132,16 +154,21 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
         File(files, dir).listFiles().orEmpty().filter { it.isFile }.map { "$dir/${it.name}" to it }
     }.toMap()
 
-    private fun upload(key: ByteArray) {
+    /** How a sync went: files sent, and whether anything in the cloud changed (sent or removed). */
+    private class Uploaded(val sent: Int, val changed: Boolean)
+
+    private fun upload(key: ByteArray): Uploaded {
         val local = localFiles()
         val done = doneMap()
         var changed = false
+        var sent = 0
         for ((path, f) in local) {
             val stamp = "${f.length()}:${f.lastModified()}"
             if (done[path] == stamp) continue
             put(name(key, path), seal(key, f.readBytes(), name(key, path)))
             done[path] = stamp
             changed = true
+            sent++
             saveDone(done) // so a cut-off sync carries on where it stopped
         }
         for (path in done.keys - local.keys) {
@@ -159,6 +186,7 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
             val o = JSONObject(call("GET", "/v1/backup").second)
             _state.update { it.copy(used = o.optLong("used"), quota = o.optLong("quota")) }
         }
+        return Uploaded(sent, changed)
     }
 
     private fun download(key: ByteArray): Int {
@@ -184,8 +212,6 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
             n++
         }
         saveDone(done)
-        prefs.edit().putLong(LAST, System.currentTimeMillis()).apply()
-        _state.update { it.copy(lastSync = System.currentTimeMillis()) }
         return n
     }
 
@@ -268,6 +294,11 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
 
     private fun note(text: String) = _state.update { it.copy(note = text) }
 
+    /** Sends an unexpected backup failure to crash reports, so it can be fixed. Never the file names. */
+    private fun report(e: Exception) {
+        runCatching { io.sentry.Sentry.captureException(e) }
+    }
+
     private fun call(method: String, path: String, body: ByteArray? = null): Pair<Int, String> =
         callBytes(method, path, body).let { it.first to String(it.second) }
 
@@ -302,6 +333,21 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
 
         private fun b64d(s: String) = Base64.decode(s, Base64.NO_WRAP)
     }
+}
+
+/** What the backup card says after Back up now. */
+object BackupNotes {
+    fun backedUp(sent: Int): String = when (sent) {
+        0 -> "All backed up. Nothing new to send."
+        1 -> "Backed up 1 new file."
+        else -> "Backed up $sent new files."
+    }
+
+    /** The new "Last backup" time after a sync: moves only when the cloud copy changed, or on the first one. */
+    fun lastBackupAfterSync(previous: Long, changed: Boolean, now: Long): Long = if (changed || previous == 0L) now else previous
+
+    /** "Last backup: just now" rather than "0 minutes ago". [relative] is the phone's own wording. */
+    fun lastBackup(at: Long, now: Long, relative: () -> String): String = if (now - at in 0 until 60_000) "just now" else relative()
 }
 
 /**
