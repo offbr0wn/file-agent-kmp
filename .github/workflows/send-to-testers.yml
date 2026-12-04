@@ -1,8 +1,12 @@
-# Sends the newest Alpha draft to Google for review with a plain-language "What's new"
-# (needs GOOGLE_PLAY_SA). build-apk.yml already does this after every merge; run this by hand
-# if that step failed, or to re-send.
+# Sends the newest build (the latest build-<n> GitHub release) to Alpha testers through Google's
+# review, with a plain-language "What's new" (needs GOOGLE_PLAY_SA). build-apk.yml tries this
+# after every merge; when Google was still reviewing an earlier build, that build waited, and
+# this hourly run sends the newest one once the review is done. Does nothing if Play already
+# has the newest build or a review is still going.
 name: Send to testers
 on:
+  schedule:
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -25,7 +29,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install --quiet google-auth requests
-      - name: Send the newest Alpha draft for review
+      - name: Send the newest build for review
         env:
           GOOGLE_PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
