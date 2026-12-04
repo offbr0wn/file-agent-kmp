@@ -20,6 +20,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -166,7 +171,12 @@ internal fun ChatShell(
             }
         },
     ) {
-        Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding().imePadding()) {
+        // The chat runs to the very bottom edge (under the gesture bar); only the top bar and the
+        // message box keep clear of the system bars and the keyboard.
+        Column(
+            Modifier.fillMaxSize().background(c.page)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+        ) {
             TopBar(
                 title = if (s.items.isEmpty()) "" else s.title,
                 onMenu = { scope.launch { drawer.open() } },
@@ -196,16 +206,13 @@ internal fun ChatShell(
                 } else {
                     Thread(chat, s, account, settings, speak, bottom = composerHeight)
                 }
+                // A light fade under the box: the chat stays visible as it scrolls behind it.
                 Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .onSizeChanged { composerHeight = with(density) { it.height.toDp() } },
+                        .onSizeChanged { composerHeight = with(density) { it.height.toDp() } }
+                        .background(Brush.verticalGradient(0f to c.page.copy(alpha = 0f), 1f to c.page.copy(alpha = 0.7f)))
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
                 ) {
-                    // Fades the chat out under the box, so text doesn't clash with it.
-                    Box(
-                        Modifier.matchParentSize().background(
-                            Brush.verticalGradient(0f to c.page.copy(alpha = 0f), 0.55f to c.page.copy(alpha = 0.9f), 1f to c.page),
-                        ),
-                    )
                     Composer(
                         s = s,
                         placeholder = stringResource(if (s.plan != null) R.string.chat_ask_about_this_plan else R.string.chat_ask_file_agent),
