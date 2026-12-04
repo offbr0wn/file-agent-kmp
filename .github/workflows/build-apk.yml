@@ -78,6 +78,8 @@ jobs:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
           # Crash reports (repository variable, not a secret). Empty = crash reports off.
           SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+          # Uploads the R8 mapping to Sentry so crash reports are readable. Empty = no upload.
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: .github/scripts/gradle-retry.sh :androidApp:assembleGithubRelease :androidApp:bundlePlayRelease --stacktrace
 
       # The Play version must not be able to install apps or update itself.
@@ -195,6 +197,7 @@ jobs:
             echo "| Signed for Play | ${PLAY_READY:-no} |"
             echo "| Sent to Play test | ${{ steps.play.outcome || 'skipped' }} |"
             if [ -n "${{ vars.SENTRY_DSN }}" ] || grep -q '^sentryDsn=.' gradle.properties; then echo "| Crash reports | on |"; else echo "| Crash reports | off (set sentryDsn in gradle.properties) |"; fi
+            echo "| R8 mapping to Sentry | ${{ secrets.SENTRY_AUTH_TOKEN != '' && 'uploaded' || 'off (set the SENTRY_AUTH_TOKEN secret)' }} |"
             if [ "$GITHUB_REF" = "refs/heads/main" ]; then echo "| Release | https://github.com/${GITHUB_REPOSITORY}/releases/tag/build-${GITHUB_RUN_NUMBER} |"; fi
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "${{ steps.play.outcome }}" = "failure" ]; then echo "::warning::Sending to the Play closed test failed. Check the step above."; fi

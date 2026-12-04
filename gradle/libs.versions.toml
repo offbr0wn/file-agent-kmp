@@ -16,6 +16,7 @@ billing = "8.0.0"
 credentials = "1.5.0"
 googleid = "1.1.1"
 sentry = "8.66.0"
+sentryGradle = "6.28.0"
 # Checks: code style, unit tests, screenshot tests
 ktlintGradle = "13.0.0"
 ktlint = "1.6.0"
@@ -71,3 +72,4 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintGradle" }
 roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
+sentry = { id = "io.sentry.android.gradle", version.ref = "sentryGradle" }
