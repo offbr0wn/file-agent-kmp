@@ -76,19 +76,25 @@ data class SuiColors(
     val errorDark: Color,
     val infoLighter: Color,
     val infoDark: Color,
+    /** Hairline round cards so they stand off the page (light only; dark separates by tone). */
+    val cardEdge: Color,
+    /** The chosen option in a segmented control. */
+    val segmentOn: Color,
 )
 
 // Light also uses plain neutral greys (no blue tint).
 val SuiLight = SuiColors(
-    page = Color(0xFFFAFAFA), card = Color(0xFFFFFFFF), tile = Color(0xFFF2F2F2),
-    canvas = Color(0xFFF7F7F7), recess = Color(0xFFEFEFEF), strong = Color(0xFF1A1A1A),
+    page = Color(0xFFECECEC), card = Color(0xFFFFFFFF), tile = Color(0xFFE3E3E3),
+    canvas = Color(0xFFECECEC), recess = Color(0xFFDEDEDE), strong = Color(0xFF1A1A1A),
     onStrong = Color(0xFFFFFFFF), primary = Color(0xFFD9570A), brand = Color(0xFFE5620F),
-    brandLighter = Color(0xFFFFF0E6), brandDark = Color(0xFF8A3207), sidebar = Color(0xFFF4F4F4),
+    brandLighter = Color(0xFFFFF0E6), brandDark = Color(0xFF8A3207), sidebar = Color(0xFFECECEC),
     sidebarItem = Color(0xFFFFFFFF), text = Color(0xFF1A1A1A), textSub = Color(0xFF5C5C5C),
-    textSoft = Color(0xFF6B6B6B), stroke = Color(0xFFE5E5E5), accent = Color(0xFF335CFF),
+    textSoft = Color(0xFF666666), stroke = Color(0xFFD6D6D6), accent = Color(0xFF335CFF),
     successLighter = Color(0xFFE3F7EC), successDark = Color(0xFF0B4627),
     errorLighter = Color(0xFFFFEBEC), errorDark = Color(0xFF8B1822),
     infoLighter = Color(0xFFEBF1FF), infoDark = Color(0xFF182F8B),
+    cardEdge = Color(0xFFDEDEDE),
+    segmentOn = Color(0xFFFFFFFF),
 )
 
 // Dark uses plain neutral greys (no blue tint), as chosen for the app.
@@ -102,6 +108,8 @@ val SuiDark = SuiColors(
     successLighter = Color(0x1A1FC16B), successDark = Color(0xFF3EE089),
     errorLighter = Color(0x29FB3748), errorDark = Color(0xFFFF6875),
     infoLighter = Color(0x29476CFF), infoDark = Color(0xFF97BAFF),
+    cardEdge = Color.Transparent,
+    segmentOn = Color(0xFF121212),
 )
 
 val LocalSui = staticCompositionLocalOf { SuiLight }
@@ -561,7 +569,10 @@ fun RoundTick(on: Boolean, some: Boolean = false) {
 @Composable
 fun ListCard(content: @Composable ColumnScope.() -> Unit) {
     val c = LocalSui.current
-    Column(Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card), content = content)
+    Column(
+        Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).border(1.dp, c.cardEdge, SuiShape.card),
+        content = content,
+    )
 }
 
 @Composable
