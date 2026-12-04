@@ -177,7 +177,8 @@ data class PlaceConfig(
     fun toJson(): JSONObject = JSONObject()
         .put("name", name).put("type", type).put("enabled", enabled)
         .put("localPath", localPath).put("host", host).put("share", share)
-        .put("folder", folder).put("user", user).put("password", Vault.seal(password)).put("server", server)
+        .put("folder", folder).put("user", user).put("password", Vault.seal(password).orEmpty()) // not saved if it can't be locked
+        .put("server", server)
 
     companion object {
         fun fromJson(o: JSONObject) = PlaceConfig(
@@ -488,8 +489,7 @@ class AppGraph(context: Context) {
             prefs.edit().putString("provider", v.name).commit()
         }
 
-    // NOTE: for a real release, store keys with Android Keystore-backed storage
-    // or proxy calls through your own backend instead of shipping a raw key.
+    /** The saved key for [p], unlocked. Keys are stored locked by [Vault] and only ever sent to [p] itself. */
     fun keyFor(p: Provider): String = if (p ==
         Provider.Hosted
     ) {
@@ -503,10 +503,13 @@ class AppGraph(context: Context) {
         )
     }
 
-    fun setKey(p: Provider, key: String) {
-        if (!p.ownKey) return // no key to save
+    /** Saves [key] for [p], locked. False when the phone couldn't lock it: then nothing is saved. */
+    fun setKey(p: Provider, key: String): Boolean {
+        if (!p.ownKey) return false // no key to save
+        val sealed = Vault.seal(key.trim()) ?: return false
         // commit(), not apply(): the key is on disk before this returns, even if the app is closed straight away.
-        prefs.edit().putString("api_key_${p.name}", Vault.seal(key.trim())).putString("own_key_provider", p.name).commit()
+        prefs.edit().putString("api_key_${p.name}", sealed).putString("own_key_provider", p.name).commit()
+        return true
     }
 
     /** The own-key AI the user last saved a key for, so the sheet opens on it. */
@@ -520,7 +523,10 @@ class AppGraph(context: Context) {
         Provider.ownKeyProviders.forEach { p ->
             val plain = keyFor(p)
             val raw = prefs.getString("api_key_${p.name}", null)
-            if (plain.isNotEmpty() && (raw == null || !Vault.isSealed(raw))) setKey(p, plain)
+            if (plain.isNotEmpty() && (raw == null || !Vault.isSealed(raw))) {
+                // A plain-text key the phone can't lock is removed rather than left readable.
+                if (!setKey(p, plain)) prefs.edit().remove("api_key_${p.name}").apply()
+            }
         }
         if (prefs.contains("api_key")) prefs.edit().remove("api_key").apply()
         val places = prefs.getString("places", null)

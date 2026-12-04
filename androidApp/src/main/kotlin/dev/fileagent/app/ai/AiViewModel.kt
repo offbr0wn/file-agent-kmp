@@ -79,7 +79,8 @@ class AiViewModel(private val repo: AiRepository, private val local: LocalAi, pr
 
     private fun saveKey(provider: Provider, key: String) {
         val newKey = key.isNotBlank()
-        if (newKey) settings.setKey(provider, key)
+        // A key that couldn't be locked isn't saved, so don't switch to an AI with no key.
+        if (newKey && !settings.setKey(provider, key)) return reload()
         settings.provider = provider
         synced()
         if (newKey) refreshModels(provider, null)

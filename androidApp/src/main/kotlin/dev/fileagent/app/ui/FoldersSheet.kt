@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -436,6 +438,12 @@ internal fun Field(
         shape = SuiShape.control,
         modifier = modifier,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        // A password field: the keyboard doesn't learn, suggest or sync what's typed (AI keys, NAS passwords).
+        keyboardOptions = if (secret) {
+            KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
+        } else {
+            KeyboardOptions.Default
+        },
     )
 }
 

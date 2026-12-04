@@ -31,6 +31,17 @@ class CrashScrubTest {
     }
 
     @Test
+    fun removesApiKeys() {
+        assertNoLeak("AI error 401: Incorrect API key provided: sk-proj-abc123DEF456ghi789. Check it.", "abc123", "sk-proj")
+        assertNoLeak("AI error 401: Incorrect API key provided: sk-pr*****x9Zq", "x9Zq", "sk-pr")
+        assertNoLeak("invalid x-api-key sk-ant-api03-AbCdEf123456", "AbCdEf", "sk-ant")
+        assertNoLeak("API key not valid: AIzaSyD4f9Kq-1x2y3z4w5", "AIzaSy", "D4f9Kq")
+        assertNoLeak("Invalid API Key gsk_8f7e6d5c4b3a2910 for Groq", "8f7e6d", "gsk_")
+        assertNoLeak("Bad token xai-QWERTY123456 and fa_live9876abcd", "QWERTY", "fa_live")
+        assertNoLeak("Unauthorized: Bearer a1B2c3D4e5F6g7H8i9J0k1L2m3N4", "a1B2c3D4")
+    }
+
+    @Test
     fun keepsPlainErrorText() {
         assertEquals("Index 5 out of bounds for length 3", CrashScrub.clean("Index 5 out of bounds for length 3"))
         assertEquals(
