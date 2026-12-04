@@ -58,6 +58,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,7 +98,7 @@ fun FilesRoute(
     chat: ChatUi,
     s: ChatState,
     nas: NasUi,
-    tabs: @Composable () -> Unit = {},
+    onTabsShown: (Boolean) -> Unit = {},
     vm: FilesViewModel = viewModel(factory = FilesViewModel.Factory),
 ) {
     val files by vm.state.collectAsStateWithLifecycle()
@@ -135,7 +136,7 @@ fun FilesRoute(
         vm::onIntent,
         onView = LocalFileViewer.current,
         localFile = chat.localFileFor,
-        tabs = tabs,
+        onTabsShown = onTabsShown,
         onChooseFolders = { showFolders = true },
     )
 }
@@ -153,7 +154,7 @@ fun FilesScreen(
     onIntent: (FilesIntent) -> Unit,
     onView: (String) -> Unit,
     localFile: (String) -> java.io.File?,
-    tabs: @Composable () -> Unit = {},
+    onTabsShown: (Boolean) -> Unit = {},
     onChooseFolders: () -> Unit = {},
 ) {
     val c = LocalSui.current
@@ -336,8 +337,8 @@ fun FilesScreen(
                 ) { onIntent(FilesIntent.TidyHere) }
             }
             // The tabs float over the list, which scrolls behind them. While picking or moving,
-            // the action bar takes the bottom instead.
-            if (showTabs) Box(Modifier.align(Alignment.BottomCenter)) { tabs() }
+            // the action bar takes the bottom instead. The bar is drawn over the whole app.
+            SideEffect { onTabsShown(showTabs) }
         }
 
         // ---- bottom bar

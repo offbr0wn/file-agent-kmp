@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +45,9 @@ enum class MainTab { Chat, Files }
 
 /** Room a scrolling list leaves at its end so its last row can scroll clear of the floating bar. */
 val MainTabsClearance = 96.dp
+
+/** The bar's full height: 8dp above, the 64dp pill, 12dp below. */
+private val MainTabsHeight = 84.dp
 
 private val TabWidth = 76.dp
 private val TabGap = 8.dp
@@ -85,6 +89,17 @@ internal fun MainTabsBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
             }
         }
     }
+}
+
+/**
+ * Keeps room for the bar in a screen that stacks its content above it (the chat's message box).
+ * The bar itself is drawn once over every screen, so it stays put while the pages change.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MainTabsSpace() {
+    if (WindowInsets.isImeVisible) return
+    Spacer(Modifier.fillMaxWidth().height(MainTabsHeight))
 }
 
 /** Icon only; the label is read out by TalkBack. */
