@@ -80,7 +80,7 @@ fun readableSize(bytes: Long): String = when {
 class FileAgent(
     private val llm: LlmClient,
     private val fs: FileSystemGateway,
-    private val maxSteps: Int = 20,
+    private val maxSteps: Int = 40,
     private val maxListing: Int = 200,
     /** Facts the user asked the AI to remember, added to every chat. */
     private val memory: () -> List<String> = { emptyList() },
@@ -132,7 +132,8 @@ class FileAgent(
                 "${followUpLength()} If the question is about files (what's in them, their size in pixels, length), " +
                 "use list_dir, file_details or look_at first, never answer from memory. " +
                 "If they want file changes, use the tools (unpropose to remove planned " +
-                "changes, propose_mkdir / propose_move to add them), then call finish with a one-line summary.",
+                "changes, propose_move_matching / propose_moves / propose_move to add them, every file at once), " +
+                "then call finish with a one-line summary.",
             images,
         )
         session.nudged = true
@@ -449,7 +450,7 @@ class FileAgent(
             if (entries.isEmpty()) {
                 "(empty)"
             } else if (more > 0) {
-                "$shown\n...and $more more"
+                "$shown\n...and $more more. propose_move_matching also plans moves for files not shown."
             } else {
                 shown
             }
@@ -484,28 +485,36 @@ class FileAgent(
         "propose_move" -> {
             val from = call.req("from").trim('/')
             val to = call.req("to").trim('/')
-            val planned = plannedDestinations(actions)
-            require(fs.exists(from)) { "Source not found: $from" }
-            require(actions.none { it is PlannedAction.Move && it.from == from }) { "Already moving $from" }
-            require(!fs.exists(to) && to !in planned) { "Destination taken: $to" }
-            // NAS drives (and Windows) refuse these characters in names.
-            val bad = to.split('/').drop(1).joinToString("").filter { it in "\\:*?\"<>|" }
-            require(bad.isEmpty()) { "Names can't contain $bad. Pick a name without \\ : * ? \" < > |" }
-            // A missing destination folder is planned for you, so moves never stall on it.
-            val parent = parentOf(to)
-            val place = to.substringBefore('/')
-            require(to.contains('/') && fs.exists(place)) { "No place called $place. Call list_dir with \"\" to see places." }
-            if (parent.contains('/') && !fs.exists(parent) && parent !in planned) {
-                PlannedAction.Mkdir(parent, "Folder for moved files").also {
-                    actions += it
-                    onEvent(AgentEvent.Proposed(it))
-                }
-            }
-            PlannedAction.Move(from, to, call.str("reason").orEmpty()).also {
-                actions += it
-                onEvent(AgentEvent.Proposed(it))
-            }
+            planMove(from, to, call.str("reason").orEmpty(), actions, onEvent)
             "Planned move $from -> $to"
+        }
+
+        "propose_moves" -> {
+            val folder = call.req("to_folder").trim('/')
+            val paths = stringList(call, "paths").map { it.trim('/') }.filter { it.isNotBlank() }.distinct()
+            require(paths.isNotEmpty()) { "Give the files to move in paths, full paths from list_dir." }
+            planMany(paths.map { it to "$folder/${it.substringAfterLast('/')}" }, call.str("reason").orEmpty(), actions, onEvent)
+        }
+
+        "propose_move_matching" -> {
+            val folder = call.str("folder").orEmpty().trim('/')
+            val target = call.req("to_folder").trim('/')
+            require(folder.isNotBlank() && fs.exists(folder)) { "No folder called $folder. Use list_dir to get real paths." }
+            val exts = stringList(call, "extensions").map { it.trim().trimStart('.').lowercase() }.filter { it.isNotBlank() }.toSet()
+            val words = call.str("name_contains").orEmpty().trim().lowercase()
+            val moving = actions.mapNotNull { (it as? PlannedAction.Move)?.from ?: (it as? PlannedAction.Delete)?.path }.toSet()
+            val matches = fs.list(folder).filter { e ->
+                !e.isDir &&
+                    e.path !in moving &&
+                    !e.name.startsWith(".") &&
+                    (exts.isEmpty() || e.extension.lowercase() in exts || e.name.substringAfterLast('.', "").lowercase() in exts) &&
+                    (words.isEmpty() || e.name.lowercase().contains(words))
+            }
+            if (matches.isEmpty()) {
+                "No loose files in $folder match (files already in the plan are left out)."
+            } else {
+                planMany(matches.map { it.path to "$target/${it.name}" }, call.str("reason").orEmpty(), actions, onEvent)
+            }
         }
 
         "propose_delete" -> {
@@ -562,6 +571,66 @@ class FileAgent(
         "finish" -> "Done"
         else -> error("Unknown tool ${call.name}")
     }
+
+    /** Plans one move after checking it is safe. Throws with a reason the AI can act on. */
+    private fun planMove(from: String, to: String, reason: String, actions: MutableList<PlannedAction>, onEvent: (AgentEvent) -> Unit) {
+        val planned = plannedDestinations(actions)
+        require(fs.exists(from)) { "Source not found: $from" }
+        require(actions.none { it is PlannedAction.Move && it.from == from }) { "Already moving $from" }
+        require(!fs.exists(to) && to !in planned) { "Destination taken: $to" }
+        // NAS drives (and Windows) refuse these characters in names.
+        val bad = to.split('/').drop(1).joinToString("").filter { it in "\\:*?\"<>|" }
+        require(bad.isEmpty()) { "Names can't contain $bad. Pick a name without \\ : * ? \" < > |" }
+        // A missing destination folder is planned for you, so moves never stall on it.
+        val parent = parentOf(to)
+        val place = to.substringBefore('/')
+        require(to.contains('/') && fs.exists(place)) { "No place called $place. Call list_dir with \"\" to see places." }
+        require(from != parent && !parent.startsWith("$from/")) { "Can't move $from into itself" }
+        if (parent.contains('/') && !fs.exists(parent) && parent !in planned) {
+            PlannedAction.Mkdir(parent, "Folder for moved files").also {
+                actions += it
+                onEvent(AgentEvent.Proposed(it))
+            }
+        }
+        PlannedAction.Move(from, to, reason).also {
+            actions += it
+            onEvent(AgentEvent.Proposed(it))
+        }
+    }
+
+    /**
+     * Plans many moves in one tool call, so a big tidy-up fits in one reply. Moves that can't be
+     * planned are skipped and listed back, instead of failing the whole call.
+     */
+    private fun planMany(
+        moves: List<Pair<String, String>>,
+        reason: String,
+        actions: MutableList<PlannedAction>,
+        onEvent: (AgentEvent) -> Unit,
+    ): String {
+        val skipped = mutableListOf<String>()
+        var done = 0
+        for ((from, to) in moves.take(MAX_BATCH)) {
+            try {
+                planMove(from, to, reason, actions, onEvent)
+                done++
+            } catch (e: IllegalArgumentException) {
+                skipped += "$from (${e.message})"
+            }
+        }
+        val folders = moves.take(MAX_BATCH).map { parentOf(it.second) }.distinct()
+        val where = if (folders.size == 1) " into ${folders[0]}" else ""
+        var out = "Planned $done moves$where. The plan now has ${actions.count { it is PlannedAction.Move }} moves."
+        if (skipped.isNotEmpty()) out += "\nSkipped ${skipped.size}:\n" + skipped.take(20).joinToString("\n")
+        if (moves.size > MAX_BATCH) out += "\nOnly the first $MAX_BATCH were planned. Call again for the rest."
+        return out
+    }
+
+    private fun stringList(call: ToolCall, key: String): List<String> = when (val v = call.input[key]) {
+        is JsonArray -> v.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        is JsonPrimitive -> v.contentOrNull?.split(',', '\n')?.map { it.trim() }.orEmpty()
+        else -> emptyList()
+    }.filter { it.isNotBlank() }
 
     private fun plannedDestinations(actions: List<PlannedAction>): Set<String> = actions.mapNotNull {
         when (it) {
@@ -728,6 +797,7 @@ class FileAgent(
             Put **bold** on the one or two key words. No headings, no tables, no file paths in text unless asked.
             For more than 4 files, call show_files instead of ::file lines.
             The app draws the plan, so never list the moves. A ::bar of what goes where is fine.
+            Say each fact once: don't repeat in a sentence what a ":: " line already shows.
             Work quietly: don't write text between tool calls. Give one reply when you're done.
             Start the reply with the answer itself. Never say what you did, checked or
             will do ("I'll start by...", "Let me check...", "I looked at..."). The app already shows the steps.
@@ -739,7 +809,12 @@ class FileAgent(
             For a greeting or a question about what you can do, just answer, in a short list.
             Explore with list_dir and file_info, then build a plan with propose_mkdir
             and propose_move (use propose_move to rename too).
-            Plan everything in one go: folders and every move together. Never ask the user to approve a folder first.
+            For many files, plan them in bulk: propose_move_matching moves every loose file of a type
+            (e.g. mp4, jpg) or with a word in its name into a folder, and propose_moves moves a list of files
+            into one folder. One call can plan hundreds of moves.
+            Plan everything in one go: folders and every file the user asked about, all in this reply.
+            There is no limit on moves in a plan. Never stop at a batch, never ask the user to apply part
+            and come back for the rest, and never ask the user to approve a folder first.
             When the user asks to undo, reverse or put back what was just done, call undo_last_change straight away.
             It puts back the last applied change (a plan, Quick sort or a change in Files), like the Undo button.
             Don't ask which folder and don't plan moves back by hand. Then say in one line what was put back.
@@ -758,7 +833,7 @@ class FileAgent(
         """.trimIndent()
 
         const val NUDGE = "Please use the tools now: call list_dir on the relevant folder, " +
-            "then propose_mkdir / propose_move for the changes, then finish."
+            "then propose_move_matching / propose_moves / propose_move for the changes, then finish."
 
         private fun schema(vararg props: Pair<String, String>, required: List<String>) = buildJsonObject {
             put("type", "object")
@@ -779,6 +854,7 @@ class FileAgent(
         private const val MAX_LOOK = 6
         private const val MAX_FRAMES = 4
         private const val MAX_PICTURES = 16
+        private const val MAX_BATCH = 500
 
         val TOOLS = listOf(
             ToolSpec(
@@ -812,6 +888,69 @@ class FileAgent(
                     "reason" to "Why",
                     required = listOf("from", "to"),
                 ),
+            ),
+            ToolSpec(
+                "propose_moves",
+                "Plan moving many files into one folder in a single call, keeping their names. " +
+                    "The folder is created if missing. Files that can't move are skipped and listed back. Not executed until approved.",
+                buildJsonObject {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("paths") {
+                            put("type", "array")
+                            putJsonObject("items") { put("type", "string") }
+                            put("description", "Full paths from list_dir, up to $MAX_BATCH")
+                        }
+                        putJsonObject("to_folder") {
+                            put("type", "string")
+                            put("description", "Folder to move them into, e.g. Seal/Videos")
+                        }
+                        putJsonObject("reason") {
+                            put("type", "string")
+                            put("description", "Why")
+                        }
+                    }
+                    putJsonArray("required") {
+                        add(JsonPrimitive("paths"))
+                        add(JsonPrimitive("to_folder"))
+                    }
+                },
+            ),
+            ToolSpec(
+                "propose_move_matching",
+                "Plan moving every loose file directly in a folder that matches, into another folder, in one call. " +
+                    "Match by file type, by a word in the name, or both. Leave both empty for every loose file " +
+                    "not already in the plan. Files already planned are left out. Not executed until approved.",
+                buildJsonObject {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("folder") {
+                            put("type", "string")
+                            put("description", "Folder the files are in now, e.g. Seal")
+                        }
+                        putJsonObject("to_folder") {
+                            put("type", "string")
+                            put("description", "Folder to move them into, e.g. Seal/Videos")
+                        }
+                        putJsonObject("extensions") {
+                            put("type", "array")
+                            putJsonObject("items") { put("type", "string") }
+                            put("description", "File types without the dot, e.g. [\"mp4\", \"mkv\"]")
+                        }
+                        putJsonObject("name_contains") {
+                            put("type", "string")
+                            put("description", "Only names containing this, any case, e.g. Screenshot")
+                        }
+                        putJsonObject("reason") {
+                            put("type", "string")
+                            put("description", "Why")
+                        }
+                    }
+                    putJsonArray("required") {
+                        add(JsonPrimitive("folder"))
+                        add(JsonPrimitive("to_folder"))
+                    }
+                },
             ),
             ToolSpec(
                 "propose_delete",
