@@ -1,5 +1,6 @@
 package dev.fileagent
 
+import dev.fileagent.agent.AgentEvent
 import dev.fileagent.agent.FileAgent
 import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.PlannedAction
@@ -265,5 +266,48 @@ class FileAgentTest {
         assertTrue(plan.actions.isEmpty(), "undo runs straight away, it isn't a plan to approve")
         assertTrue(FileAgent.TOOLS.any { it.name == "undo_last_change" })
         assertTrue("undo_last_change" in FileAgent.SYSTEM_PROMPT)
+    }
+
+    @Test
+    fun textWhileWorkingGoesToStepsNotChat() = runTest {
+        val fs = FakeFs(listOf("Download/Seal/big.webm"))
+        val turns = listOf(
+            AssistantTurn(
+                "I'll start by looking at what places are available.",
+                listOf(ToolCall("a", "list_dir", JsonObject(mapOf("path" to JsonPrimitive(""))))),
+                JsonArray(emptyList()),
+                "tool_use",
+            ),
+            AssistantTurn("**Seal** is your biggest folder.\n::sizes big.webm 397 MB", emptyList(), JsonArray(emptyList()), "end_turn"),
+            // The agent nudges once when nothing was planned; the model then just finishes.
+            AssistantTurn("", listOf(ToolCall("f", "finish", JsonObject(emptyMap()))), JsonArray(emptyList()), "tool_use"),
+        )
+        var i = 0
+        val llm = object : LlmClient {
+            override suspend fun complete(system: String, messages: List<JsonObject>, tools: List<ToolSpec>) = turns[i++]
+        }
+        val events = mutableListOf<AgentEvent>()
+        val plan = FileAgent(llm, fs).plan("What's taking up the most space?") { events += it }
+        assertEquals(
+            listOf("I'll start by looking at what places are available."),
+            events.filterIsInstance<AgentEvent.Note>().map {
+                it.text
+            },
+        )
+        assertEquals(
+            listOf("**Seal** is your biggest folder.\n::sizes big.webm 397 MB"),
+            events.filterIsInstance<AgentEvent.Thinking>().map {
+                it.text
+            },
+        )
+        assertTrue(plan.actions.isEmpty())
+    }
+
+    @Test
+    fun textWithBlocksOrFinishIsAReply() {
+        val agent = FileAgent(ScriptedLlm(emptyList()), FakeFs(emptyList()))
+        assertTrue(agent.isReply("Done", listOf("finish")))
+        assertTrue(agent.isReply("Here.\n::stat 1 GB | in Seal", listOf("show_files")))
+        assertTrue(!agent.isReply("Let me check the folders.", listOf("list_dir")))
     }
 }

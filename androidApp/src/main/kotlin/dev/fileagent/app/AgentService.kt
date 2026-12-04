@@ -415,6 +415,7 @@ class AgentService : Service() {
 
 fun AgentEvent.describe() = when (this) {
     is AgentEvent.Thinking -> text
+    is AgentEvent.Note -> text.lines().joinToString(" ") { it.trim() }.trim()
     is AgentEvent.ToolUsed -> when (name) {
         "remember" -> "Saved to memory: $detail"
         "look_at" -> "Watched $detail"

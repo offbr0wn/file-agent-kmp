@@ -106,6 +106,9 @@ class FileAgent(
         internal val actions = mutableListOf<PlannedAction>()
         internal var summary = ""
         internal var nudged = false
+
+        /** The last thing the AI said between steps, used as the reply if it ends without one. */
+        internal var lastNote = ""
     }
 
     fun newSession(request: String, images: List<ImageInput> = emptyList()): Session =
@@ -157,7 +160,14 @@ class FileAgent(
                 }
                 throw e
             }
-            if (turn.text.isNotBlank()) onEvent(AgentEvent.Thinking(turn.text))
+            if (turn.text.isNotBlank()) {
+                if (isReply(turn.text, turn.toolCalls.map { it.name })) {
+                    onEvent(AgentEvent.Thinking(turn.text))
+                } else {
+                    session.lastNote = turn.text.trim()
+                    onEvent(AgentEvent.Note(turn.text.trim()))
+                }
+            }
             if (turn.rawContent.isNotEmpty()) {
                 messages += buildJsonObject {
                     put("role", "assistant")
@@ -172,7 +182,7 @@ class FileAgent(
                     appendUser(session, NUDGE)
                     return@repeat
                 }
-                return Plan(request, session.summary.ifBlank { turn.text }, actions.toList())
+                return Plan(request, session.summary.ifBlank { turn.text }.ifBlank { session.lastNote }, actions.toList())
             }
 
             var finished = false
@@ -228,6 +238,14 @@ class FileAgent(
         }
         return Plan(request, "Stopped after $maxSteps steps. Review what was proposed.", actions.toList())
     }
+
+    /**
+     * Whether text the AI wrote in a turn is a reply for the chat. Text next to tool calls is
+     * the AI talking to itself while it works, so it goes to the steps log, unless it carries
+     * reply blocks or comes with finish alone.
+     */
+    internal fun isReply(text: String, toolNames: List<String>): Boolean =
+        toolNames.all { it == "finish" } || text.lines().any { it.trimStart().startsWith("::") }
 
     private fun systemPrompt(): String {
         val facts = memory()
@@ -615,6 +633,8 @@ class FileAgent(
             For more than 4 files, call show_files instead of ::file lines.
             The app draws the plan, so never list the moves. A ::bar of what goes where is fine.
             Work quietly: don't write text between tool calls. Give one reply when you're done.
+            Start the reply with the answer itself, in one short sentence. Never say what you did, checked or
+            will do ("I'll start by...", "Let me check...", "I looked at..."). The app already shows the steps.
             You can only use the "places" the user has allowed. Call list_dir with "" to see them.
             Every path starts with a place name, e.g. "Download/cv.pdf" or "NAS/Photos/2024".
             "Downloads" means the "Download" place. Moving between places is allowed when asked:

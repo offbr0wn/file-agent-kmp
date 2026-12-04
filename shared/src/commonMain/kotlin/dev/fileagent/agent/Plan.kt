@@ -39,6 +39,9 @@ data class Plan(val request: String, val summary: String, val actions: List<Plan
 /** What the UI shows while the agent works. */
 sealed interface AgentEvent {
     data class Thinking(val text: String) : AgentEvent
+
+    /** Text the AI wrote while still working ("Let me check the folders..."). Shown in the steps log, not as a reply. */
+    data class Note(val text: String) : AgentEvent
     data class ToolUsed(val name: String, val detail: String) : AgentEvent
     data class Proposed(val action: PlannedAction) : AgentEvent
     data class Rejected(val reason: String) : AgentEvent
