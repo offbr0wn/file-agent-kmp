@@ -326,7 +326,7 @@ class AppGraph(context: Context) {
             // The on-phone model is small: give it shorter folder listings and fewer steps.
             val small = provider == Provider.Local
             FileAgent(
-                llm, placesFs(names), maxSteps = if (small) 12 else 20, maxListing = if (small) 60 else 200,
+                llm, placesFs(names), maxSteps = if (small) 24 else 40, maxListing = if (small) 60 else 200,
                 memory = { loadMemory() }, onRemember = { addMemory(it) }, replyStyle = { replyStyle.key },
                 media = MediaLook({ placesFs(names) }, ::localFileFor),
                 // File Agent AI (Claude Haiku) sees pictures; other models only if they say they can.
