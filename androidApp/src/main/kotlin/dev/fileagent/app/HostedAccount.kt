@@ -46,11 +46,20 @@ data class HostedState(
  */
 class HostedAccount(private val http: HttpClient, private val prefs: SharedPreferences) {
 
-    val token: String get() = Vault.open(prefs.getString(KEY, "") ?: "")
+    val token: String get() = Vault.open(prefs.getString(KEY, "") ?: "").ifBlank { sessionToken }
 
-    // Our own account token, not a third-party key. If the phone can't lock it, it is still saved,
-    // because losing it would lose the account and any plan paid for on it.
-    fun setToken(t: String) = prefs.edit().putString(KEY, Vault.seal(t.trim()) ?: t.trim()).apply()
+    /**
+     * The account key when this phone couldn't lock it for saving. It is never written to disk
+     * as plain text: it lasts until the app closes, and paid plans come back by signing in again.
+     */
+    @Volatile private var sessionToken = ""
+
+    fun setToken(t: String) {
+        val plain = t.trim()
+        val sealed = Vault.seal(plain)
+        sessionToken = if (sealed == null) plain else ""
+        if (sealed == null) prefs.edit().remove(KEY).apply() else prefs.edit().putString(KEY, sealed).apply()
+    }
 
     /** Makes the private account the first time it is needed. */
     suspend fun ensure(): String = withContext(Dispatchers.IO) {
@@ -127,6 +136,7 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
     suspend fun signOut() = withContext(Dispatchers.IO) {
         val t = token
         if (t.isNotBlank()) runCatching { http.post("$SERVER/v1/auth/signout") { header("authorization", "Bearer $t") } }
+        sessionToken = ""
         prefs.edit().remove(KEY).remove(EMAIL_KEY).remove(PLAY_KEY).apply()
     }
 
@@ -137,6 +147,7 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
             val res = http.delete("$SERVER/v1/account") { header("authorization", "Bearer $t") }
             if (!res.status.isSuccess() && res.status.value != 401) error("Couldn't delete. Check your connection.")
         }
+        sessionToken = ""
         prefs.edit().remove(KEY).remove(PLAY_KEY).remove(EMAIL_KEY).apply()
     }
 
