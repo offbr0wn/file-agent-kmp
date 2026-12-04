@@ -184,7 +184,7 @@ private fun SearchBox(query: String, onIntent: (FilesIntent) -> Unit) {
         if (query.isNotEmpty()) {
             val label = stringResource(R.string.files_clear_search)
             Box(
-                Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = label) { onIntent(FilesIntent.Search("")) },
+                Modifier.size(SuiSpace.tap).clip(CircleShape).clickable(onClickLabel = label) { onIntent(FilesIntent.Search("")) },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Outlined.Close, label, tint = c.textSub, modifier = Modifier.size(20.dp)) }
         }
@@ -207,7 +207,7 @@ private fun FindChip(f: FindFilter, on: Boolean, onClick: () -> Unit) {
         else -> chipColors(f)
     }
     Row(
-        Modifier.height(40.dp).clip(SuiShape.pill).background(bg)
+        Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill).background(bg)
             .selectable(selected = on, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
