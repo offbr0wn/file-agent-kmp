@@ -1,0 +1,122 @@
+package dev.fileagent.app.bin
+
+import dev.fileagent.agent.BIN_FOLDER
+import dev.fileagent.app.AppGraph
+import dev.fileagent.fs.RootBackend
+import dev.fileagent.fs.join
+import dev.fileagent.fs.parentOf
+
+/**
+ * One file waiting in a bin. Paths are relative to its [place]:
+ * [binPath] is "FileAgent Bin/<deletedAtMillis>/<originalPath>".
+ */
+data class BinItem(
+    val place: String,
+    val binPath: String,
+    val originalPath: String,
+    val sizeBytes: Long,
+    val deletedAtMillis: Long,
+) {
+    val name: String get() = originalPath.substringAfterLast('/')
+
+    /** Where the file came from, as the user sees it: "Download" or "NAS › Photos". */
+    val fromFolder: String get() = listOf(place, parentOf(originalPath)).filter { it.isNotEmpty() }.joinToString(" › ") { it.replace("/", " › ") }
+
+    /** The bin path as the plan executor and undo history write it: "<place>/FileAgent Bin/...". */
+    val placePath: String get() = join(place, binPath)
+}
+
+/** What happened to the files given to [BinStore.putBack]. */
+data class PutBackResult(
+    /** Place paths the files are back at, e.g. "Download/a.jpg" or "Download/a (2).jpg". */
+    val restored: List<String>,
+    val failed: List<Pair<BinItem, String>>,
+)
+
+/** The bins of every saved place: list, put back, delete for good. Calls block. */
+interface BinStore {
+    fun list(): List<BinItem>
+
+    fun putBack(items: List<BinItem>): PutBackResult
+
+    /** Returns the files that could not be removed. */
+    fun deleteForGood(items: List<BinItem>): List<Pair<BinItem, String>>
+}
+
+/** Reads and changes the "FileAgent Bin" folder at the top of each place. */
+class PlacesBinStore(private val places: () -> Map<String, RootBackend>) : BinStore {
+
+    override fun list(): List<BinItem> = places().flatMap { (place, b) ->
+        runCatching {
+            if (!b.exists(BIN_FOLDER)) return@runCatching emptyList()
+            b.list(BIN_FOLDER).filter { it.isDir }.flatMap { batch ->
+                val at = batch.name.toLongOrNull() ?: return@flatMap emptyList()
+                val prefix = "$BIN_FOLDER/${batch.name}/"
+                files(b, batch.path).map { f ->
+                    BinItem(place, f.path, f.path.removePrefix(prefix), f.sizeBytes, at)
+                }
+            }
+        }.getOrDefault(emptyList()) // a NAS that is off: its bin just isn't shown
+    }.sortedWith(compareByDescending<BinItem> { it.deletedAtMillis }.thenBy { it.originalPath.lowercase() })
+
+    private fun files(b: RootBackend, path: String): List<dev.fileagent.fs.FileEntry> = b.list(path).flatMap {
+        if (it.isDir) files(b, it.path) else listOf(it)
+    }
+
+    override fun putBack(items: List<BinItem>): PutBackResult {
+        val all = places()
+        val restored = mutableListOf<String>()
+        val failed = mutableListOf<Pair<BinItem, String>>()
+        items.forEach { item ->
+            runCatching {
+                val b = all[item.place] ?: error("${item.place} is not a saved folder any more")
+                val target = freePath(b, item.originalPath)
+                val parent = parentOf(target)
+                if (parent.isNotEmpty()) b.mkdirs(parent)
+                b.move(item.binPath, target)
+                tidy(b, parentOf(item.binPath))
+                join(item.place, target)
+            }.onSuccess { restored += it }.onFailure { failed += item to (it.message ?: "failed") }
+        }
+        return PutBackResult(restored, failed)
+    }
+
+    override fun deleteForGood(items: List<BinItem>): List<Pair<BinItem, String>> {
+        val all = places()
+        val failed = mutableListOf<Pair<BinItem, String>>()
+        items.forEach { item ->
+            runCatching {
+                val b = all[item.place] ?: error("${item.place} is not a saved folder any more")
+                b.delete(item.binPath)
+                tidy(b, parentOf(item.binPath))
+            }.onFailure { failed += item to (it.message ?: "failed") }
+        }
+        return failed
+    }
+
+    /** Removes now-empty folders inside the bin, up to the bin itself (kept). */
+    private fun tidy(b: RootBackend, from: String) {
+        var p = from
+        while (p.startsWith("$BIN_FOLDER/") && b.removeEmptyFolder(p)) p = parentOf(p)
+    }
+
+    companion object {
+        /** [path], or "name (2).ext", "name (3).ext"… when a file already has that name. */
+        fun freePath(b: RootBackend, path: String): String {
+            if (!b.exists(path)) return path
+            val dir = parentOf(path)
+            val name = path.substringAfterLast('/')
+            val dot = name.lastIndexOf('.').takeIf { it > 0 }
+            val stem = if (dot == null) name else name.substring(0, dot)
+            val ext = if (dot == null) "" else name.substring(dot)
+            var n = 2
+            while (true) {
+                val candidate = join(dir, "$stem ($n)$ext")
+                if (!b.exists(candidate)) return candidate
+                n++
+            }
+        }
+
+        fun forGraph(graph: AppGraph) = PlacesBinStore { graph.loadPlaces().associate { it.name to graph.backendFor(it) } }
+    }
+}

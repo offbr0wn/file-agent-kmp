@@ -493,4 +493,42 @@
     <string name="files_nas_named">NAS · %1$s</string>
     <string name="files_folder">Folder</string>
     <string name="chat_block_done">%1$d of %2$d done</string>
+    <string name="bin_title">Bin</string>
+    <string name="bin_intro">Files you delete wait here for 7 days, then clear by themselves.</string>
+    <string name="bin_today">Today</string>
+    <string name="bin_from_chat">Deleted in the chat</string>
+    <string name="bin_from_files">Deleted in Files</string>
+    <string name="bin_clears_in">clears in %1$d days</string>
+    <string name="bin_clears_soon">clears within a day</string>
+    <string name="bin_from_folder">From %1$s · %2$s</string>
+    <string name="bin_pick">Pick %1$s</string>
+    <string name="bin_put_back">Put back</string>
+    <string name="bin_put_back_all">Put back all</string>
+    <string name="bin_delete_for_good">Delete for good</string>
+    <string name="bin_delete_all">Delete all for good</string>
+    <string name="bin_delete_warning">They can\'t be put back after this.</string>
+    <string name="bin_empty_title">The bin is empty</string>
+    <string name="bin_empty_body">When you delete files in the chat or in Files, they wait here for 7 days so you can put them back.</string>
+    <string name="bin_failed">%1$d couldn\'t be moved</string>
+    <string name="bin_hide_note">Hide</string>
+    <plurals name="bin_picked">
+        <item quantity="one">%1$d picked</item>
+        <item quantity="other">%1$d picked</item>
+    </plurals>
+    <plurals name="bin_delete_title">
+        <item quantity="one">Delete %1$d file for good?</item>
+        <item quantity="other">Delete %1$d files for good?</item>
+    </plurals>
+    <plurals name="bin_put_back_in">
+        <item quantity="one">%1$d put back in %2$s</item>
+        <item quantity="other">%1$d put back in %2$s</item>
+    </plurals>
+    <plurals name="bin_put_back_done">
+        <item quantity="one">%1$d file put back</item>
+        <item quantity="other">%1$d files put back</item>
+    </plurals>
+    <plurals name="bin_deleted_done">
+        <item quantity="one">%1$d file deleted for good</item>
+        <item quantity="other">%1$d files deleted for good</item>
+    </plurals>
 </resources>

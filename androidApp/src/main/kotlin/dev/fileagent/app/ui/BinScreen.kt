@@ -1,0 +1,273 @@
+package dev.fileagent.app.ui
+
+import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Undo
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.fileagent.app.R
+import dev.fileagent.app.bin.BinGroup
+import dev.fileagent.app.bin.BinIntent
+import dev.fileagent.app.bin.BinItem
+import dev.fileagent.app.bin.BinNote
+import dev.fileagent.app.bin.BinSource
+import dev.fileagent.app.bin.BinState
+import dev.fileagent.app.bin.BinViewModel
+import java.io.File
+
+class BinUi(val state: BinState, val onIntent: (BinIntent) -> Unit)
+
+/** Opens the Bin screen with its own ViewModel. [localFileFor] gives phone files their thumbnails. */
+@Composable
+internal fun BinRoute(localFileFor: (String) -> File?, onClose: () -> Unit) {
+    val vm: BinViewModel = viewModel(factory = BinViewModel.Factory)
+    val state by vm.state.collectAsStateWithLifecycle()
+    BinScreen(BinUi(state, vm::onIntent), localFileFor, onClose)
+}
+
+/** Everything in the bins, grouped by when it was deleted. Put files back or delete them for good. */
+@Composable
+internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () -> Unit) {
+    val c = LocalSui.current
+    val s = bin.state
+    var confirm by remember { mutableStateOf<BinIntent?>(null) }
+    BackHandler { if (s.picked.isNotEmpty()) bin.onIntent(BinIntent.ClearPicked) else onClose() }
+
+    Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(Icons.Outlined.ArrowBack, stringResource(R.string.settings_back), onClick = onClose)
+        }
+        val groups = s.groups
+        when {
+            groups == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = c.primary)
+            }
+            groups.isEmpty() -> BinEmpty(Modifier.weight(1f))
+            else -> LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = SuiSpace.page, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
+            ) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BoldHeadline(stringResource(R.string.bin_title), "", size = 40)
+                        Text(stringResource(R.string.bin_intro), style = SuiType.bodySm, color = c.textSub)
+                    }
+                }
+                items(groups, key = { it.deletedAtMillis }) { g -> BinGroupCard(g, s, bin, localFileFor) }
+            }
+        }
+        s.note?.let { BinNoteBar(it) { bin.onIntent(BinIntent.HideNote) } }
+        if (!groups.isNullOrEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().background(c.card).padding(horizontal = SuiSpace.page, vertical = SuiSpace.inner),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (s.picked.isEmpty()) {
+                    PillButton(
+                        stringResource(R.string.bin_delete_all),
+                        { confirm = BinIntent.DeleteAll },
+                        Modifier.fillMaxWidth(),
+                        icon = Icons.Outlined.DeleteOutline,
+                        danger = true,
+                        enabled = !s.busy,
+                    )
+                } else {
+                    val n = s.picked.size
+                    Text(pluralStringResource(R.plurals.bin_picked, n, n), style = SuiType.bodySm, color = c.textSub)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PillButton(
+                            stringResource(R.string.bin_put_back),
+                            { bin.onIntent(BinIntent.PutBackPicked) },
+                            Modifier.weight(1f),
+                            icon = Icons.Outlined.Undo,
+                            primary = true,
+                            enabled = !s.busy,
+                        )
+                        PillButton(
+                            stringResource(R.string.bin_delete_for_good),
+                            { confirm = BinIntent.DeletePicked },
+                            Modifier.weight(1f),
+                            icon = Icons.Outlined.DeleteOutline,
+                            danger = true,
+                            enabled = !s.busy,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    confirm?.let { intent ->
+        val n = if (intent == BinIntent.DeleteAll) s.groups.orEmpty().sumOf { it.items.size } else s.picked.size
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            containerColor = c.card,
+            title = { Text(pluralStringResource(R.plurals.bin_delete_title, n, n), style = SuiType.title, color = c.text) },
+            text = { Text(stringResource(R.string.bin_delete_warning), style = SuiType.body, color = c.textSub) },
+            confirmButton = {
+                PillButton(stringResource(R.string.bin_delete_for_good), {
+                    bin.onIntent(intent)
+                    confirm = null
+                }, danger = true, small = true)
+            },
+            dismissButton = { PillButton(stringResource(R.string.model_cancel), { confirm = null }, primary = true, small = true) },
+        )
+    }
+}
+
+@Composable
+private fun BinGroupCard(g: BinGroup, s: BinState, bin: BinUi, localFileFor: (String) -> File?) {
+    val c = LocalSui.current
+    val ctx = LocalContext.current
+    val whenText = remember(g.deletedAtMillis) {
+        val day = if (DateUtils.isToday(g.deletedAtMillis)) {
+            ctx.getString(R.string.bin_today)
+        } else {
+            DateUtils.formatDateTime(ctx, g.deletedAtMillis, DateUtils.FORMAT_SHOW_WEEKDAY)
+        }
+        "$day, " + DateUtils.formatDateTime(ctx, g.deletedAtMillis, DateUtils.FORMAT_SHOW_TIME)
+    }
+    val source = when (g.source) {
+        BinSource.Chat -> stringResource(R.string.bin_from_chat)
+        BinSource.Files -> stringResource(R.string.bin_from_files)
+        BinSource.Unknown -> null
+    }
+    val clears = if (g.daysLeft <= 1) stringResource(R.string.bin_clears_soon) else stringResource(R.string.bin_clears_in, g.daysLeft)
+    ListCard {
+        Row(
+            Modifier.fillMaxWidth().padding(start = SuiSpace.pad, end = 12.dp, top = 14.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(whenText, style = SuiType.label, color = c.text)
+                Text(listOfNotNull(source, clears).joinToString(" · "), style = SuiType.bodySm, color = c.textSub)
+            }
+            if (s.picked.isEmpty()) {
+                PillButton(
+                    stringResource(R.string.bin_put_back_all),
+                    { bin.onIntent(BinIntent.PutBackGroup(g.deletedAtMillis)) },
+                    icon = Icons.Outlined.Undo,
+                    small = true,
+                    enabled = !s.busy,
+                )
+            }
+        }
+        g.items.forEachIndexed { i, item ->
+            BinFileRow(item, item.placePath in s.picked, localFileFor) { bin.onIntent(BinIntent.Toggle(item)) }
+            if (i < g.items.lastIndex) ListDivider()
+        }
+    }
+}
+
+@Composable
+private fun BinFileRow(item: BinItem, picked: Boolean, localFileFor: (String) -> File?, onTick: () -> Unit) {
+    val c = LocalSui.current
+    val file = remember(item.placePath) { localFileFor(item.placePath) }
+    val tickLabel = stringResource(R.string.bin_pick, item.name)
+    Row(
+        Modifier.fillMaxWidth().background(if (picked) c.brandLighter else c.card)
+            .clickable(onClickLabel = tickLabel, onClick = onTick)
+            .heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FileTile(item.name, file, size = 44.dp)
+        Spacer(Modifier.width(SuiSpace.inner))
+        Column(Modifier.weight(1f)) {
+            Text(item.name, style = SuiType.label, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(R.string.bin_from_folder, item.fromFolder, sizeLabel(item.sizeBytes)),
+                style = SuiType.bodySm,
+                color = c.textSub,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(SuiSpace.inner))
+        RoundTick(picked)
+    }
+}
+
+@Composable
+private fun BinEmpty(modifier: Modifier) {
+    val c = LocalSui.current
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(72.dp).clip(CircleShape).background(c.tile), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.DeleteOutline, null, tint = c.textSub, modifier = Modifier.size(32.dp))
+        }
+        Text(stringResource(R.string.bin_empty_title), style = SuiType.title, color = c.text, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.bin_empty_body), style = SuiType.body, color = c.textSub, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun BinNoteBar(note: BinNote, onHide: () -> Unit) {
+    val c = LocalSui.current
+    val text = when (note) {
+        is BinNote.PutBack -> {
+            val main = if (note.folder != null) {
+                pluralStringResource(R.plurals.bin_put_back_in, note.count, note.count, note.folder)
+            } else {
+                pluralStringResource(R.plurals.bin_put_back_done, note.count, note.count)
+            }
+            if (note.failed > 0) main + " · " + stringResource(R.string.bin_failed, note.failed) else main
+        }
+        is BinNote.Deleted -> {
+            val main = pluralStringResource(R.plurals.bin_deleted_done, note.count, note.count)
+            if (note.failed > 0) main + " · " + stringResource(R.string.bin_failed, note.failed) else main
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = SuiSpace.page, vertical = 8.dp).clip(SuiShape.row)
+            .background(c.strong).clickable(onClickLabel = stringResource(R.string.bin_hide_note), onClick = onHide)
+            .heightIn(min = SuiSpace.tap).padding(horizontal = SuiSpace.pad, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Check, null, tint = c.onStrong, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = SuiType.labelSm, color = c.onStrong)
+    }
+}
