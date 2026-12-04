@@ -122,6 +122,7 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
     /** Forgets backup settings on this phone (after "Delete my data"). */
     fun forget() {
         prefs.edit().clear().apply()
+        sessionKey = null
         _state.value = BackupState()
     }
 
@@ -228,7 +229,10 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
             runCatching {
                 val (code, text) = call("GET", "/v1/backup/key")
                 when (code) {
-                    200 -> JSONObject(text).getString("key").also { prefs.edit().putString(KEY, Vault.seal(it)).apply() }.let(::b64d)
+                    200 -> JSONObject(text).getString("key").also { k ->
+                        // Saved only if it can be locked; otherwise kept in memory until the app closes.
+                        Vault.seal(k)?.let { prefs.edit().putString(KEY, it).apply() }
+                    }.let(::b64d).also { sessionKey = it }
                     403 -> {
                         note("Sign in with Google to use cloud backup.")
                         null
@@ -250,6 +254,10 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
     }
 
     private fun backupKey(): ByteArray? = prefs.getString(KEY, null)?.let { Vault.open(it) }?.takeIf { it.isNotBlank() }?.let(::b64d)
+        ?: sessionKey
+
+    /** The backup key when this phone couldn't lock it for saving. Never written to disk. */
+    @Volatile private var sessionKey: ByteArray? = null
 
     private fun doneMap(): MutableMap<String, String> = runCatching {
         val o = JSONObject(prefs.getString(DONE, "{}") ?: "{}")

@@ -48,7 +48,7 @@ object CrashReports {
     }
 }
 
-/** Takes anything that could be a file name, path, link, email or chat text out of a message. */
+/** Takes anything that could be a file name, path, link, email, API key or chat text out of a message. */
 object CrashScrub {
     // The app's own errors name the file after these words ("Missing Photos/a.jpg").
     private val namedAfter = Regex(
@@ -62,8 +62,15 @@ object CrashScrub {
     private val fileName = Regex("(?<!\\S)\\S+\\.[A-Za-z][A-Za-z0-9]{0,5}(?=[.,;:!?)\\]]*(\\s|$))")
     private val longNumber = Regex("\\b[0-9a-fA-F-]{12,}\\b")
 
+    // API keys and tokens, whole or masked ("sk-proj-...", "sk-ant-...", "AIza...", "gsk_...", "xai-...", "fa_...",
+    // "sk-pr*****ab12"), and any other long run of letters and digits that looks like one.
+    private val keyLike = Regex("(?<![\\w-])(sk|gsk|xai|fa|pk|rk)[-_][\\w*.-]{4,}|AIza[\\w-]{8,}")
+    private val longToken = Regex("(?<![\\w.-])(?=[\\w-]*\\d)(?=[\\w-]*[A-Za-z])[\\w-]{24,}(?![\\w.-])")
+
     fun clean(text: String): String {
         var t = text
+        t = keyLike.replace(t, "<key>")
+        t = longToken.replace(t, "<key>")
         t = namedAfter.replace(t) { it.groupValues[1] + " <file>" }
         t = link.replace(t, "<link>")
         t = email.replace(t, "<email>")

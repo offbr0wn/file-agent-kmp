@@ -33,14 +33,17 @@ object Vault {
 
     fun isSealed(stored: String): Boolean = stored.startsWith(PREFIX)
 
-    /** Locks [plain]. If the phone's keystore fails, the text is kept as it is rather than lost. */
-    fun seal(plain: String): String {
+    /**
+     * Locks [plain]. Returns null when the phone's keystore can't lock it: callers then don't
+     * save the secret at all, so it is never written to disk as plain text.
+     */
+    fun seal(plain: String): String? {
         if (plain.isEmpty() || isSealed(plain)) return plain
         return runCatching {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
             val out = cipher.iv + cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
             PREFIX + Base64.encodeToString(out, Base64.NO_WRAP)
-        }.getOrDefault(plain)
+        }.getOrNull()
     }
 
     /** Unlocks a saved value. Values saved before locking existed come back unchanged. */

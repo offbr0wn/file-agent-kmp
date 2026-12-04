@@ -17,7 +17,8 @@ interface AiSettings {
     /** The saved key ("" when none). File Agent AI and a ready on-phone AI count as having one. */
     fun keyFor(p: Provider): String
 
-    fun setKey(p: Provider, key: String)
+    /** Saves [key] locked. False when it couldn't be locked, so nothing was saved. */
+    fun setKey(p: Provider, key: String): Boolean
 
     /** The own-key AI the user last saved a key for. */
     val ownKeyProvider: Provider

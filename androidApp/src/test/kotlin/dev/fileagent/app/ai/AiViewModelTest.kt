@@ -32,12 +32,15 @@ class AiViewModelTest {
         val lists = mutableMapOf<Provider, List<ModelInfo>>()
         var refreshedWith: String? = null
         var lastKeyed = Provider.DeepSeek
+        var canLock = true
 
         override fun keyFor(p: Provider) = if (p == Provider.Hosted) "hosted" else keys[p].orEmpty()
 
-        override fun setKey(p: Provider, key: String) {
+        override fun setKey(p: Provider, key: String): Boolean {
+            if (!canLock) return false
             keys[p] = key.trim()
             lastKeyed = p
+            return true
         }
 
         override val ownKeyProvider get() = lastKeyed
@@ -110,6 +113,15 @@ class AiViewModelTest {
         assertEquals(repo.active.value, s.active)
         // A saved key means the live model list is asked for on start.
         assertEquals("sk-ant-1234567890abcd", settings.refreshedWith)
+    }
+
+    @Test fun `a key the phone can't lock isn't saved and the AI doesn't switch`() {
+        val (vm, repo) = vm()
+        settings.canLock = false
+        vm.send(AiIntent.SaveKey(Provider.DeepSeek, "key-1234567890"))
+        assertEquals(Provider.Claude, settings.provider)
+        assertEquals(Provider.Claude, repo.active.value.provider)
+        assertFalse(vm.state.value.hasKey(Provider.DeepSeek))
     }
 
     @Test fun `saving a key switches the AI and loads its models`() {

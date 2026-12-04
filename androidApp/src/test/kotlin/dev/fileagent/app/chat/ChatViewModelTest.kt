@@ -152,7 +152,7 @@ class ChatViewModelTest {
     private class FakeAi(override var provider: Provider) : AiSettings {
         override fun keyFor(p: Provider) = "key-for-${p.name}"
 
-        override fun setKey(p: Provider, key: String) = Unit
+        override fun setKey(p: Provider, key: String) = true
 
         override val ownKeyProvider = Provider.Claude
         override var customBaseUrl = ""

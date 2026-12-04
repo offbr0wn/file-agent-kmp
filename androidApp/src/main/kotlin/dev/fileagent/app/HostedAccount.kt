@@ -48,7 +48,9 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
 
     val token: String get() = Vault.open(prefs.getString(KEY, "") ?: "")
 
-    fun setToken(t: String) = prefs.edit().putString(KEY, Vault.seal(t.trim())).apply()
+    // Our own account token, not a third-party key. If the phone can't lock it, it is still saved,
+    // because losing it would lose the account and any plan paid for on it.
+    fun setToken(t: String) = prefs.edit().putString(KEY, Vault.seal(t.trim()) ?: t.trim()).apply()
 
     /** Makes the private account the first time it is needed. */
     suspend fun ensure(): String = withContext(Dispatchers.IO) {
