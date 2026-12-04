@@ -27,9 +27,12 @@ Debug builds never send reports.
    - **Secrets** tab: `SENTRY_SERVER_DSN` = the server DSN.
 6. The next app build and server deploy pick them up. The build summary shows "Crash reports: on".
 
-R8 (code shrinking) is off in this app, so stack traces are already readable and there is no
-ProGuard mapping to upload. If R8 is turned on later, add the Sentry Gradle plugin with a
-`SENTRY_AUTH_TOKEN` secret so mappings upload with each release.
+The Android DSN is also in `gradle.properties` (`sentryDsn`), so release builds send reports
+even without the `SENTRY_DSN` variable. Debug builds never do.
+
+R8 is on (PR #25), so stack traces in Sentry show renamed classes until the R8 mapping file is
+uploaded to Sentry. To do that, add the Sentry Gradle plugin and a `SENTRY_AUTH_TOKEN` secret.
+Play Console already gets the mapping file with every upload, so its crash page is readable.
 
 ## Google Play Data safety
 
