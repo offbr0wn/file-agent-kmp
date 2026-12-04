@@ -113,6 +113,7 @@ jobs:
           mkdir -p /tmp/out
           cp androidApp/build/outputs/apk/github/release/*.apk /tmp/out/FileAgent.apk
           cp androidApp/build/outputs/bundle/playRelease/*.aab /tmp/out/FileAgent-play.aab
+          cp androidApp/build/outputs/mapping/playRelease/mapping.txt /tmp/out/mapping.txt || true
           ls -l /tmp/out
 
       - uses: actions/upload-artifact@v5
@@ -141,7 +142,10 @@ jobs:
           fi
           [ -n "$NOTES" ] || NOTES=$(git log -1 --format=%B | grep -v -E '^(Co-Authored-By|Claude-Session):')
           FILES=/tmp/out/FileAgent.apk
+          # The bundle and its R8 mapping stay here so the hourly "Send to testers" run can send
+          # a build that had to wait for Google's review of an earlier one.
           if [ "$PLAY_READY" = "yes" ]; then FILES="$FILES /tmp/out/FileAgent-play.aab"; fi
+          if [ "$PLAY_READY" = "yes" ] && [ -f /tmp/out/mapping.txt ]; then FILES="$FILES /tmp/out/mapping.txt"; fi
           gh release create "build-${GITHUB_RUN_NUMBER}" $FILES \
             --repo "${{ github.repository }}" \
             --target "$GITHUB_SHA" \
@@ -149,37 +153,25 @@ jobs:
             --notes "$NOTES" \
             --latest
 
-      # Each main build is uploaded to the closed test as a draft release (needs GOOGLE_PLAY_SA),
-      # and the next step sends it for review.
-      # (Google also only accepts drafts until the app has been published once.)
-      - name: Send to Play closed test
-        id: play
-        if: github.ref == 'refs/heads/main' && env.PLAY_SA != '' && env.PLAY_READY == 'yes'
-        continue-on-error: true
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SA }}
-          packageName: dev.fileagent.app
-          releaseFiles: /tmp/out/FileAgent-play.aab
-          # R8 renames the code. Play uses this file to turn crash reports back into real names.
-          mappingFile: androidApp/build/outputs/mapping/playRelease/mapping.txt
-          track: alpha
-          status: draft
-
-      # Sends that draft straight to Google for review with a plain-language "What's new" made from
-      # the merged PRs, so every merge reaches testers once Google approves it (usually a few hours).
-      # A newer send replaces a build still in review. "Send to testers" re-runs this by hand.
+      # Sends this build to Alpha testers through Google's review (needs GOOGLE_PLAY_SA), with a
+      # plain-language "What's new" made from the merged PRs. One build at a time: if Google is
+      # still reviewing an earlier build, this one waits as its GitHub release and the hourly
+      # "Send to testers" run sends the newest build once that review is done.
       - uses: actions/setup-python@v5
-        if: steps.play.outcome == 'success'
+        if: github.ref == 'refs/heads/main' && env.PLAY_SA != '' && env.PLAY_READY == 'yes'
         with:
           python-version: '3.12'
       - name: Send to testers (Google review)
-        if: steps.play.outcome == 'success'
+        id: play
+        if: github.ref == 'refs/heads/main' && env.PLAY_SA != '' && env.PLAY_READY == 'yes'
         continue-on-error: true
         env:
           GOOGLE_PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NEW_REF: HEAD
+          BUILD: ${{ github.run_number }}
+          AAB: /tmp/out/FileAgent-play.aab
+          MAPPING: /tmp/out/mapping.txt
         run: |
           pip install --quiet google-auth requests
           python .github/scripts/send_to_testers.py

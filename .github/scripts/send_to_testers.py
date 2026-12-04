@@ -1,9 +1,16 @@
-"""Send the newest Alpha draft to Google for review, with a plain-language "What's new".
+"""Send the newest build to Alpha testers through Google's review, one build at a time.
 
-Each merge to main uploads a build to the Alpha track as a draft, and build-apk.yml then runs
-this script, so every merged build goes to review and reaches testers once Google approves it
-(Shashank, 2026-12-04: "every change I make I want available for testers right away").
-A new send replaces a build still in review. If there is no draft, it does nothing.
+Shashank, 2026-12-04: every merged change should reach testers right away, but one build at a
+time. Sending a build while another is in review cancels that review and starts it again, so a
+stream of merges kept anything from getting through. So:
+
+- After each merge to main, build-apk.yml runs this with AAB (and MAPPING) set. If Google is
+  not reviewing anything, the build is uploaded and sent straight away.
+- If Google is still reviewing an earlier build, Play refuses the send (ERROR_IF_IN_REVIEW) and
+  nothing changes. The build waits as a GitHub release (build-<n>, with its .aab and mapping).
+- send-to-testers.yml runs this every hour with no AAB. It takes the newest GitHub release; if
+  Play doesn't have it yet and nothing is in review, it sends it. Builds that waited behind it
+  are skipped, since the newest one has all their changes.
 
 "What's new" is made from the titles of the merged PRs that changed the app (androidApp/ or
 shared/) since the last build sent, styled as one short line per change with a fitting emoji
@@ -14,13 +21,15 @@ line in the PR description starting "What's new:" wins over the title, and "What
 leaves that PR out (for changes testers won't notice). Play allows 500 characters, so the
 oldest lines are dropped first, with a "...and more" line.
 
-Reads the service account JSON from GOOGLE_PLAY_SA. Needs the repo's build-<n> tags (fetch-depth 0).
+Reads the service account JSON from GOOGLE_PLAY_SA, and uses GH_TOKEN to read PRs and download
+releases. Needs the repo's build-<n> tags (fetch-depth 0).
 """
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 
 from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
@@ -120,38 +129,90 @@ creds = service_account.Credentials.from_service_account_info(
     scopes=["https://www.googleapis.com/auth/androidpublisher"],
 )
 s = AuthorizedSession(creds)
+UPLOAD = API.replace("/androidpublisher/v3/", "/upload/androidpublisher/v3/")
+REPO = os.environ.get("GITHUB_REPOSITORY", "offbr0wn/file-agent-kmp")
 
 
-def call(method, url, **kw):
-    r = s.request(method, url, **kw)
+def call(method, url, ok_in_review=False, **kw):
+    r = s.request(method, url, timeout=600, **kw)
     if r.status_code >= 400:
-        sys.exit(f"{method} {url.replace(API, '')} -> {r.status_code}\n{r.text}")
+        if ok_in_review and "review" in r.text.lower():
+            print(r.text)
+            return None
+        sys.exit(f"{method} {url.replace(API, '').replace(UPLOAD, '')} -> {r.status_code}\n{r.text}")
     return r.json() if r.text else {}
 
 
+def newest_release():
+    """(build number, its assets by name) for the newest build-<n> GitHub release."""
+    out = subprocess.run(["gh", "api", f"repos/{REPO}/releases/latest"], capture_output=True, text=True)
+    rel = json.loads(out.stdout or "{}")
+    tag = rel.get("tag_name", "")
+    if not tag.startswith("build-"):
+        sys.exit(f"No build release found ({tag or out.stderr.strip()}).")
+    return int(tag.removeprefix("build-")), {a["name"]: a["id"] for a in rel.get("assets", [])}
+
+
+def download(asset_id, path):
+    with open(path, "wb") as f:
+        got = subprocess.run(
+            ["gh", "api", "-H", "Accept: application/octet-stream", f"repos/{REPO}/releases/assets/{asset_id}"],
+            stdout=f, stderr=subprocess.PIPE, text=False,
+        )
+    if got.returncode != 0:
+        sys.exit(f"Could not download {path}: {got.stderr.decode().strip()}")
+    return path
+
+
+if os.environ.get("AAB"):
+    code, aab, mapping, assets = int(os.environ["BUILD"]), os.environ["AAB"], os.environ.get("MAPPING"), None
+else:
+    code, assets = newest_release()
+    aab = mapping = None
+    if "FileAgent-play.aab" not in assets:
+        sys.exit(f"build-{code} has no Play bundle.")
+
 eid = call("POST", API)["id"]
 track = call("GET", f"{API}/{eid}/tracks/{TRACK}")
-releases = track.get("releases", [])
-draft = next((r for r in releases if r.get("status") == "draft"), None)
-if draft is None:
-    print("No draft on the Alpha track. Nothing to send.")
+sent = [r for r in track.get("releases", []) if r.get("status") != "draft"]
+old_code = max((int(v) for r in sent for v in r.get("versionCodes", [])), default=None)
+if old_code and code <= old_code:
+    print(f"Play already has build {old_code}, so build {code} has nothing new to send.")
     call("DELETE", f"{API}/{eid}")
     sys.exit(0)
 
-new_code = max(int(v) for v in draft["versionCodes"])
-sent = [r for r in releases if r.get("status") != "draft"]
-old_code = max((int(v) for r in sent for v in r.get("versionCodes", [])), default=None)
-previous = next((n["text"] for r in sent for n in r.get("releaseNotes", []) if n.get("language") == LANG), "")
-notes = changelog(old_code, new_code, previous)
-print(f"Sending build {new_code} ({draft.get('name')}) for review. What's new:\n{notes}")
+if assets is not None:
+    folder = tempfile.mkdtemp()
+    aab = download(assets["FileAgent-play.aab"], os.path.join(folder, "FileAgent-play.aab"))
+    if "mapping.txt" in assets:
+        mapping = download(assets["mapping.txt"], os.path.join(folder, "mapping.txt"))
 
-draft["status"] = "completed"
-draft["releaseNotes"] = [{"language": LANG, "text": notes}]
-call("PUT", f"{API}/{eid}/tracks/{TRACK}", json={"track": TRACK, "releases": [draft]})
-call("POST", f"{API}/{eid}:commit")
-print("Sent. Testers get it once Google approves it (usually a few hours).")
+previous = next((n["text"] for r in sent for n in r.get("releaseNotes", []) if n.get("language") == LANG), "")
+notes = changelog(old_code, code, previous)
+print(f"Uploading build {code}. What's new:\n{notes}")
+
+with open(aab, "rb") as f:
+    call("POST", f"{UPLOAD}/{eid}/bundles", params={"uploadType": "media"},
+         headers={"Content-Type": "application/octet-stream"}, data=f)
+if mapping and os.path.exists(mapping):
+    # R8 renames the code. Play uses this file to turn crash reports back into real names.
+    with open(mapping, "rb") as f:
+        call("POST", f"{UPLOAD}/{eid}/apks/{code}/deobfuscationFiles/proguard", params={"uploadType": "media"},
+             headers={"Content-Type": "application/octet-stream"}, data=f)
+release = {"name": f"1.0.{code}", "versionCodes": [str(code)], "status": "completed",
+           "releaseNotes": [{"language": LANG, "text": notes}]}
+call("PUT", f"{API}/{eid}/tracks/{TRACK}", json={"track": TRACK, "releases": [release]})
+
+if call("POST", f"{API}/{eid}:commit", ok_in_review=True,
+        params={"changesInReviewBehavior": "ERROR_IF_IN_REVIEW"}) is None:
+    message = (f"Google is still reviewing an earlier build, so build {code} waits. "
+               "The hourly Send to testers run sends the newest build once that review is done.")
+    call("DELETE", f"{API}/{eid}")
+else:
+    message = f"Sent build {code} to Alpha testers. They get it once Google approves it (usually under an hour)."
+print(message)
 
 summary = os.environ.get("GITHUB_STEP_SUMMARY")
 if summary:
     with open(summary, "a", encoding="utf-8") as f:
-        f.write(f"## Sent build {new_code} to Alpha testers for review\n\n{notes}\n")
+        f.write(f"## Play: build {code}\n\n{message}\n\nWhat's new:\n\n{notes}\n")
