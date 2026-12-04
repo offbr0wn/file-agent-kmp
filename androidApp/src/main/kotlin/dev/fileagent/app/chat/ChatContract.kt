@@ -81,6 +81,9 @@ sealed interface ChatIntent {
 
     data object UndoLast : ChatIntent
 
+    /** Undo from a result in the chat: only if [appliedAtMillis] is still the newest change. */
+    data class UndoChange(val appliedAtMillis: Long) : ChatIntent
+
     data class ShowSettings(val open: Boolean) : ChatIntent
 
     /** Opens or closes the file manager. What it shows lives in FilesViewModel. */
@@ -102,4 +105,13 @@ sealed interface ChatIntent {
     data class RemovePlace(val name: String) : ChatIntent
 
     data class TestPlace(val place: PlaceConfig) : ChatIntent
+}
+
+/** The status saved on a result note, so the chat can offer Undo on it while it's the newest change. */
+fun undoTag(appliedAtMillis: Long) = "undo:$appliedAtMillis"
+
+/** The change a result note can undo: its tag matches the newest change in [undo]. Null if none. */
+fun undoableChange(noteStatus: String, undo: List<UndoBatch>): Long? {
+    val at = noteStatus.removePrefix("undo:").takeIf { noteStatus.startsWith("undo:") }?.toLongOrNull() ?: return null
+    return at.takeIf { undo.lastOrNull()?.appliedAtMillis == it }
 }

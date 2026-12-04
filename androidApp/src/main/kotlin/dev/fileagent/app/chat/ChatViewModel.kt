@@ -111,6 +111,7 @@ class ChatViewModel(
             ChatIntent.ApplyPlan -> applyPlan()
             ChatIntent.DiscardPlan -> session.planDone("discarded", "Discarded")
             ChatIntent.UndoLast -> undoLast()
+            is ChatIntent.UndoChange -> if (undoHistory.last?.appliedAtMillis == intent.appliedAtMillis) undoLast()
             is ChatIntent.ShowSettings -> setState { copy(showSettings = intent.open, placeTest = null, memory = memoryStore.load()) }
             is ChatIntent.ShowFiles -> setState { copy(showFiles = intent.open) }
             is ChatIntent.SetPicked -> session.setPicked(intent.index, intent.picked)
@@ -219,7 +220,7 @@ class ChatViewModel(
                 if (binned > 0) append(if (isEmpty()) "$binned in bin" else ", $binned in bin")
                 if (result.failures.isNotEmpty()) append(", ${result.failures.size} failed: $why")
             }
-            session.planDone("applied", msg)
+            session.planDone("applied", msg, if (result.batch.changesFiles) undoTag(result.batch.appliedAtMillis) else "")
             setState { copy(applying = null) }
             msg
         }

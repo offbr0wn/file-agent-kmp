@@ -130,6 +130,7 @@
     <string name="chat_space_you_can_free">Space you can free</string>
     <string name="chat_the_bin_clears_itself_in">The bin clears itself in 7 days. Or free it now.</string>
     <string name="chat_delete_for_good">Delete for good</string>
+    <string name="chat_undo">Undo</string>
     <string name="chat_delete_for_good_title">Delete for good?</string>
     <string name="chat_empties_the_bin_you_can">Empties the bin. You can\'t undo this.</string>
 

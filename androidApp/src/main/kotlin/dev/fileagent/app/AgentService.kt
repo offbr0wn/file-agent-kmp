@@ -237,12 +237,12 @@ class AgentRunner(
     }
 
     /** After Apply or Discard: close the card, tell the AI, add a note. */
-    fun planDone(outcome: String, note: String) {
+    fun planDone(outcome: String, note: String, noteStatus: String = "") {
         session?.let { FileAgent.planDone(it, outcome) }
         _state.update { st ->
             val i = st.items.indexOfLast { it.kind == "plan" && it.status == "pending" }
             val items = if (i >= 0) st.items.toMutableList().also { it[i] = it[i].copy(status = outcome) } else st.items
-            st.copy(plan = null, items = items + ChatItem("note", note))
+            st.copy(plan = null, items = items + ChatItem("note", note, noteStatus))
         }
         scope.launch { persist() }
     }

@@ -76,6 +76,7 @@ import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
+import dev.fileagent.app.chat.undoableChange
 import dev.fileagent.app.settings.SettingsIntent
 
 // ---- thread --------------------------------------------------------------------------
@@ -151,7 +152,12 @@ internal fun Thread(chat: ChatUi, s: ChatState, account: AccountUi, settings: Se
                 }
                 "note" -> item {
                     val canEmpty = "in bin" in item.text && index == lastBinNote && !binEmptiedAfter
-                    NoteRow(item.text, onEmptyBin = if (canEmpty) ({ settings.onIntent(SettingsIntent.EmptyBin) }) else null)
+                    val undoAt = undoableChange(item.status, s.undo)
+                    NoteRow(
+                        item.text,
+                        onEmptyBin = if (canEmpty) ({ settings.onIntent(SettingsIntent.EmptyBin) }) else null,
+                        onUndo = if (undoAt != null && !s.busy && s.applying == null) ({ chat.onIntent(ChatIntent.UndoChange(undoAt)) }) else null,
+                    )
                 }
                 "plan" -> if (index == pendingIndex && openPlan != null) {
                     item {
@@ -677,7 +683,7 @@ internal fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> 
 
 /** Status after Apply / Discard / Undo, with the "Delete for good" card when files are in the bin. */
 @Composable
-internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null) {
+internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null, onUndo: (() -> Unit)? = null) {
     val c = LocalSui.current
     var confirm by remember { mutableStateOf(false) }
     val (icon, tint) = when {
@@ -696,6 +702,18 @@ internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null) {
                 Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(text.removeSuffix("."), style = SuiType.labelSm, color = c.textSub)
+                if (onUndo != null) {
+                    Spacer(Modifier.width(12.dp))
+                    Box(Modifier.width(1.dp).height(16.dp).background(c.stroke))
+                    Row(
+                        Modifier.clip(SuiShape.pill).clickable(onClick = onUndo).padding(start = 12.dp, end = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Undo, null, tint = c.text, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.chat_undo), style = SuiType.labelSm, color = c.text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    }
+                }
             }
         }
         if (onEmptyBin != null) {
