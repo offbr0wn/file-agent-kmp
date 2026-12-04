@@ -63,7 +63,7 @@ import dev.fileagent.app.nas.NasIntent
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, onClose: () -> Unit) {
+internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Boolean = false, onClose: () -> Unit) {
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var page by remember { mutableStateOf("list") } // list, phone, nas
@@ -99,8 +99,17 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, onClose: () 
                 }
                 else -> {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(stringResource(R.string.folders_folders_for_this_chat), style = SuiType.title, color = c.text)
-                        Text(stringResource(R.string.folders_file_agent_only_sees_what), style = SuiType.bodySm, color = c.textSoft)
+                        // From Files it's the same ticks, worded for searching.
+                        Text(
+                            stringResource(if (forFiles) R.string.folders_to_look_in else R.string.folders_folders_for_this_chat),
+                            style = SuiType.title,
+                            color = c.text,
+                        )
+                        Text(
+                            stringResource(if (forFiles) R.string.folders_same_as_chat else R.string.folders_file_agent_only_sees_what),
+                            style = SuiType.bodySm,
+                            color = c.textSoft,
+                        )
                     }
                     // A NAS that is off, or on another network, is hidden unless this chat uses it.
                     fun offline(p: PlaceConfig) = p.type == "smb" && p.host in nasUi.state.offline
@@ -205,13 +214,13 @@ internal fun PlainRow(
         leading()
         Spacer(Modifier.width(SuiSpace.inner))
         Column(Modifier.weight(1f)) {
-            Text(title, style = SuiType.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = SuiType.label, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!meta.isNullOrBlank()) {
                 Text(
                     meta,
                     style = SuiType.bodySm,
                     color = c.textSoft,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

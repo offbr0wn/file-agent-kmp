@@ -1,9 +1,16 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.sentry)
 }
+
+/**
+ * A CI environment variable, else a gradle.properties value. GitHub Actions passes an unset
+ * repository variable as an empty string, so a blank variable must not hide the property.
+ */
+fun envOrProperty(env: String, property: String): String =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: (project.findProperty(property)?.toString() ?: "")
 
 android {
     namespace = "dev.fileagent.app"
@@ -13,14 +20,14 @@ android {
         buildConfigField(
             "String",
             "GOOGLE_WEB_CLIENT_ID",
-            "\"${System.getenv("GOOGLE_WEB_CLIENT_ID") ?: (project.findProperty("googleWebClientId") ?: "")}\"",
+            "\"${envOrProperty("GOOGLE_WEB_CLIENT_ID", "googleWebClientId")}\"",
         )
         // Crash reports (Sentry). The DSN only lets the app send reports, so it is not a secret.
-        // CI sets it from the SENTRY_DSN repository variable. Empty = crash reports off.
+        // A SENTRY_DSN repository variable wins, else sentryDsn in gradle.properties. Empty = off.
         buildConfigField(
             "String",
             "SENTRY_DSN",
-            "\"${System.getenv("SENTRY_DSN") ?: (project.findProperty("sentryDsn") ?: "")}\"",
+            "\"${envOrProperty("SENTRY_DSN", "sentryDsn")}\"",
         )
         applicationId = "dev.fileagent.app"
         minSdk = 29 // Android 10 uses legacy storage, Android 11+ uses All-files access
@@ -177,4 +184,25 @@ tasks.withType<Test>().configureEach {
     inputs.files(robolectricAndroidAll).withNormalizer(ClasspathNormalizer::class)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricJarsDir.get().asFile.absolutePath)
+}
+
+// Sends each release build's R8 mapping to Sentry, so crash reports show real class names and
+// lines. The upload runs only when the SENTRY_AUTH_TOKEN secret is set (CI); local builds skip it.
+// Everything else the plugin can do is off: it must not add SDKs, read source files or wrap
+// file and network calls (that would put file names into reports).
+val sentryToken = System.getenv("SENTRY_AUTH_TOKEN")?.takeIf { it.isNotBlank() }
+sentry {
+    org.set("trueload")
+    projectName.set("file-agent-android")
+    authToken.set(sentryToken)
+    ignoredBuildTypes.set(setOf("debug"))
+    includeProguardMapping.set(true)
+    autoUploadProguardMapping.set(sentryToken != null)
+    uploadNativeSymbols.set(false)
+    includeNativeSources.set(false)
+    includeSourceContext.set(false)
+    includeDependenciesReport.set(false)
+    telemetry.set(false)
+    autoInstallation { enabled.set(false) }
+    tracingInstrumentation { enabled.set(false) }
 }

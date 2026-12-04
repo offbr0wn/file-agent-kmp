@@ -23,6 +23,7 @@ jobs:
       PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
     permissions:
       contents: write
+      pull-requests: read # PR descriptions, for "What's new:" lines
     steps:
       - uses: actions/checkout@v5
         with:
@@ -56,7 +57,7 @@ jobs:
       - name: Run tests
         # Also fetches Robolectric's Android image, so main's Gradle cache (which PR runs start
         # from) already has it and PR checks don't download it again.
-        run: .github/scripts/gradle-retry.sh :shared:testDebugUnitTest :androidApp:copyRobolectricJars --stacktrace
+        run: .github/scripts/gradle-retry.sh :shared:testAndroidHostTest :androidApp:copyRobolectricJars --stacktrace
 
       # The Play version is signed with the Play upload key when it is set up.
       # Without it, the bundle is signed with the GitHub key and can only be used for testing.
@@ -77,6 +78,8 @@ jobs:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
           # Crash reports (repository variable, not a secret). Empty = crash reports off.
           SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+          # Uploads the R8 mapping to Sentry so crash reports are readable. Empty = no upload.
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: .github/scripts/gradle-retry.sh :androidApp:assembleGithubRelease :androidApp:bundlePlayRelease --stacktrace
 
       # The Play version must not be able to install apps or update itself.
@@ -146,8 +149,8 @@ jobs:
             --notes "$NOTES" \
             --latest
 
-      # Each main build is uploaded to the closed test as a DRAFT release (needs GOOGLE_PLAY_SA).
-      # Nothing reaches testers until someone presses "Send for review" in Play Console.
+      # Each main build is uploaded to the closed test as a draft release (needs GOOGLE_PLAY_SA),
+      # and the next step sends it for review.
       # (Google also only accepts drafts until the app has been published once.)
       - name: Send to Play closed test
         id: play
@@ -163,6 +166,24 @@ jobs:
           track: alpha
           status: draft
 
+      # Sends that draft straight to Google for review with a plain-language "What's new" made from
+      # the merged PRs, so every merge reaches testers once Google approves it (usually a few hours).
+      # A newer send replaces a build still in review. "Send to testers" re-runs this by hand.
+      - uses: actions/setup-python@v5
+        if: steps.play.outcome == 'success'
+        with:
+          python-version: '3.12'
+      - name: Send to testers (Google review)
+        if: steps.play.outcome == 'success'
+        continue-on-error: true
+        env:
+          GOOGLE_PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEW_REF: HEAD
+        run: |
+          pip install --quiet google-auth requests
+          python .github/scripts/send_to_testers.py
+
       # One short report at the top of the run page.
       - name: Summary
         if: always()
@@ -175,7 +196,8 @@ jobs:
             [ -f /tmp/out/FileAgent-play.aab ] && echo "| Play bundle | $(du -h /tmp/out/FileAgent-play.aab | cut -f1) |"
             echo "| Signed for Play | ${PLAY_READY:-no} |"
             echo "| Sent to Play test | ${{ steps.play.outcome || 'skipped' }} |"
-            echo "| Crash reports | ${{ vars.SENTRY_DSN != '' && 'on' || 'off (set the SENTRY_DSN variable)' }} |"
+            if [ -n "${{ vars.SENTRY_DSN }}" ] || grep -q '^sentryDsn=.' gradle.properties; then echo "| Crash reports | on |"; else echo "| Crash reports | off (set sentryDsn in gradle.properties) |"; fi
+            echo "| R8 mapping to Sentry | ${{ secrets.SENTRY_AUTH_TOKEN != '' && 'uploaded' || 'off (set the SENTRY_AUTH_TOKEN secret)' }} |"
             if [ "$GITHUB_REF" = "refs/heads/main" ]; then echo "| Release | https://github.com/${GITHUB_REPOSITORY}/releases/tag/build-${GITHUB_RUN_NUMBER} |"; fi
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "${{ steps.play.outcome }}" = "failure" ]; then echo "::warning::Sending to the Play closed test failed. Check the step above."; fi

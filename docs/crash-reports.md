@@ -48,8 +48,11 @@ when set.
 The Android DSN is also in `gradle.properties` (`sentryDsn`), so release builds send reports
 even without the `SENTRY_DSN` variable. Debug builds never do.
 
-R8 is on (PR #25), so stack traces in Sentry show renamed classes until the R8 mapping file is
-uploaded to Sentry. To do that, add the Sentry Gradle plugin and a `SENTRY_AUTH_TOKEN` secret.
+R8 is on (PR #25), so release builds rename classes. The Sentry Gradle plugin uploads each
+release build's R8 mapping to Sentry when the `SENTRY_AUTH_TOKEN` repository secret is set (an
+organization token from Sentry > Settings > Organization Tokens), so Sentry shows real class names
+and lines. The build summary has an "R8 mapping to Sentry" line. Without the secret, builds still
+work and skip the upload.
 Play Console already gets the mapping file with every upload, so its crash page is readable.
 
 ## Google Play Data safety

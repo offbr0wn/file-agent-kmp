@@ -121,11 +121,22 @@ internal fun Thread(chat: ChatUi, s: ChatState, account: AccountUi, settings: Se
             }
             flush()
         }
+        // Only the newest reply's choices can be tapped, and not while the AI is working.
+        val lastReply = replyAt.keys.maxOrNull()
+        val lastUser = s.items.indexOfLast { it.kind == "user" }
         s.items.forEachIndexed { index, item ->
             when (item.kind) {
                 "user" -> item { UserBubble(item.text, item.images) }
                 "assistant" -> replyAt[index]?.let { text ->
-                    item { AssistantText(text, speak, onReport = { text, done -> chat.onIntent(ChatIntent.Report(text, done)) }) }
+                    val canChoose = index == lastReply && index > lastUser && !s.busy
+                    item {
+                        AssistantText(
+                            text,
+                            speak,
+                            onReport = { text, done -> chat.onIntent(ChatIntent.Report(text, done)) },
+                            onChoice = if (canChoose) ({ chat.onIntent(ChatIntent.Send(it)) }) else null,
+                        )
+                    }
                 }
                 "activity" -> item { Steps(item) }
                 "error" -> item {
@@ -235,7 +246,12 @@ internal fun PickedThumb(uri: Uri, onRemove: () -> Unit) {
 }
 
 @Composable
-internal fun AssistantText(text: String, speak: ((String) -> Unit)?, onReport: ((String, (Boolean) -> Unit) -> Unit)? = null) {
+internal fun AssistantText(
+    text: String,
+    speak: ((String) -> Unit)?,
+    onReport: ((String, (Boolean) -> Unit) -> Unit)? = null,
+    onChoice: ((String) -> Unit)? = null,
+) {
     val c = LocalSui.current
     val ctx = LocalContext.current
     var reported by remember(text) { mutableStateOf(false) }
@@ -270,7 +286,7 @@ internal fun AssistantText(text: String, speak: ((String) -> Unit)?, onReport: (
     }
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     Column(Modifier.fillMaxWidth()) {
-        RichText(text)
+        ReplyContent(text, onChoice)
         Row(Modifier.padding(top = 2.dp)) {
             if (speak != null) {
                 Box(
@@ -314,8 +330,8 @@ internal fun AssistantText(text: String, speak: ((String) -> Unit)?, onReport: (
     }
 }
 
-/** The reply without its ** marks, for reading aloud and copying. */
-private fun plainText(text: String) = text.replace("**", "").replace("`", "")
+/** The reply as plain words (no ** marks or block lines), for reading aloud and copying. */
+private fun plainText(text: String) = ReplyBlocks.plain(text)
 
 /**
  * The AI's reply, drawn nicely: paragraphs with space between, "- " and "1." lists with a

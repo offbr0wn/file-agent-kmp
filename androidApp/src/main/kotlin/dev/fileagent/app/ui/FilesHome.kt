@@ -2,6 +2,7 @@ package dev.fileagent.app.ui
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.VideoFile
@@ -44,6 +46,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.R
@@ -64,6 +67,7 @@ internal fun FilesHome(
     onIntent: (FilesIntent) -> Unit,
     onView: (String) -> Unit,
     localFile: (String) -> java.io.File?,
+    onChooseFolders: () -> Unit = {},
 ) {
     val c = LocalSui.current
     Column(Modifier.fillMaxSize()) {
@@ -75,6 +79,7 @@ internal fun FilesHome(
             FindFilter.entries.forEach { f -> FindChip(f, s.find == f) { onIntent(FilesIntent.Find(f)) } }
         }
         val found = s.found
+        if (found != null && s.placeNames.isNotEmpty()) ScopeRow(s, places, onChooseFolders)
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = 8.dp, bottom = 16.dp),
@@ -99,12 +104,16 @@ internal fun FilesHome(
                 }
                 if (found.isEmpty() && !s.indexing) {
                     item {
-                        Text(
-                            stringResource(R.string.files_no_results),
-                            style = SuiType.body,
-                            color = c.textSoft,
-                            modifier = Modifier.padding(4.dp),
-                        )
+                        if (s.narrowed) {
+                            NothingInScope(s, onIntent)
+                        } else {
+                            Text(
+                                stringResource(R.string.files_no_results),
+                                style = SuiType.body,
+                                color = c.textSoft,
+                                modifier = Modifier.padding(4.dp),
+                            )
+                        }
                     }
                 }
                 if (found.isNotEmpty()) item { FileCard(found, onView, localFile) }
@@ -157,6 +166,64 @@ internal fun FilesHome(
                 }
             }
         }
+    }
+}
+
+/** Where search is looking, e.g. "Download" or "Download + 1". */
+@Composable
+private fun scopeLabel(s: FilesState): String {
+    val looking = s.lookingIn
+    return when {
+        !s.narrowed && looking.size > 1 -> stringResource(R.string.files_scope_all)
+        looking.size <= 1 -> looking.firstOrNull().orEmpty()
+        else -> stringResource(R.string.files_scope_more, looking.first(), looking.size - 1)
+    }
+}
+
+/** "Looking in [Download ▾]": shows where search looks, and opens the folder ticks. */
+@Composable
+private fun ScopeRow(s: FilesState, places: List<PlaceConfig>, onChooseFolders: () -> Unit) {
+    val c = LocalSui.current
+    val label = scopeLabel(s)
+    val nas = !s.narrowed && s.lookingIn.size > 1 || places.firstOrNull { it.name == s.lookingIn.firstOrNull() }?.type == "smb"
+    val action = stringResource(R.string.files_change_scope, label)
+    Row(
+        Modifier.padding(start = SuiSpace.page, end = SuiSpace.page, top = 2.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.files_looking_in), style = SuiType.bodySm, color = c.textSub)
+        Spacer(Modifier.width(10.dp))
+        Row(
+            Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill).background(c.card)
+                .border(1.dp, c.stroke, SuiShape.pill)
+                .clickable(onClickLabel = action, role = Role.Button, onClick = onChooseFolders)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(if (nas) Icons.Outlined.Dns else Icons.Outlined.PhoneAndroid, null, tint = c.brand, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = SuiType.labelSm, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSub, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/** Nothing in the ticked folders: say where we looked and offer one look everywhere. */
+@Composable
+private fun NothingInScope(s: FilesState, onIntent: (FilesIntent) -> Unit) {
+    val c = LocalSui.current
+    Column(
+        Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).border(1.dp, c.cardEdge, SuiShape.card).padding(SuiSpace.pad),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(stringResource(R.string.files_nothing_in, scopeLabel(s)), style = SuiType.label, color = c.text)
+        if (s.find == FindFilter.BigFiles) {
+            Text(stringResource(R.string.files_nothing_big), style = SuiType.bodySm, color = c.textSub)
+        }
+        Spacer(Modifier.height(8.dp))
+        val all = s.placeNames.size
+        PillButton(pluralStringResource(R.plurals.files_look_everywhere, all, all), { onIntent(FilesIntent.LookEverywhere) }, small = true)
     }
 }
 

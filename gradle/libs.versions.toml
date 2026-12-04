@@ -1,6 +1,6 @@
 [versions]
 stripe = "23.26.0"
-agp = "8.11.1"
+agp = "9.5.3"
 kotlin = "2.4.0"
 coroutines = "1.10.2"
 serialization = "1.9.0"
@@ -17,6 +17,7 @@ appUpdate = "2.1.0"
 credentials = "1.5.0"
 googleid = "1.1.1"
 sentry = "8.66.0"
+sentryGradle = "6.28.0"
 # Checks: code style, unit tests, screenshot tests
 ktlintGradle = "13.0.0"
 ktlint = "1.6.0"
@@ -24,7 +25,7 @@ junit = "4.13.2"
 robolectric = "4.15.1"
 # The Android 15 (SDK 35) image Robolectric 4.15.1 runs tests on. Update together with robolectric.
 robolectric-android-all = "15-robolectric-12650502-i7"
-roborazzi = "1.46.1"
+roborazzi = "1.81.0"
 
 [libraries]
 stripe = { module = "com.stripe:stripe-android", version.ref = "stripe" }
@@ -66,10 +67,10 @@ compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-android-library = { id = "com.android.library", version.ref = "agp" }
+android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintGradle" }
 roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
+sentry = { id = "io.sentry.android.gradle", version.ref = "sentryGradle" }
