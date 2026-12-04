@@ -79,6 +79,8 @@ class ChatViewModelTest {
     private class FakeFiles : ChatFiles {
         var applied: Plan? = null
         var undone: UndoBatch? = null
+        var onUndo: (UndoBatch) -> Unit = {}
+        var failAll = false
 
         override fun phoneFolders() = listOf("DCIM", "Download")
 
@@ -90,11 +92,13 @@ class ChatViewModelTest {
         override fun apply(plan: Plan, onProgress: (Int) -> Unit): ExecutionResult {
             applied = plan
             plan.actions.indices.forEach(onProgress)
+            if (failAll) return ExecutionResult(UndoBatch(plan.request, 1, emptyList()), plan.actions.map { it to "gone" })
             return ExecutionResult(UndoBatch(plan.request, 1, plan.actions), emptyList())
         }
 
         override fun undo(batch: UndoBatch): List<String> {
             undone = batch
+            onUndo(batch)
             return emptyList()
         }
 
@@ -262,6 +266,31 @@ class ChatViewModelTest {
         vm.send(ChatIntent.UndoLast)
         assertEquals(plan.actions.take(2), files.undone?.done)
         assertEquals(listOf("Undid it"), session.notes)
+        assertTrue(vm.state.value.undo.isEmpty())
+    }
+
+    @Test fun `a second Undo tap puts back the change before, not the same one again`() {
+        val first = UndoBatch("first", 1, listOf(PlannedAction.Move("Downloads/a", "Downloads/A/a", "x")))
+        val second = UndoBatch("second", 2, listOf(PlannedAction.Move("Downloads/b", "Downloads/B/b", "x")))
+        undo.add(first)
+        undo.add(second)
+        val vm = vm()
+        val undone = mutableListOf<UndoBatch>()
+        files.onUndo = { undone += it }
+        vm.onIntent(ChatIntent.UndoLast)
+        vm.onIntent(ChatIntent.UndoLast) // tapped again before the first finished
+        scope.advanceUntilIdle()
+        assertEquals(listOf(second, first), undone)
+        assertEquals(listOf("Undid it", "Undid it"), session.notes)
+        assertTrue(vm.state.value.undo.isEmpty())
+    }
+
+    @Test fun `a plan that changed nothing is not offered for undo`() {
+        val vm = vm()
+        files.failAll = true
+        session.showQuickPlan("tidy", Plan("tidy", "Tidy", listOf(PlannedAction.Move("Downloads/a", "Downloads/A/a", "x"))))
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.ApplyPlan)
         assertTrue(vm.state.value.undo.isEmpty())
     }
 

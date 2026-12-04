@@ -22,6 +22,12 @@ interface FileSystemGateway {
 
     /** Moves or renames. Must fail if [to] already exists. */
     fun move(from: String, to: String)
+
+    /**
+     * Removes the folder at [path] only if it is truly empty (hidden files count).
+     * Returns true if it was removed. Used by Undo to take away folders a change made.
+     */
+    fun removeEmptyFolder(path: String): Boolean = false
 }
 
 fun parentOf(path: String): String = path.trimEnd('/').substringBeforeLast('/', "")

@@ -23,7 +23,8 @@ class AutoSortWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         val plan = RuleSorter(graph.fs).plan("Download", now)
         if (plan.actions.none { it is dev.fileagent.agent.PlannedAction.Move }) return Result.success()
         val result = PlanExecutor(graph.fs).apply(plan, now)
-        graph.saveUndo(graph.loadUndo() + result.batch)
+        // Through the shared history, so an open app sees it and its next save doesn't drop it.
+        if (result.batch.changesFiles) graph.undoHistory.add(result.batch)
         return Result.success()
     }
 

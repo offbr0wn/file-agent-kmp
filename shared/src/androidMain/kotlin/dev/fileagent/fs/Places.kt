@@ -92,6 +92,11 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
         if (rest.isNotEmpty()) backend(name).mkdirs(rest)
     }
 
+    override fun removeEmptyFolder(path: String): Boolean {
+        val (name, rest) = split(path)
+        return rest.isNotEmpty() && backend(name).removeEmptyFolder(rest)
+    }
+
     override fun move(from: String, to: String) {
         val (fromName, fromRest) = split(from)
         val (toName, toRest) = split(to)
@@ -330,6 +335,13 @@ class SmbFileSystem(
         val sp = p(path)
         if (sp.isEmpty() || path.trim('/').isEmpty()) throw SecurityException("Refusing to delete the place itself")
         if (isFolder(sp)) share().rmdir(sp, true) else share().rm(sp)
+    }
+
+    /** Not recursive, so the NAS refuses if anything (hidden files too) is inside. */
+    override fun removeEmptyFolder(path: String): Boolean {
+        val sp = p(path)
+        if (path.trim('/').isEmpty() || !isFolder(sp)) return false
+        return runCatching { share().rmdir(sp, false) }.isSuccess
     }
 
     /** Quick connection check for the settings screen. */

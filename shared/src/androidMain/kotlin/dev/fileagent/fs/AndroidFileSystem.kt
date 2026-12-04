@@ -64,6 +64,12 @@ class AndroidFileSystem(private val rootDir: File) : RootBackend {
         }
     }
 
+    /** [File.delete] only removes a folder with nothing in it, hidden files included. */
+    override fun removeEmptyFolder(path: String): Boolean {
+        val f = resolve(path)
+        return f != rootCanonical && f.isDirectory && f.delete()
+    }
+
     override fun openIn(path: String): InputStream = resolve(path).inputStream()
 
     override fun openOut(path: String): OutputStream {
