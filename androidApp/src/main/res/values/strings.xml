@@ -458,4 +458,5 @@
     <string name="files_nas_offline">NAS · offline</string>
     <string name="files_nas_named">NAS · %1$s</string>
     <string name="files_folder">Folder</string>
+    <string name="chat_block_done">%1$d of %2$d done</string>
 </resources>

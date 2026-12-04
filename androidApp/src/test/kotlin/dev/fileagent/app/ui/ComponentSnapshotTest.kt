@@ -75,6 +75,12 @@ class ComponentSnapshotTest {
     }
 
     @Test
+    fun chatReplyBlocks() = snap("chat_reply_blocks") { ReplyContent(SAMPLE_BLOCKS) }
+
+    @Test
+    fun chatReplyBlocksDark() = snap("chat_reply_blocks_dark", dark = true) { ReplyContent(SAMPLE_BLOCKS, onChoice = {}) }
+
+    @Test
     fun chatRichReplyDark() = snap("chat_rich_reply_dark", dark = true) {
         RichText("**Done.** 15 files moved.\n- 12 photos\n- 3 PDFs")
     }
@@ -133,5 +139,17 @@ class ComponentSnapshotTest {
         }
         compose.waitForIdle()
         captureScreenRoboImage("src/test/snapshots/provider_picker_open.png")
+    }
+
+    private companion object {
+        const val SAMPLE_BLOCKS = "Found **2** big files.\n" +
+            "::stat 3.3 GB | in 2 big files\n" +
+            "::bar Videos 1 | Archives 1\n" +
+            "::sizes Wedding.mp4 2.1 GB | Backup.zip 1.2 GB\n" +
+            "::done 3 of 4 moved | 1 skipped\n" +
+            "::warn Can't reach the NAS | Last seen 2 hours ago\n" +
+            "::tags Nothing deleted | Undo any time\n" +
+            "::file Download/boarding-pass.pdf | 2 Dec · 240 KB\n" +
+            "::choices Bin both | Keep them"
     }
 }
