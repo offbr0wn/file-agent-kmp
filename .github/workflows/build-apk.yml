@@ -23,6 +23,7 @@ jobs:
       PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
     permissions:
       contents: write
+      pull-requests: read # PR descriptions, for "What's new:" lines
     steps:
       - uses: actions/checkout@v5
         with:
@@ -146,8 +147,8 @@ jobs:
             --notes "$NOTES" \
             --latest
 
-      # Each main build is uploaded to the closed test as a DRAFT release (needs GOOGLE_PLAY_SA).
-      # Nothing reaches testers until someone presses "Send for review" in Play Console.
+      # Each main build is uploaded to the closed test as a draft release (needs GOOGLE_PLAY_SA),
+      # and the next step sends it for review.
       # (Google also only accepts drafts until the app has been published once.)
       - name: Send to Play closed test
         id: play
@@ -162,6 +163,24 @@ jobs:
           mappingFile: androidApp/build/outputs/mapping/playRelease/mapping.txt
           track: alpha
           status: draft
+
+      # Sends that draft straight to Google for review with a plain-language "What's new" made from
+      # the merged PRs, so every merge reaches testers once Google approves it (usually a few hours).
+      # A newer send replaces a build still in review. "Send to testers" re-runs this by hand.
+      - uses: actions/setup-python@v5
+        if: steps.play.outcome == 'success'
+        with:
+          python-version: '3.12'
+      - name: Send to testers (Google review)
+        if: steps.play.outcome == 'success'
+        continue-on-error: true
+        env:
+          GOOGLE_PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEW_REF: HEAD
+        run: |
+          pip install --quiet google-auth requests
+          python .github/scripts/send_to_testers.py
 
       # One short report at the top of the run page.
       - name: Summary

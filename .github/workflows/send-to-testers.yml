@@ -1,0 +1,32 @@
+# Sends the newest Alpha draft to Google for review with a plain-language "What's new"
+# (needs GOOGLE_PLAY_SA). build-apk.yml already does this after every merge; run this by hand
+# if that step failed, or to re-send.
+name: Send to testers
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read # PR descriptions, for their "What's new:" lines
+
+concurrency:
+  group: play-release
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the build-<n> tags, for the changelog
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet google-auth requests
+      - name: Send the newest Alpha draft for review
+        env:
+          GOOGLE_PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python .github/scripts/send_to_testers.py
