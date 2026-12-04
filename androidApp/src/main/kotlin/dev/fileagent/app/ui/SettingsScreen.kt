@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -558,12 +559,24 @@ internal fun SettingRow(
     val c = LocalSui.current
     var m = Modifier.fillMaxWidth().heightIn(min = SuiSpace.row)
     if (onClick != null) m = m.clickable(enabled = enabled, onClick = onClick)
-    Row(m.padding(horizontal = SuiSpace.pad), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = SuiType.body, color = if (!enabled) c.textSoft else color ?: c.text, modifier = Modifier.weight(1f))
-        Text(value, style = SuiType.bodySm.copy(fontSize = 15.sp), color = c.textSoft)
-        if (chevron) {
-            Spacer(Modifier.width(4.dp))
-            Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft, modifier = Modifier.size(20.dp))
+    androidx.compose.foundation.layout.BoxWithConstraints(m.padding(horizontal = SuiSpace.pad), contentAlignment = Alignment.CenterStart) {
+        // The value never squeezes the label: it gets at most half the row and wraps there.
+        val valueMax = maxWidth / 2
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = SuiType.body, color = if (!enabled) c.textSoft else color ?: c.text, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(SuiSpace.inner))
+            Text(
+                value,
+                style = SuiType.bodySm.copy(fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End),
+                color = c.textSoft,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = valueMax),
+            )
+            if (chevron) {
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft, modifier = Modifier.size(20.dp))
+            }
         }
     }
 }
@@ -580,10 +593,12 @@ internal fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T)
                 }.padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
+                // Shrinks rather than breaking a word over two lines on narrow screens.
+                FitText(
                     label(o),
                     style = SuiType.labelSm.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium),
                     color = if (on) c.text else c.textSub,
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
         }

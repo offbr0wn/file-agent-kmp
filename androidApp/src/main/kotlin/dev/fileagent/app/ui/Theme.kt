@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Check
@@ -513,12 +515,9 @@ fun PillButton(
             Spacer(Modifier.width(8.dp))
         }
         // One line, always: a label that does not fit shrinks a little rather than wrapping.
-        Text(
+        FitText(
             label,
             color = fg,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
             style = if (small) {
                 SuiType.labelSm
             } else {
@@ -590,8 +589,9 @@ fun ListRow(
         leading()
         Spacer(Modifier.width(SuiSpace.inner))
         Column(Modifier.weight(1f)) {
-            Text(title, style = SuiType.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (meta != null) Text(meta, style = SuiType.bodySm, color = c.textSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Two lines before cutting, so small phones and big text keep the whole line.
+            Text(title, style = SuiType.label, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (meta != null) Text(meta, style = SuiType.bodySm, color = c.textSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(SuiSpace.inner))
         trailing()
@@ -675,7 +675,7 @@ fun InkButton(
             Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
         }
-        Text(text, style = SuiType.label.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1)
+        FitText(text, style = SuiType.label.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
         if (arrow && icon == null) {
             Spacer(Modifier.width(10.dp))
             Icon(Icons.Rounded.ArrowForward, null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -692,4 +692,21 @@ fun InkTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     ) {
         Text(text, style = SuiType.labelSm.copy(fontWeight = FontWeight.SemiBold), color = Ink)
     }
+}
+
+/**
+ * One line of text that shrinks (down to 11sp) instead of cutting off when it does not fit,
+ * e.g. a button label on a small phone with big system text. At normal sizes it is plain text.
+ */
+@Composable
+fun FitText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    BasicText(
+        text,
+        modifier = modifier,
+        style = style.copy(color = color),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+    )
 }

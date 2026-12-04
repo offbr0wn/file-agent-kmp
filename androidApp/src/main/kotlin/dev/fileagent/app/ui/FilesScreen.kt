@@ -295,12 +295,12 @@ fun FilesScreen(
                             }
                             Spacer(Modifier.width(SuiSpace.inner))
                             Column(Modifier.weight(1f)) {
-                                Text(e.name, style = SuiType.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(e.name, style = SuiType.label, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     metaFor(e, atRoot, places, nasOffline),
                                     style = SuiType.bodySm,
                                     color = c.textSoft,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
@@ -639,7 +639,12 @@ private fun androidx.compose.foundation.layout.RowScope.PickAction(
     ) {
         Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(4.dp))
-        Text(label, style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold), color = fg, maxLines = 1)
+        FitText(
+            label,
+            style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
+            color = fg,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
     }
 }
 
