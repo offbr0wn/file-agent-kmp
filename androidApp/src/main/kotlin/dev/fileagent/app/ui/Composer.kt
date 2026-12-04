@@ -59,6 +59,8 @@ internal fun Composer(
     onSwitchModel: () -> Unit,
     /** The folder chip. Off on the home screen, which has its own picker at the top. */
     showPlaces: Boolean = true,
+    /** Sits to the left of the message box, bottom-aligned (the round Files button in the chat). */
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalSui.current
     var text by remember { mutableStateOf("") }
@@ -157,59 +159,65 @@ internal fun Composer(
                 )
             }
         }
-        Column(
-            Modifier.fillMaxWidth().clip(shape).background(c.card).border(1.dp, c.stroke, shape)
-                .padding(
-                    start = if (showPlaces) SuiSpace.page else 8.dp,
-                    end = 8.dp,
-                    top = if (showPlaces) SuiSpace.pad else 8.dp,
-                    bottom = 8.dp,
-                ),
-        ) {
-            if (images.isNotEmpty()) {
-                Row(
-                    Modifier.padding(bottom = SuiSpace.inner).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    images.forEach { u -> PickedThumb(u) { images = images - u } }
-                }
+        Row(verticalAlignment = Alignment.Bottom) {
+            if (leading != null) {
+                leading()
+                Spacer(Modifier.width(8.dp))
             }
-            if (!showPlaces) {
-                // No folder chip: one row, so the home screen keeps its room.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    attach()
-                    field(Modifier.weight(1f))
-                    sendButton()
-                }
-            } else {
-                field(Modifier.fillMaxWidth().padding(end = 8.dp))
-                Spacer(Modifier.height(SuiSpace.inner))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    attach()
+            Column(
+                Modifier.weight(1f).clip(shape).background(c.card).border(1.dp, c.stroke, shape)
+                    .padding(
+                        start = if (showPlaces) SuiSpace.page else 8.dp,
+                        end = 8.dp,
+                        top = if (showPlaces) SuiSpace.pad else 8.dp,
+                        bottom = 8.dp,
+                    ),
+            ) {
+                if (images.isNotEmpty()) {
                     Row(
-                        Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill).border(1.dp, c.stroke, SuiShape.pill)
-                            .clickable(enabled = enabled, onClick = onFolders).padding(start = 12.dp, end = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        Modifier.padding(bottom = SuiSpace.inner).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            Icons.Outlined.Folder,
-                            null,
-                            tint = if (s.chatPlaces.isEmpty()) c.brand else c.textSub,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            chipLabel,
-                            style = SuiType.labelSm,
-                            color = c.textSub,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 150.dp),
-                        )
-                        Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSoft, modifier = Modifier.size(16.dp))
+                        images.forEach { u -> PickedThumb(u) { images = images - u } }
                     }
-                    Spacer(Modifier.weight(1f))
-                    sendButton()
+                }
+                if (!showPlaces) {
+                    // No folder chip: one row, so the home screen keeps its room.
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        attach()
+                        field(Modifier.weight(1f))
+                        sendButton()
+                    }
+                } else {
+                    field(Modifier.fillMaxWidth().padding(end = 8.dp))
+                    Spacer(Modifier.height(SuiSpace.inner))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        attach()
+                        Row(
+                            Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill).border(1.dp, c.stroke, SuiShape.pill)
+                                .clickable(enabled = enabled, onClick = onFolders).padding(start = 12.dp, end = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Outlined.Folder,
+                                null,
+                                tint = if (s.chatPlaces.isEmpty()) c.brand else c.textSub,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                chipLabel,
+                                style = SuiType.labelSm,
+                                color = c.textSub,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 150.dp),
+                            )
+                            Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSoft, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        sendButton()
+                    }
                 }
             }
         }

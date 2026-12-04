@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -45,9 +45,6 @@ enum class MainTab { Chat, Files }
 
 /** Room a scrolling list leaves at its end so its last row can scroll clear of the floating bar. */
 val MainTabsClearance = 96.dp
-
-/** The bar's full height: 8dp above, the 64dp pill, 12dp below. */
-private val MainTabsHeight = 84.dp
 
 private val TabWidth = 76.dp
 private val TabGap = 8.dp
@@ -91,17 +88,6 @@ internal fun MainTabsBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
     }
 }
 
-/**
- * Keeps room for the bar in a screen that stacks its content above it (the chat's message box).
- * The bar itself is drawn once over every screen, so it stays put while the pages change.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun MainTabsSpace() {
-    if (WindowInsets.isImeVisible) return
-    Spacer(Modifier.fillMaxWidth().height(MainTabsHeight))
-}
-
 /** Icon only; the label is read out by TalkBack. */
 @Composable
 private fun Tab(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
@@ -116,21 +102,24 @@ private fun Tab(icon: ImageVector, label: String, on: Boolean, onClick: () -> Un
 }
 
 /**
- * In a chat the bar is tucked away so the chat gets the whole screen. This small handle under the
- * message box brings it back. A tap, not a swipe: swiping up from the bottom edge goes home on Android.
+ * In the chat the pill shrinks to this one round button beside the message box, so the chat keeps
+ * its room and Files is still one tap away. Hidden while the keyboard is up, like the pill.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MainTabsHandle(onShow: () -> Unit) {
+fun MainTabsButton(onFiles: () -> Unit) {
     if (WindowInsets.isImeVisible) return
     val c = LocalSui.current
-    val label = stringResource(R.string.tabs_show)
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.width(160.dp).height(36.dp).clip(SuiShape.pill)
-                .clickable(onClickLabel = label, onClick = onShow)
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) { Box(Modifier.width(44.dp).height(5.dp).clip(SuiShape.pill).background(c.textSoft)) }
-    }
+    val label = stringResource(R.string.chat_files)
+    Box(
+        Modifier
+            .size(56.dp)
+            .shadow(8.dp, CircleShape, clip = false)
+            .clip(CircleShape)
+            .background(c.card)
+            .border(1.dp, c.stroke, CircleShape)
+            .clickable(role = Role.Tab, onClickLabel = label, onClick = onFiles)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Outlined.Folder, contentDescription = null, tint = c.textSub, modifier = Modifier.size(24.dp)) }
 }
