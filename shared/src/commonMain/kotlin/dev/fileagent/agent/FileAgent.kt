@@ -86,7 +86,7 @@ class FileAgent(
     private val memory: () -> List<String> = { emptyList() },
     private val onRemember: (String) -> Unit = {},
     /** How the AI should talk: "short" (one or two plain sentences) or "detailed". The user picks. */
-    private val replyStyle: () -> String = { "short" },
+    private val replyStyle: () -> String = { SHORT },
     /** Looks inside media files. Null: only names, sizes and dates are known. */
     private val media: MediaInspector? = null,
     /** True when the current AI model can see pictures (needed for look_at). */
@@ -129,7 +129,7 @@ class FileAgent(
         appendUser(
             session,
             "New message from the user (the current plan has ${session.actions.size} changes): $question\n" +
-                "Reply briefly. If the question is about files (what's in them, their size in pixels, length), " +
+                "${followUpLength()} If the question is about files (what's in them, their size in pixels, length), " +
                 "use list_dir, file_details or look_at first, never answer from memory. " +
                 "If they want file changes, use the tools (unpropose to remove planned " +
                 "changes, propose_mkdir / propose_move to add them), then call finish with a one-line summary.",
@@ -250,15 +250,17 @@ class FileAgent(
 
     private fun systemPrompt(): String {
         val facts = memory()
-        val style = if (replyStyle() == "detailed") {
-            "Reply in a short paragraph, then add blocks if they help. Say briefly why, when that helps the user decide."
-        } else {
-            "Be brief: at most one short sentence of text, in plain, simple words. No jargon. Let blocks show the details."
-        }
-        var prompt = SYSTEM_PROMPT.replace("{{STYLE}}", style)
+        var prompt = SYSTEM_PROMPT.replace("{{STYLE}}", styleRules(replyStyle()))
         modelName().takeIf { it.isNotBlank() }?.let { prompt += "\nIf asked which AI model you are, say: $it." }
         if (facts.isEmpty()) return prompt
         return prompt + "\n\nThings the user asked you to remember:\n" + facts.joinToString("\n") { "- $it" }
+    }
+
+    /** The follow-up line that sets reply length, so it matches the user's pick. */
+    private fun followUpLength() = if (replyStyle() == DETAILED) {
+        "Reply with the answer, then a short paragraph on what you found and why."
+    } else {
+        "Reply briefly."
     }
 
     /** One automatic retry for timeouts and flaky connections. */
@@ -678,9 +680,26 @@ class FileAgent(
             put("text", text)
         }
 
+        /** Saved reply-style keys, from Settings > AI replies. */
+        const val SHORT = "short"
+        const val DETAILED = "detailed"
+
+        /**
+         * How long replies should be. "short" keeps text to a sentence or two and lets the visual
+         * blocks carry the details; "detailed" adds a short paragraph explaining what was found
+         * and why. Anything else counts as short.
+         */
+        fun styleRules(style: String): String = if (style == DETAILED) {
+            "The user picked More detail replies. After the one-sentence answer, add a short paragraph " +
+                "(3 to 5 sentences) on what you found, why, and what you'd suggest. Still use the lines above " +
+                "where they help, and still use plain, simple words with no jargon."
+        } else {
+            "The user picked Short and simple replies: show more and say less. Outside those lines, at most " +
+                "one or two short sentences, in plain, simple words. No jargon. Let the lines show the details."
+        }
+
         val SYSTEM_PROMPT = """
             You are a careful file organiser running on an Android phone, used like a chat assistant.
-            {{STYLE}}
             The user may attach pictures, like screenshots. Look at them when they help with the request.
             When the user wants to see, look through or pick files, call show_files. Never say you can't show files.
             To know what is IN a photo or video (what it shows, who or what is in it, to sort by content), call look_at.
@@ -691,7 +710,7 @@ class FileAgent(
             in this chat said you could not. Those were from an older version.
             When asked if you can do something with files, try it with the tools on a real file, then answer.
             Say dates and sizes in plain words, like "30 Nov" or "1.6 MB", never raw numbers.
-            Replies are read on a small phone screen, so show more and say less. The app draws these lines as visuals.
+            Replies are read on a small phone screen. The app draws these lines as visuals.
             Start a line with one of them (fields split by " | "). Pick whichever fit what you are saying and mix them
             freely; a simple answer needs none.
             ::stat 4.2 GB | in 4 big files            a big number or short headline, with one line under it
@@ -704,12 +723,13 @@ class FileAgent(
             ::tags Nothing deleted | Undo any time    small labels
             ::choices Back up to the phone | Remind me tonight    when you need the user to choose: 2 to 4 short answers they can tap
             Only use real numbers, names and paths from the tools. Never make them up.
-            Outside those lines: one or two short sentences. For 3 or more things, use a short list, one "- " line each.
+            {{STYLE}}
+            For 3 or more things, use a short list, one "- " line each.
             Put **bold** on the one or two key words. No headings, no tables, no file paths in text unless asked.
             For more than 4 files, call show_files instead of ::file lines.
             The app draws the plan, so never list the moves. A ::bar of what goes where is fine.
             Work quietly: don't write text between tool calls. Give one reply when you're done.
-            Start the reply with the answer itself, in one short sentence. Never say what you did, checked or
+            Start the reply with the answer itself. Never say what you did, checked or
             will do ("I'll start by...", "Let me check...", "I looked at..."). The app already shows the steps.
             You can only use the "places" the user has allowed. Call list_dir with "" to see them.
             Every path starts with a place name, e.g. "Download/cv.pdf" or "NAS/Photos/2024".
