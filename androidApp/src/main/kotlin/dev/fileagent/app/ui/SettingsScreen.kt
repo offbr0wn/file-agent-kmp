@@ -65,7 +65,11 @@ import dev.fileagent.app.settings.SettingsIntent
 
 @Composable
 internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, account: AccountUi, settings: SettingsUi) {
-    LaunchedEffect(Unit) { settings.onIntent(SettingsIntent.CountBin) }
+    // Recount each time Settings shows, also when coming back to the app, so files binned meanwhile appear.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        settings.onIntent(SettingsIntent.CountBin)
+        onPauseOrDispose { }
+    }
     val c = LocalSui.current
     // Load plan, messages left and payment links, so Get Plus is ready to tap.
     LaunchedEffect(Unit) {
