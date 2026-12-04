@@ -243,4 +243,27 @@ class FileAgentTest {
         assertEquals(1, result.failures.size)
         assertTrue(!result.batch.changesFiles)
     }
+
+    @Test
+    fun typingUndoPutsBackTheLastChangeWithoutAskingWhichFolder() = runTest {
+        val fs = FakeFs(listOf("Download/Sorted/pdf/cv.pdf"))
+        var undone = 0
+        val undo = object : dev.fileagent.agent.UndoAccess {
+            override suspend fun undoLast(): String {
+                undone++
+                return "Undid \"Quick sort Download\" (4 files)."
+            }
+        }
+        val llm = ScriptedLlm(
+            listOf(
+                listOf("undo_last_change" to emptyMap()),
+                listOf("finish" to mapOf("summary" to "Put 4 files back")),
+            ),
+        )
+        val plan = FileAgent(llm, fs, undo = undo).plan("Undo")
+        assertEquals(1, undone)
+        assertTrue(plan.actions.isEmpty(), "undo runs straight away, it isn't a plan to approve")
+        assertTrue(FileAgent.TOOLS.any { it.name == "undo_last_change" })
+        assertTrue("undo_last_change" in FileAgent.SYSTEM_PROMPT)
+    }
 }

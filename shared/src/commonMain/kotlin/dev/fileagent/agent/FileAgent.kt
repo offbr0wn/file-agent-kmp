@@ -33,6 +33,15 @@ interface MediaInspector {
     suspend fun look(path: String): List<FileAgent.ImageInput>
 }
 
+/**
+ * The app's undo history, so "undo" typed in chat works like the Undo button.
+ * The app provides it; the same history holds plans, Quick sort and changes made in Files.
+ */
+interface UndoAccess {
+    /** Puts back the newest change. Returns a short line on what was put back, for the AI. */
+    suspend fun undoLast(): String
+}
+
 /** A readable time, e.g. "30 Nov 2026 15:20 UTC", so the AI never shows raw numbers. */
 fun readableTime(millis: Long): String {
     if (millis <= 0) return "unknown"
@@ -84,6 +93,8 @@ class FileAgent(
     private val canSee: () -> Boolean = { false },
     /** Which AI model is answering, for when the user asks. */
     private val modelName: () -> String = { "" },
+    /** Undoes the last applied change. Null: undo only from the app's button. */
+    private val undo: UndoAccess? = null,
 ) {
 
     /** A picture the user attached. [base64] is the image bytes; [mediaType] e.g. image/jpeg. */
@@ -174,6 +185,11 @@ class FileAgent(
                             text
                         }
                         "file_details" -> fileDetails(call, onEvent)
+                        "undo_last_change" -> {
+                            val undo = undo ?: error("Undo isn't available here. Tell the user to tap Undo last change in Settings.")
+                            onEvent(AgentEvent.ToolUsed("undo_last_change", ""))
+                            undo.undoLast()
+                        }
                         else -> runTool(call, actions, onEvent)
                     }
                 }.fold({ it to false }, { (it.message ?: "error") to true })
@@ -608,6 +624,9 @@ class FileAgent(
             Explore with list_dir and file_info, then build a plan with propose_mkdir
             and propose_move (use propose_move to rename too).
             Plan everything in one go: folders and every move together. Never ask the user to approve a folder first.
+            When the user asks to undo, reverse or put back what was just done, call undo_last_change straight away.
+            It puts back the last applied change (a plan, Quick sort or a change in Files), like the Undo button.
+            Don't ask which folder and don't plan moves back by hand. Then say in one line what was put back.
             Use propose_delete only when the user asks to delete or clean up (duplicates, old installers, junk).
             Deleted files go to a "FileAgent Bin" folder, so the user can undo; say that in one short line.
             You CAN delete with propose_delete, even if earlier messages in this chat said you could not.
@@ -737,6 +756,12 @@ class FileAgent(
                     }
                     putJsonArray("required") { add(JsonPrimitive("paths")) }
                 },
+            ),
+            ToolSpec(
+                "undo_last_change",
+                "Put back the last change the user applied (a plan, Quick sort, Quick tidy or a change in Files), " +
+                    "exactly like the app's Undo button. Runs straight away. Call again to undo the change before that.",
+                schema(required = emptyList()),
             ),
             ToolSpec(
                 "finish",

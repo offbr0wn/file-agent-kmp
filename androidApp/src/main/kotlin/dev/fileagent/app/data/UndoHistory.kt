@@ -1,5 +1,7 @@
 package dev.fileagent.app.data
 
+import dev.fileagent.agent.PlannedAction
+import dev.fileagent.agent.UndoAccess
 import dev.fileagent.agent.UndoBatch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,5 +36,31 @@ class UndoHistory(load: () -> List<UndoBatch>, private val save: (List<UndoBatch
     fun set(batches: List<UndoBatch>) {
         save(batches)
         _batches.value = batches
+    }
+}
+
+/**
+ * "Undo" typed in chat: the AI's undo_last_change tool. Takes from the same [history] as the
+ * Undo buttons, so each change is put back once, whichever way the user asks.
+ */
+class HistoryUndo(
+    private val history: UndoHistory,
+    private val putBack: (UndoBatch) -> List<String>,
+) : UndoAccess {
+    override suspend fun undoLast(): String {
+        val batch = history.takeLast() ?: return "Nothing to undo: no changes have been applied yet."
+        val problems = try {
+            putBack(batch)
+        } catch (e: Exception) {
+            history.add(batch) // nothing was put back: keep it for another try
+            throw e
+        }
+        val files = batch.done.count { it !is PlannedAction.Mkdir }
+        val what = "\"${batch.request}\" ($files ${if (files == 1) "file" else "files"})"
+        return if (problems.isEmpty()) {
+            "Undid $what. Everything is back where it was."
+        } else {
+            "Undid $what, but ${problems.size} could not be put back: ${problems.first().take(120)}"
+        }
     }
 }

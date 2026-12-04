@@ -3,6 +3,7 @@ package dev.fileagent.app
 import android.content.Context
 import android.os.Environment
 import dev.fileagent.agent.FileAgent
+import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.app.account.AccountRepository
 import dev.fileagent.app.account.HostedAccountApi
@@ -10,6 +11,7 @@ import dev.fileagent.app.ai.AiRepository
 import dev.fileagent.app.ai.GraphAiSettings
 import dev.fileagent.app.data.FileWorkRunner
 import dev.fileagent.app.data.ForegroundFileWork
+import dev.fileagent.app.data.HistoryUndo
 import dev.fileagent.app.data.PlacesRepository
 import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.app.files.FilesRepository
@@ -333,6 +335,8 @@ class AppGraph(context: Context) {
                         (provider != Provider.Local && models.info(provider, modelFor(provider)).vision != false)
                 },
                 modelName = { if (provider == Provider.Hosted) "File Agent AI, powered by Claude Haiku" else modelFor(provider) },
+                // All places, not just this chat's: the last change may be from Files or another chat.
+                undo = HistoryUndo(undoHistory) { PlanExecutor(placesFs()).undo(it) },
             )
         },
         store = chatStore,
