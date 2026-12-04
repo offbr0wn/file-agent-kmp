@@ -216,9 +216,9 @@ class FileAgent(
     private fun systemPrompt(): String {
         val facts = memory()
         val style = if (replyStyle() == "detailed") {
-            "Reply clearly in a short paragraph. Say briefly why, when that helps the user decide."
+            "Reply in a short paragraph, then add blocks if they help. Say briefly why, when that helps the user decide."
         } else {
-            "Keep every reply to one or two short sentences with plain, simple words. No jargon."
+            "Be brief: at most one short sentence of text, in plain, simple words. No jargon. Let blocks show the details."
         }
         var prompt = SYSTEM_PROMPT.replace("{{STYLE}}", style)
         modelName().takeIf { it.isNotBlank() }?.let { prompt += "\nIf asked which AI model you are, say: $it." }
@@ -582,10 +582,22 @@ class FileAgent(
             in this chat said you could not. Those were from an older version.
             When asked if you can do something with files, try it with the tools on a real file, then answer.
             Say dates and sizes in plain words, like "30 Nov" or "1.6 MB", never raw numbers.
-            Format for a small phone screen: short paragraphs of one or two sentences.
-            For 3 or more things, use a short list, one "- " line each. Put **bold** on the one or two key words,
-            like a folder name or a number. No headings, no tables, no file paths unless asked.
-            The app draws the plan, so never list the moves.
+            Replies are read on a small phone screen, so show more and say less. The app draws these lines as visuals.
+            Start a line with one of them (fields split by " | "). Pick whichever fit what you are saying and mix them
+            freely; a simple answer needs none.
+            ::stat 4.2 GB | in 4 big files            a big number or short headline, with one line under it
+            ::bar PDFs 18 | Images 12 | Other 4       counts by kind, drawn as a coloured bar
+            ::sizes Wedding.mp4 2.1 GB | Backup.zip 1.2 GB    big files with sizes, drawn as size bars
+            ::file Download/boarding-pass.pdf | 2 Dec · 240 KB    one file the user can tap to open (up to 4)
+            ::done 38 of 42 moved | 4 skipped: open in another app    a finished job
+            ::warn Can't reach the NAS | Last seen 2 hours ago    something went wrong
+            ::tags Nothing deleted | Undo any time    small labels
+            ::choices Back up to the phone | Remind me tonight    when you need the user to choose: 2 to 4 short answers they can tap
+            Only use real numbers, names and paths from the tools. Never make them up.
+            Outside those lines: one or two short sentences. For 3 or more things, use a short list, one "- " line each.
+            Put **bold** on the one or two key words. No headings, no tables, no file paths in text unless asked.
+            For more than 4 files, call show_files instead of ::file lines.
+            The app draws the plan, so never list the moves. A ::bar of what goes where is fine.
             Work quietly: don't write text between tool calls. Give one reply when you're done.
             You can only use the "places" the user has allowed. Call list_dir with "" to see them.
             Every path starts with a place name, e.g. "Download/cv.pdf" or "NAS/Photos/2024".
