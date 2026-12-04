@@ -62,7 +62,7 @@ class BinViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         vm = BinViewModel(store, undo, { emptied++ }, io = dispatcher, now = { 10 * day })
-        scope.advanceUntilIdle()
+        send(BinIntent.Load) // the screen sends this when it shows
     }
 
     @After
@@ -139,6 +139,28 @@ class BinViewModelTest {
         assertEquals(listOf(filesBatch, chatBatch), undo.batches.value)
         assertEquals(6, state.groups!!.sumOf { it.items.size })
         send(BinIntent.HideNote)
+        assertNull(state.note)
+    }
+
+    @Test
+    fun reopeningShowsFilesBinnedWhileTheScreenWasClosed() {
+        // The ViewModel is kept by the activity: open the bin, close it, bin more in the chat, open again.
+        send(BinIntent.Close)
+        assertNull(state.groups) // closed: no stale list to flash on the next open
+        val fromChat = (1..9).map { item("dupe ($it).jpg", 9 * day + 1) }
+        store.items = store.items + fromChat
+        send(BinIntent.Load)
+        val shown = state.groups!!.flatMap { it.items }
+        assertEquals(15, shown.size)
+        assertTrue(shown.containsAll(fromChat))
+    }
+
+    @Test
+    fun closeAlsoForgetsTicksAndNote() {
+        send(BinIntent.Toggle(invoice))
+        send(BinIntent.Close)
+        send(BinIntent.Load)
+        assertTrue(state.picked.isEmpty())
         assertNull(state.note)
     }
 }

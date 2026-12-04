@@ -24,13 +24,10 @@ class BinViewModel(
     private val now: () -> Long = System::currentTimeMillis,
 ) : MviViewModel<BinState, BinIntent, BinEffect>(BinState()) {
 
-    init {
-        load()
-    }
-
     override fun onIntent(intent: BinIntent) {
         when (intent) {
             BinIntent.Load -> load()
+            BinIntent.Close -> if (!current.busy) setState { BinState() }
             is BinIntent.Toggle -> setState {
                 val key = intent.item.placePath
                 copy(picked = if (key in picked) picked - key else picked + key)

@@ -33,7 +33,14 @@ sealed interface BinNote {
 }
 
 sealed interface BinIntent {
+    /** Reads the bins again. Sent each time the screen shows, as files may have been binned since. */
     data object Load : BinIntent
+
+    /**
+     * The screen closed. The ViewModel outlives it (it is kept by the activity), so forget the
+     * list: the next open shows a spinner and a fresh read, never the list from last time.
+     */
+    data object Close : BinIntent
 
     data class Toggle(val item: BinItem) : BinIntent
 
