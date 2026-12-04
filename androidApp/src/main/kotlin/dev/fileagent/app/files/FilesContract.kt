@@ -33,10 +33,25 @@ data class FilesState(
     val indexing: Boolean = false,
     /** Files home: how many things are directly in each place, by place name. */
     val counts: Map<String, Int> = emptyMap(),
-    /** Files home: the newest files across all places. */
+    /** Files home: the newest files in the places being looked in. */
     val recent: List<FileEntry> = emptyList(),
+    /** Files home: every saved place, by name. */
+    val placeNames: List<String> = emptyList(),
+    /** The folders ticked for the chat. Search, quick filters and Recently added only look in these. */
+    val scope: List<String> = emptyList(),
+    /** True after "Look in all places": this search looks everywhere, ticks or not. */
+    val everywhere: Boolean = false,
 ) {
     val searching: Boolean get() = query.isNotBlank() || find != null
+
+    /** The places search looks in: the ticked ones, or every place when none is ticked (or for [everywhere]). */
+    val lookingIn: List<String> get() {
+        val ticked = placeNames.filter { it in scope }
+        return if (everywhere || ticked.isEmpty()) placeNames else ticked
+    }
+
+    /** True when some places are left out of search. */
+    val narrowed: Boolean get() = lookingIn.size < placeNames.size
 
     val atRoot: Boolean get() = path.isEmpty()
     val picking: Boolean get() = picked.isNotEmpty()
@@ -57,7 +72,7 @@ data class FilesState(
 /** How a folder is ordered. Folders always come first. */
 enum class FileSort { Name, Newest, Largest }
 
-/** The quick filters on the Files home, across every place. */
+/** The quick filters on the Files home, across the ticked places. */
 enum class FindFilter(val kind: FileKind?) {
     Photos(FileKind.Photos),
     Videos(FileKind.Videos),
@@ -153,6 +168,12 @@ sealed interface FilesIntent {
 
     /** Files home: clears the search and the quick filter. */
     data object ClearSearch : FilesIntent
+
+    /** The folders ticked for the chat changed. */
+    data class SetScope(val names: List<String>) : FilesIntent
+
+    /** Files home: look in every place for this search, without changing the ticks. */
+    data object LookEverywhere : FilesIntent
 }
 
 /** One-off things the screen does. */

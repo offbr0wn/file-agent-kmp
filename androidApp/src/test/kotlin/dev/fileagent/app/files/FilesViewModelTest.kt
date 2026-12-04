@@ -57,8 +57,12 @@ class FilesViewModelTest {
             return emptyList()
         }
 
-        override fun walk(root: String, max: Int): List<FileEntry> =
-            tree.filterKeys { it == root || it.startsWith("$root/") }.values.flatten().filter { !it.isDir }
+        val walked = mutableListOf<String>()
+
+        override fun walk(root: String, max: Int): List<FileEntry> {
+            walked += root
+            return tree.filterKeys { it == root || it.startsWith("$root/") }.values.flatten().filter { !it.isDir }
+        }
     }
 
     private val repo = FakeRepo()
@@ -246,6 +250,39 @@ class FilesViewModelTest {
         assertEquals(listOf("Big.mp4"), state.found!!.map { it.name })
         send(FilesIntent.Find(FindFilter.BigFiles))
         assertNull(state.found)
+    }
+
+    @Test
+    fun searchOnlyLooksInTheTickedFolders() {
+        repo.tree[""] = listOf(dir("Phone"), dir("NAS"))
+        repo.tree["Phone"] = listOf(FileEntry("Phone/Small.mp4", "Small.mp4", false, 1, 3))
+        repo.tree["NAS"] = listOf(FileEntry("NAS/Movie.mkv", "Movie.mkv", false, 4L shl 30, 2))
+        send(FilesIntent.SetScope(listOf("Phone")), FilesIntent.Opened, FilesIntent.Find(FindFilter.BigFiles))
+        assertEquals(emptyList<String>(), state.found!!.map { it.name })
+        assertEquals(listOf("Phone"), state.lookingIn)
+        assertTrue(state.narrowed)
+        // The NAS that isn't ticked is never walked, and Recently added leaves it out too.
+        assertEquals(listOf("Small.mp4"), state.recent.map { it.name })
+        assertEquals(listOf("Phone"), repo.walked)
+
+        send(FilesIntent.LookEverywhere)
+        assertEquals(listOf("Movie.mkv"), state.found!!.map { it.name })
+        assertTrue(!state.narrowed)
+        // Picking another filter goes back to the ticked folders.
+        send(FilesIntent.Find(FindFilter.Videos))
+        assertEquals(listOf("Small.mp4"), state.found!!.map { it.name })
+
+        send(FilesIntent.SetScope(listOf("Phone", "NAS")), FilesIntent.Find(FindFilter.BigFiles))
+        assertEquals(listOf("Movie.mkv"), state.found!!.map { it.name })
+    }
+
+    @Test
+    fun withNothingTickedSearchLooksEverywhere() {
+        repo.tree[""] = listOf(dir("Phone"), dir("NAS"))
+        repo.tree["NAS"] = listOf(FileEntry("NAS/Movie.mkv", "Movie.mkv", false, 4L shl 30, 2))
+        send(FilesIntent.Opened, FilesIntent.Find(FindFilter.BigFiles))
+        assertEquals(listOf("Movie.mkv"), state.found!!.map { it.name })
+        assertTrue(!state.narrowed)
     }
 
     @Test
