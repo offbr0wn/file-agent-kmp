@@ -588,7 +588,7 @@ internal fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T)
         options.forEach { o ->
             val on = o == selected
             Box(
-                Modifier.weight(1f).clip(SuiShape.control).background(if (on) c.page else Color.Transparent).clickable {
+                Modifier.weight(1f).clip(SuiShape.control).background(if (on) c.segmentOn else Color.Transparent).clickable {
                     onPick(o)
                 }.padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
