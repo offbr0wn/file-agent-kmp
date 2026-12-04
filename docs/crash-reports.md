@@ -13,6 +13,24 @@ screenshots, breadcrumbs or request bodies. Messages are cleaned by `CrashScrub`
 (app, tested in `CrashScrubTest`) and `scrub` (server) before they leave.
 Debug builds never send reports.
 
+## AI tracing (server)
+
+The server also sends Sentry traces: how long each request took, and one `gen_ai.chat` span per
+File Agent AI step (model, token counts incl. cache, stop reason, and the names of the tools the
+AI asked for). The app sends its chat id as `x-conversation-id`; the server hashes it with the
+account before it becomes `gen_ai.conversation.id`, so Sentry's **Conversations** view groups
+the steps of one chat without knowing whose it is. Chat text, tool arguments, file names,
+headers, bodies, query strings, user agents and IPs are never sent (`dataCollection` +
+`cleanEvent`/`cleanSpan` in `server/src/index.js`). Backup file names in URLs become `:name`,
+long ids/tokens in outgoing URLs become `:id`.
+
+Find it in Sentry's AI agents pages (Traces and Conversations) for project `file-agent-server`.
+`tracesSampleRate` is 1.0; lower it if the span quota runs out.
+
+The server DSN is in `server/wrangler.toml` (`SENTRY_DSN_FALLBACK`). A DSN only allows sending
+events, so it is safe in the repo. The `SENTRY_DSN` Worker secret (from `SENTRY_SERVER_DSN`) wins
+when set.
+
 ## Setup
 
 1. Sign up at sentry.io (the free Developer plan is enough).

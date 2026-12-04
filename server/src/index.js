@@ -1,7 +1,9 @@
 // File Agent AI relay: sign-up, credits, the AI call and Stripe payments.
 // Secrets (set with `wrangler secret put`): OPENROUTER_API_KEY, STRIPE_WEBHOOK_SECRET,
 // GOOGLE_PLAY_SA (the Play service account's JSON key, for checking Play purchases).
-// Optional: SENTRY_DSN (server crash reports, see reportError).
+// Optional: SENTRY_DSN (Sentry crash reports and AI tracing, see "Sentry" below).
+
+import * as Sentry from "@sentry/cloudflare";
 
 // OpenRouter speaks the same Anthropic Messages format the app uses.
 const OPENROUTER = "https://openrouter.ai/api/v1/messages";
@@ -184,6 +186,7 @@ async function messages(req, acc, env, ctx) {
 
   // The server picks the model and limits, whatever the app sends. Each person also gets their
   // own tag in OpenRouter (a hash, not the account id), which helps it spot abuse.
+  const userTag = (await sha256("user:" + acc.id)).slice(0, 32);
   const upstreamBody = addCacheMarks(stripCacheMarks({
     model: env.MODEL,
     max_tokens: Math.min(Number(body.max_tokens) || 4096, 4096),
@@ -191,32 +194,40 @@ async function messages(req, acc, env, ctx) {
     messages: body.messages,
     tools: body.tools,
     thinking: { type: "disabled" },
-    user: (await sha256("user:" + acc.id)).slice(0, 32),
+    user: userTag,
   }));
-  const res = await fetch(env.UPSTREAM || OPENROUTER, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-      "anthropic-version": "2023-06-01",
-      // Shown in your OpenRouter dashboard, so you can see File Agent's usage.
-      "http-referer": "https://github.com/offbr0wn/file-agent-kmp",
-      "x-title": "File Agent",
-    },
-    body: JSON.stringify(upstreamBody),
+  await traceConversation(req, acc);
+  return Sentry.startSpan(chatSpan(env, upstreamBody), async (span) => {
+    const res = await fetch(env.UPSTREAM || OPENROUTER, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+        "anthropic-version": "2023-06-01",
+        // Shown in your OpenRouter dashboard, so you can see File Agent's usage.
+        "http-referer": "https://github.com/offbr0wn/file-agent-kmp",
+        "x-title": "File Agent",
+      },
+      body: JSON.stringify(upstreamBody),
+    });
+    const text = await res.text();
+    if (res.ok) {
+      try {
+        const out = JSON.parse(text);
+        const u = out.usage || {};
+        const p = prices(env);
+        // Anthropic format counts fresh, cache-read and cache-write tokens separately.
+        const usd = (u.input_tokens || 0) * p.input + (u.cache_read_input_tokens || 0) * p.cached +
+          (u.cache_creation_input_tokens || 0) * p.write + (u.output_tokens || 0) * p.output;
+        ctx.waitUntil(env.DB.prepare("UPDATE accounts SET cost_month = cost_month + ? WHERE id = ?").bind(usd, acc.id).run());
+        endChatSpan(span, out);
+      } catch {}
+    } else {
+      span.setStatus({ code: 2, message: "upstream_error" });
+      span.setAttribute("error.type", `http_${res.status}`);
+    }
+    return new Response(text, { status: res.status, headers: { "content-type": "application/json" } });
   });
-  const text = await res.text();
-  if (res.ok) {
-    try {
-      const u = JSON.parse(text).usage || {};
-      const p = prices(env);
-      // Anthropic format counts fresh, cache-read and cache-write tokens separately.
-      const usd = (u.input_tokens || 0) * p.input + (u.cache_read_input_tokens || 0) * p.cached +
-        (u.cache_creation_input_tokens || 0) * p.write + (u.output_tokens || 0) * p.output;
-      ctx.waitUntil(env.DB.prepare("UPDATE accounts SET cost_month = cost_month + ? WHERE id = ?").bind(usd, acc.id).run());
-    } catch {}
-  }
-  return new Response(text, { status: res.status, headers: { "content-type": "application/json" } });
 }
 
 // ---- Stripe ---------------------------------------------------------------------------------
@@ -384,12 +395,12 @@ main{max-width:680px;margin:0 auto;padding:40px 22px 80px}h1{font-size:38px;line
 h1 span{color:#FF8A4C}h2{font-size:20px;margin:32px 0 6px}p,li{color:#D6D6D6}a{color:#FF8A4C}.d{color:#909090;font-size:15px}</style></head>
 <body><main>
 <h1>File Agent<br><span>privacy policy.</span></h1>
-<p class="d">Last updated: 2 December 2026</p>
+<p class="d">Last updated: 4 December 2026</p>
 <p>File Agent is made by Shashank (OffBrown) in the UK. Contact: <a href="mailto:${email}">${email}</a></p>
 <h2>No account needed</h2>
 <p>You can use File Agent, its file manager and 25 free AI messages without an account. An account is only needed for Plus, top-ups and cloud backup.</p>
 <h2>What stays on your phone</h2>
-<p>Your files, folders, NAS passwords and AI keys stay on your phone. Passwords and keys are encrypted with Android Keystore. File Agent has no ads and no tracking. The only diagnostics are the crash reports below.</p>
+<p>Your files, folders, NAS passwords and AI keys stay on your phone. Passwords and keys are encrypted with Android Keystore. File Agent has no ads and no tracking. The only diagnostics are the crash reports and AI timings below.</p>
 <h2>Signing in</h2>
 <p>You sign in with Google (Play version) or with a code sent to your email (GitHub version). We keep a one-way code (hash) made from your Google account ID or email, so we can find your account on any phone. We do not keep your email address or name. To send a sign-in code we pass your email to our email provider (Resend) once.</p>
 <h2>What is sent, and when</h2>
@@ -399,7 +410,7 @@ h1 span{color:#FF8A4C}h2{font-size:20px;margin:32px 0 6px}p,li{color:#D6D6D6}a{c
 <li><b>On-phone AI:</b> nothing leaves your phone.</li>
 </ul>
 <h2>Crash reports</h2>
-<p>If the app or our server crashes, a crash report is sent to Sentry (our error-tracking provider) so we can fix it. It holds what went wrong in the code, the app version, your phone's model and Android version, and a random install ID. It does not hold your files, file names, folder names, messages, account or email. Sentry keeps reports for up to 90 days.</p>
+<p>If the app or our server crashes, a crash report is sent to Sentry (our error-tracking provider) so we can fix it. It holds what went wrong in the code, the app version, your phone's model and Android version, and a random install ID. It does not hold your files, file names, folder names, messages, account or email. For File Agent AI, our server also sends Sentry how long each AI step took, how many tokens it used and the names of the actions the AI chose (like "list folder"), grouped by a random chat code. Never your messages, file names or what the actions were done to. Sentry keeps reports for up to 90 days.</p>
 <h2>Backups</h2>
 <ul>
 <li><b>Phone backup:</b> your chats are included in your Google backup, which Android encrypts. Keys and passwords are left out.</li>
@@ -925,10 +936,12 @@ async function deleteWithGoogle(req, env) {
   return deleteAccount(acc, env);
 }
 
-// ---- crash reports (Sentry) ------------------------------------------------------------------
-// When SENTRY_DSN is set (a Worker secret), server errors are sent to Sentry: the error type,
-// a cleaned-up message, the stack trace and the route. Never the request body, headers, account,
-// IP address, file names or chat text. No SDK: one small request per error, after the reply.
+// ---- Sentry: crash reports and AI tracing ---------------------------------------------------
+// On when SENTRY_DSN (a Worker secret) or SENTRY_DSN_FALLBACK (wrangler.toml) is set.
+// Sent: errors (type, a cleaned-up message, the stack trace, the route) and timings of each
+// request, plus one "chat" span per AI step with the model, token counts, how long it took and
+// the names of the tools the AI asked for. Never sent: request bodies, headers, cookies, IP
+// addresses, the account id, file or folder names, chat text or tool arguments.
 const SCRUB = [
   [/\b[a-zA-Z][a-zA-Z0-9+.-]*:\/\/\S+/g, "<link>"],
   [/[\w.+-]+@[\w-]+\.[\w.-]+/g, "<email>"],
@@ -938,43 +951,121 @@ const SCRUB = [
 ];
 const scrub = (t) => SCRUB.reduce((s, [re, to]) => s.replace(re, to), String(t || "")).slice(0, 300);
 
-function sentryFrames(stack) {
-  // V8 lines look like "    at fn (file.js:10:5)" or "    at file.js:10:5". Sentry wants oldest first.
-  return String(stack || "").split("\n").slice(1).map((l) => {
-    const m = l.match(/^\s*at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/);
-    return m ? { function: m[1] || "?", filename: m[2], lineno: +m[3], colno: +m[4], in_app: !m[2].includes("node_modules") } : null;
-  }).filter(Boolean).reverse();
+/**
+ * Makes a link or route safe to send: no query, backup file names become :name, and anything that
+ * looks like an id or token (Stripe ids, Play purchase tokens) becomes :id.
+ */
+function cleanUrl(v) {
+  if (typeof v !== "string" || !v.includes("/")) return v;
+  return v.split(/[?#]/)[0]
+    .replace(/\/v1\/backup\/[^/\s]+/g, "/v1/backup/:name")
+    .replace(/\/(?=[^/\s]*\d)[^/\s]{16,}/g, "/:id");
+}
+const URL_KEYS = /^(url|http\.url|url\.full|url\.path|http\.target|http\.route|server\.address)$/;
+function cleanData(d) {
+  if (!d) return;
+  for (const k of Object.keys(d)) {
+    if (URL_KEYS.test(k)) d[k] = cleanUrl(d[k]);
+    else if (/query|cookie|header|body|user_agent|culture|client\.address|^ip$|\.ip$|^user\./.test(k)) delete d[k];
+  }
+}
+function cleanEvent(event) {
+  if (event.transaction) event.transaction = cleanUrl(event.transaction);
+  if (event.request) event.request = { method: event.request.method, url: cleanUrl(event.request.url) };
+  delete event.user;
+  delete event.breadcrumbs;
+  delete event.extra;
+  if (event.contexts) delete event.contexts.culture;
+  for (const ex of event.exception?.values || []) ex.value = scrub(ex.value);
+  if (event.message) event.message = scrub(event.message);
+  cleanData(event.contexts?.trace?.data);
+  for (const sp of event.spans || []) {
+    sp.description = cleanUrl(sp.description);
+    cleanData(sp.data);
+  }
+  return event;
+}
+function cleanSpan(sp) {
+  sp.description = cleanUrl(sp.description);
+  cleanData(sp.data);
+  cleanData(sp.attributes);
+  return sp;
 }
 
-function reportError(e, req, env, ctx) {
-  const m = String(env.SENTRY_DSN || "").match(/^https:\/\/([^@]+)@([^/]+)\/(\d+)\/?$/);
-  if (!m) return;
-  const [, key, host, project] = m;
-  const id = crypto.randomUUID().replace(/-/g, "");
-  const route = req.method + " " + new URL(req.url).pathname.replace(/^\/v1\/backup\/.+/, "/v1/backup/:name");
-  const event = {
-    event_id: id,
-    timestamp: Date.now() / 1000,
-    platform: "javascript",
-    level: "error",
-    environment: "production",
-    transaction: route,
-    tags: { route },
-    exception: { values: [{ type: e?.name || "Error", value: scrub(e?.message ?? e), stacktrace: { frames: sentryFrames(e?.stack) } }] },
+const sentryOptions = (env) => ({
+  dsn: env.SENTRY_DSN || env.SENTRY_DSN_FALLBACK || undefined,
+  environment: "production",
+  // Few requests so far, so keep every trace. Lower this if the span quota runs out.
+  tracesSampleRate: 1.0,
+  dataCollection: {
+    userInfo: false,
+    cookies: false,
+    httpHeaders: false,
+    httpBodies: [],
+    urlQueryParams: false,
+    // Chat text and tool arguments hold file and folder names: never recorded.
+    genAI: { inputs: false, outputs: false },
+  },
+  beforeSend: cleanEvent,
+  beforeSendTransaction: cleanEvent,
+  beforeSendSpan: cleanSpan,
+});
+
+/**
+ * Groups every AI step of one chat into a Sentry conversation. The app sends its chat id; the id
+ * Sentry gets is a hash of it with the account, so chats from different people never mix and the
+ * chat can't be traced back to an account. No user is set, so nothing links it to a person.
+ */
+async function traceConversation(req, acc) {
+  const chat = (req.headers.get("x-conversation-id") || "").slice(0, 80);
+  if (chat) Sentry.setConversationId("chat_" + (await sha256(`conv:${acc.id}:${chat}`)).slice(0, 32));
+}
+
+/** The "chat" span for one AI step: the model and the tool names, no text. */
+function chatSpan(env, b) {
+  const tools = Array.isArray(b.tools) ? b.tools.map((t) => ({ name: String(t?.name || "") })).filter((t) => t.name) : [];
+  return {
+    op: "gen_ai.chat",
+    name: `chat ${env.MODEL}`,
+    attributes: {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.provider.name": "openrouter",
+      "gen_ai.request.model": env.MODEL,
+      "gen_ai.agent.name": "File Agent",
+      "gen_ai.request.max_tokens": b.max_tokens,
+      ...(tools.length ? { "gen_ai.tool.definitions": JSON.stringify(tools) } : {}),
+    },
   };
-  const body = JSON.stringify({ event_id: id, sent_at: new Date().toISOString() }) + "\n" +
-    JSON.stringify({ type: "event" }) + "\n" + JSON.stringify(event);
-  ctx?.waitUntil(fetch(`https://${host}/api/${project}/envelope/`, {
-    method: "POST",
-    headers: { "content-type": "application/x-sentry-envelope", "x-sentry-auth": `Sentry sentry_version=7, sentry_key=${key}, sentry_client=file-agent-worker/1.0` },
-    body,
-  }).catch(() => {}));
+}
+
+/** Token counts, the stop reason and the tools the AI asked for (names only, no arguments). */
+function endChatSpan(span, out) {
+  const u = out.usage || {};
+  const read = u.cache_read_input_tokens || 0, write = u.cache_creation_input_tokens || 0;
+  const input = (u.input_tokens || 0) + read + write; // Sentry counts cached tokens inside input
+  const output = u.output_tokens || 0;
+  const calls = (out.content || []).filter((c) => c?.type === "tool_use")
+    .map((c) => ({ type: "tool_call", id: String(c.id || ""), name: String(c.name || "") }));
+  span.setAttributes({
+    "gen_ai.response.model": out.model || "",
+    "gen_ai.response.id": out.id || "",
+    "gen_ai.response.finish_reasons": JSON.stringify([out.stop_reason || "unknown"]),
+    "gen_ai.usage.input_tokens": input,
+    "gen_ai.usage.cache_read.input_tokens": read,
+    "gen_ai.usage.cache_creation.input_tokens": write,
+    "gen_ai.usage.output_tokens": output,
+    "gen_ai.usage.total_tokens": input + output,
+    ...(calls.length ? { "gen_ai.output.messages": JSON.stringify([{ role: "assistant", parts: calls }]) } : {}),
+  });
 }
 
 // ---- routes ---------------------------------------------------------------------------------
-export default {
+export default Sentry.withSentry(sentryOptions, {
   async fetch(req, env, ctx) {
     const { pathname } = new URL(req.url);
+    // Names the request's trace by its route ("POST /v1/messages") instead of just "POST".
+    const root = Sentry.getActiveSpan();
+    if (root) Sentry.updateSpanName(Sentry.getRootSpan(root), `${req.method} ${cleanUrl(pathname)}`);
     try {
       if (req.method === "GET" && pathname === "/") return json({ name: "File Agent AI", ok: true });
       if (req.method === "GET" && pathname === "/delete") {
@@ -1017,8 +1108,8 @@ export default {
       return fail(404, "not_found_error", "Not found");
     } catch (e) {
       console.error(e?.stack || e); // shows in Cloudflare's logs
-      reportError(e, req, env, ctx);
+      Sentry.captureException(e);
       return fail(500, "api_error", "Server error. Try again.");
     }
   },
-};
+});

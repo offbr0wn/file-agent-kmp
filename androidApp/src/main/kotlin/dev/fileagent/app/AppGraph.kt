@@ -214,6 +214,9 @@ class AppGraph(context: Context) {
     /** Changes with every message the user sends; the server counts one message per id. */
     @Volatile var requestId: String = java.util.UUID.randomUUID().toString()
 
+    /** The open chat, so the server can group its AI steps into one conversation in Sentry. */
+    @Volatile var conversationId: String = ""
+
     /** The on-phone AI: its model file, and the engine that runs it. */
     val localModel = LocalModel(context, prefs)
     val localLlm = LocalLlm(context, localModel, prefs)
@@ -226,12 +229,13 @@ class AppGraph(context: Context) {
             if (p == Provider.Hosted) {
                 val token = hosted.ensure()
                 val id = requestId
+                val chat = conversationId
                 return AnthropicClient(
                     http,
                     apiKey = { token },
                     model = p.model,
                     baseUrl = p.baseUrl,
-                    extraHeaders = { mapOf("x-request-id" to id) },
+                    extraHeaders = { mapOf("x-request-id" to id, "x-conversation-id" to chat) },
                 ).complete(system, messages, tools)
             }
             if (p.format == AiFormat.OpenAi) {
@@ -335,7 +339,10 @@ class AppGraph(context: Context) {
         defaultPlaces = { defaultChatPlaces() },
         fixPlaces = { names -> placeRenames().let { r -> names.map { r[it] ?: it }.distinct() } },
         onPlacesChosen = { lastChatPlaces = it },
-        onNewMessage = { requestId = java.util.UUID.randomUUID().toString() },
+        onNewMessage = { chatId ->
+            requestId = java.util.UUID.randomUUID().toString()
+            conversationId = chatId
+        },
         onChatsChanged = { backupSoon() },
     )
 

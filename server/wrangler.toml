@@ -1,6 +1,8 @@
 name = "file-agent"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
+# The Sentry SDK needs AsyncLocalStorage.
+compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
 [[d1_databases]]
@@ -9,7 +11,15 @@ database_name = "file-agent"
 database_id = "REPLACED_BY_CI"
 migrations_dir = "migrations"
 
+# Lets Sentry tag each error and trace with the deployed version.
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
 [vars]
+# Sentry project trueload/file-agent-server (EU). A DSN only lets you send events, so it is safe
+# in the repo. The SENTRY_DSN Worker secret (GitHub secret SENTRY_SERVER_DSN) wins when set.
+# Empty = Sentry off.
+SENTRY_DSN_FALLBACK = "https://16e5971f1d8a428f93791612c7e6e1a3@o4511999439405056.ingest.de.sentry.io/4512533117010000"
 # Public Stripe payment links. The app adds ?client_reference_id=<account> so a payment
 # lands on the right account.
 PLAN_LINK = "https://buy.stripe.com/dRm3cu6ae16ogjE6R05sA00"
