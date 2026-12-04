@@ -1,5 +1,9 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -40,6 +44,26 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.fileagent.app.R
 
+/** Lets the chat's round Files button and the pill share bounds, so one grows into the other. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+class TabsMorph(val shared: SharedTransitionScope, val scope: AnimatedVisibilityScope)
+
+val LocalTabsMorph = compositionLocalOf<TabsMorph?> { null }
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun Modifier.tabsMorph(): Modifier {
+    val m = LocalTabsMorph.current ?: return this
+    return with(m.shared) {
+        this@tabsMorph.sharedBounds(
+            rememberSharedContentState("main-tabs"),
+            m.scope,
+            boundsTransform = { _, _ -> tween(280, easing = Ease) },
+            clipInOverlayDuringTransition = OverlayClip(SuiShape.pill),
+        )
+    }
+}
+
 /** The two main places in the app. */
 enum class MainTab { Chat, Files }
 
@@ -73,6 +97,7 @@ internal fun MainTabsBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
     Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
         Box(
             Modifier
+                .tabsMorph()
                 .shadow(8.dp, SuiShape.pill, clip = false)
                 .clip(SuiShape.pill)
                 .background(c.card)
@@ -113,6 +138,7 @@ fun MainTabsButton(onFiles: () -> Unit) {
     val label = stringResource(R.string.chat_files)
     Box(
         Modifier
+            .tabsMorph()
             .size(56.dp)
             .shadow(8.dp, CircleShape, clip = false)
             .clip(CircleShape)
