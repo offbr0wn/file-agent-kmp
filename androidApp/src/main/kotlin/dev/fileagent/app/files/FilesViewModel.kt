@@ -35,6 +35,11 @@ class FilesViewModel(
                 indexedAt = 0L
                 browse(current.path)
             }
+            is FilesIntent.OpenAt -> {
+                setState { copy(picked = emptySet(), note = null) }
+                indexedAt = 0L
+                browse(intent.path)
+            }
             is FilesIntent.Browse -> browse(intent.path)
             FilesIntent.Back -> when {
                 current.picking -> setState { copy(picked = emptySet()) }

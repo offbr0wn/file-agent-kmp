@@ -492,6 +492,7 @@
     <string name="files_nas_named">NAS · %1$s</string>
     <string name="files_folder">Folder</string>
     <string name="chat_block_done">%1$d of %2$d done</string>
+    <string name="chat_block_folders_all">Counted every file, nothing skipped</string>
     <string name="bin_title">Bin</string>
     <string name="bin_intro">Files you delete wait here for 7 days, then clear by themselves.</string>
     <string name="bin_today">Today</string>

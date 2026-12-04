@@ -59,4 +59,19 @@ class ReplyBlocksTest {
             ReplyBlocks.plain("Found **2**.\n::stat 4.2 GB | in 4 big files\n::choices Yes | No"),
         )
     }
+
+    @Test
+    fun foldersCard() {
+        val b = ReplyBlocks.block(
+            "::folders 6.3 GB · in Download · 858 files | Download/Seal 3.6 GB · 412 files | " +
+                "+Loose files 260 MB · 57 files | !Couldn't open 2 folders",
+        ) as ReplyBlock.Folders
+        assertEquals("6.3 GB", b.total)
+        assertEquals("in Download · 858 files", b.small)
+        assertEquals(FolderRow("Seal", "Download/Seal", "3.6 GB", 3.6e9, "412 files"), b.rows[0])
+        assertNull(b.rows[1].path)
+        assertEquals("Loose files", b.rows[1].name)
+        assertEquals("Couldn't open 2 folders", b.problem)
+        assertEquals("6.3 GB in Download · 858 files, Seal 3.6 GB, Loose files 260 MB", ReplyBlocks.plain("::folders 6.3 GB · in Download · 858 files | Download/Seal 3.6 GB · 412 files | +Loose files 260 MB · 57 files"))
+    }
 }

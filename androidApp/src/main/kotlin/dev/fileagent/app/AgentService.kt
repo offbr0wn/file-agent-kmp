@@ -420,6 +420,7 @@ fun AgentEvent.describe() = when (this) {
         "remember" -> "Saved to memory: $detail"
         "look_at" -> "Watched $detail"
         "file_details" -> "Checked details of $detail"
+        "folder_sizes" -> "Counted every file in $detail"
         else -> "Looked at $detail"
     }
     is AgentEvent.Proposed -> "Planned: ${action.label()}"

@@ -115,6 +115,9 @@ sealed interface FilesIntent {
 
     data class Browse(val path: String) : FilesIntent
 
+    /** Opened at a given folder, e.g. one tapped in the chat. */
+    data class OpenAt(val path: String) : FilesIntent
+
     /** Clears picks, else goes up a folder, else closes. */
     data object Back : FilesIntent
 

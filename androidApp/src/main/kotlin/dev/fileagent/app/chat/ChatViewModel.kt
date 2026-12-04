@@ -113,7 +113,7 @@ class ChatViewModel(
             ChatIntent.UndoLast -> undoLast()
             is ChatIntent.UndoChange -> if (undoHistory.last?.appliedAtMillis == intent.appliedAtMillis) undoLast()
             is ChatIntent.ShowSettings -> setState { copy(showSettings = intent.open, placeTest = null, memory = memoryStore.load()) }
-            is ChatIntent.ShowFiles -> setState { copy(showFiles = intent.open) }
+            is ChatIntent.ShowFiles -> setState { copy(showFiles = intent.open, filesStart = intent.path) }
             is ChatIntent.SetPicked -> session.setPicked(intent.index, intent.picked)
             is ChatIntent.BinPicked -> binPicked(intent.paths)
             is ChatIntent.AddMemory -> {
