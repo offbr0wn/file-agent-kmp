@@ -124,20 +124,21 @@ internal fun Thread(
         contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = SuiSpace.inner, bottom = SuiSpace.inner + bottom),
         verticalArrangement = Arrangement.spacedBy(SuiSpace.pad),
     ) {
-        // One reply per turn: the AI's texts between two user messages are shown together, once.
+        // One reply per turn: of the AI's texts between two user messages, only the newest is shown.
+        // (Older saved chats can hold several, which repeated each other.)
         val replyAt = HashMap<Int, String>()
         run {
-            var parts = mutableListOf<String>()
+            var latest = ""
             var last = -1
             fun flush() {
-                if (last >= 0) replyAt[last] = parts.joinToString("\n\n")
-                parts = mutableListOf()
+                if (last >= 0) replyAt[last] = latest
+                latest = ""
                 last = -1
             }
             s.items.forEachIndexed { i, it ->
                 when (it.kind) {
                     ChatKind.Assistant -> if (it.text.isNotBlank()) {
-                        parts += it.text.trim()
+                        latest = it.text.trim()
                         last = i
                     }
                     ChatKind.User, ChatKind.Plan, ChatKind.Files, ChatKind.Error -> flush()
