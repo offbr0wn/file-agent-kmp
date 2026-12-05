@@ -210,7 +210,7 @@ class AgentRunner(
             if (e.text.startsWith("(model returned")) {
                 st.copy(items = addActivity(st.items, e.text))
             } else {
-                st.copy(items = st.items + ChatItem(ChatKind.Assistant, e.text))
+                st.copy(items = withReply(st.items, e.text))
             }
         } else if (e is AgentEvent.ShowFiles) {
             // A picture grid in the chat; the paths ride in the item's images list.
@@ -218,6 +218,21 @@ class AgentRunner(
         } else {
             st.copy(items = addActivity(st.items, e.describe()))
         }
+    }
+
+    /**
+     * One reply per message: if the AI already replied since the user's last message, its newer
+     * reply takes that one's place, and the older text moves to the steps log.
+     */
+    private fun withReply(items: List<ChatItem>, text: String): List<ChatItem> {
+        val lastUser = items.indexOfLast { it.kind == ChatKind.User }
+        val i = items.indexOfLast { it.kind == ChatKind.Assistant }
+        if (i <= lastUser || items.drop(i + 1).any { it.kind == ChatKind.Files || it.kind == ChatKind.Plan }) {
+            return items + ChatItem(ChatKind.Assistant, text)
+        }
+        val earlier = AgentEvent.Note(items[i].text.lines().filterNot { it.trimStart().startsWith("::") }.joinToString("\n")).describe()
+        val rest = items.filterIndexed { idx, _ -> idx != i }
+        return (if (earlier.isBlank()) rest else addActivity(rest, earlier)) + ChatItem(ChatKind.Assistant, text)
     }
 
     private fun addActivity(items: List<ChatItem>, line: String): List<ChatItem> {

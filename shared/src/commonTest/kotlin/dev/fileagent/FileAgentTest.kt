@@ -302,8 +302,7 @@ class FileAgentTest {
                 "tool_use",
             ),
             AssistantTurn("**Seal** is your biggest folder.\n::sizes big.webm 397 MB", emptyList(), JsonArray(emptyList()), "end_turn"),
-            // The agent nudges once when nothing was planned; the model then just finishes.
-            AssistantTurn("", listOf(ToolCall("f", "finish", JsonObject(emptyMap()))), JsonArray(emptyList()), "tool_use"),
+            // The AI already looked around, so its answer ends the turn: no nudge, no second reply.
         )
         var i = 0
         val llm = object : LlmClient {

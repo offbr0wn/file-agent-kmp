@@ -107,6 +107,9 @@ class FileAgent(
         internal var summary = ""
         internal var nudged = false
 
+        /** Whether the AI has called any tool yet. Only an AI that answered without looking gets nudged. */
+        internal var usedTools = false
+
         /** The last thing the AI said between steps, used as the reply if it ends without one. */
         internal var lastNote = ""
     }
@@ -178,7 +181,9 @@ class FileAgent(
             if (turn.toolCalls.isEmpty()) {
                 if (turn.text.isBlank()) onEvent(AgentEvent.Thinking("(model returned no text, stop reason: ${turn.stopReason})"))
                 // Some models answer in prose without exploring. Nudge once before giving up.
-                if (actions.isEmpty() && !session.nudged) {
+                // Not after it has looked around: then its answer is the reply, and a nudge
+                // only makes it say the same thing again.
+                if (actions.isEmpty() && !session.nudged && !session.usedTools) {
                     session.nudged = true
                     appendUser(session, NUDGE)
                     return@repeat
@@ -186,6 +191,7 @@ class FileAgent(
                 return Plan(request, session.summary.ifBlank { turn.text }.ifBlank { session.lastNote }, actions.toList())
             }
 
+            session.usedTools = true
             var finished = false
             val pictures = mutableMapOf<String, List<JsonObject>>()
             val results = turn.toolCalls.map { call ->
@@ -830,6 +836,7 @@ class FileAgent(
             Start the reply with the answer itself. Never say what you did, checked or
             will do ("I'll start by...", "Let me check...", "I looked at..."). The app already shows the steps.
             You can only use the "places" the user has allowed. Call list_dir with no path to see them.
+            If what they want could be in a place you can't see, say they can add it with the folder button under the message box.
             Every path starts with a place name, e.g. "Download/cv.pdf" or "NAS/Photos/2024".
             "Downloads" means the "Download" place. Moving between places is allowed when asked:
             the app copies the file, checks it, then removes the original.
