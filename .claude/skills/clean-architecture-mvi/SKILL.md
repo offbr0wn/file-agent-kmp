@@ -44,7 +44,7 @@ Use `settings/` or `ai/` as the template.
 - **Screens are dumb.** They take state + `onIntent` (and, at most, a read-only lookup like `ChatUi.localFileFor`). No business logic, no repositories, no `AppGraph`.
 - **One ViewModel per feature.** Don't grow one ViewModel to cover several screens. If a feature needs another's data, share a repository, not a ViewModel.
 - **Long file work** goes through `data/FileWorkRunner` (foreground service), and undo goes through `data/UndoHistory`.
-- **Enums over strings** for any fixed set of values. Keep a `key` for what's saved so old preferences still load. Examples: `ThemeMode`, `ReplyStyle`, `ModelStatus` in `Choices.kt`, `PlaceType`, `HostedPlan`, `MediaKind`. Still open: `ChatItem.kind`/`status` (saved in chat JSON, written by `AgentService`).
+- **Enums over strings** for any fixed set of values. Keep a `key` for what's saved so old preferences still load. Examples: `ThemeMode`, `ReplyStyle`, `ModelStatus` in `Choices.kt`, `PlaceType`, `HostedPlan`, `MediaKind`. `ChatKind`, `ChatStatus` (chat JSON; a result note's undo link is `ChatItem.undoAt`).
 - **All user-visible text lives in `res/values/strings.xml`.** That covers labels, dialogs, toasts and content descriptions.
   - Use `stringResource(R.string.x, args)` in composables and `pluralStringResource` for counts.
   - Text needed inside a click handler or coroutine is read into a `val` at the top of the composable first.

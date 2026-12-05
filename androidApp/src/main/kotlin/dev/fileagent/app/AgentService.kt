@@ -112,7 +112,7 @@ class AgentRunner(
         // Tell the AI when the folders changed mid-chat. The bubble shows only what the user typed.
         val typed = text.trim().ifBlank { "(The user sent a picture.)" }
         // Ticks in the latest picture grid, so "the ones I selected" means something.
-        val ticked = _state.value.items.lastOrNull { it.kind == "files" && it.picked.isNotEmpty() }?.picked.orEmpty()
+        val ticked = _state.value.items.lastOrNull { it.kind == ChatKind.Files && it.picked.isNotEmpty() }?.picked.orEmpty()
         val said = if (ticked.isEmpty()) {
             typed
         } else {
@@ -139,7 +139,7 @@ class AgentRunner(
                 chatId = id,
                 error = null,
                 title = if (it.items.isEmpty()) text.trim().ifBlank { "Picture" }.take(40) else it.title,
-                items = it.items + ChatItem("user", text.trim(), images = images) + ChatItem("activity", "", "running"),
+                items = it.items + ChatItem(ChatKind.User, text.trim(), images = images) + ChatItem(ChatKind.Activity, "", ChatStatus.Running),
             )
         }
         val existing = session
@@ -159,8 +159,8 @@ class AgentRunner(
                 _state.update {
                     it.copy(
                         items =
-                        closeActivity(it.items, "failed") + ChatItem("note", "Started fresh with this model") +
-                            ChatItem("activity", "", "running"),
+                        closeActivity(it.items, ChatStatus.Failed) + ChatItem(ChatKind.Note, "Started fresh with this model") +
+                            ChatItem(ChatKind.Activity, "", ChatStatus.Running),
                     )
                 }
                 val s = agent.newSession(prompt, pictures)
@@ -173,7 +173,7 @@ class AgentRunner(
                         it.copy(
                             busy = false,
                             error = msg,
-                            items = closeActivity(it.items, "failed") + ChatItem("error", msg),
+                            items = closeActivity(it.items, ChatStatus.Failed) + ChatItem(ChatKind.Error, msg),
                         )
                     }
                 }
@@ -188,27 +188,27 @@ class AgentRunner(
             if (e.text.startsWith("(model returned")) {
                 st.copy(items = addActivity(st.items, e.text))
             } else {
-                st.copy(items = st.items + ChatItem("assistant", e.text))
+                st.copy(items = st.items + ChatItem(ChatKind.Assistant, e.text))
             }
         } else if (e is AgentEvent.ShowFiles) {
             // A picture grid in the chat; the paths ride in the item's images list.
-            st.copy(items = addActivity(st.items, e.describe()) + ChatItem("files", e.title, images = e.paths))
+            st.copy(items = addActivity(st.items, e.describe()) + ChatItem(ChatKind.Files, e.title, images = e.paths))
         } else {
             st.copy(items = addActivity(st.items, e.describe()))
         }
     }
 
     private fun addActivity(items: List<ChatItem>, line: String): List<ChatItem> {
-        val i = items.indexOfLast { it.kind == "activity" }
-        if (i < 0) return items + ChatItem("activity", line, "running")
+        val i = items.indexOfLast { it.kind == ChatKind.Activity }
+        if (i < 0) return items + ChatItem(ChatKind.Activity, line, ChatStatus.Running)
         val a = items[i]
         return items.toMutableList().also {
             it[i] = a.copy(text = if (a.text.isEmpty()) line else a.text + "\n" + line)
         }
     }
 
-    private fun closeActivity(items: List<ChatItem>, status: String): List<ChatItem> {
-        val i = items.indexOfLast { it.kind == "activity" && it.status == "running" }
+    private fun closeActivity(items: List<ChatItem>, status: ChatStatus): List<ChatItem> {
+        val i = items.indexOfLast { it.kind == ChatKind.Activity && it.status == ChatStatus.Running }
         if (i < 0) return items
         // Drop an activity row that never logged anything.
         if (items[i].text.isBlank()) return items.filterIndexed { idx, _ -> idx != i }
@@ -216,33 +216,33 @@ class AgentRunner(
     }
 
     private fun finish(plan: Plan) = _state.update { st ->
-        var items = closeActivity(st.items, "done")
+        var items = closeActivity(st.items, ChatStatus.Done)
         if (plan.actions.isNotEmpty()) {
             // One live plan card per chat: replace a pending one, or add a new one.
-            val card = ChatItem("plan", plan.summary, "pending")
-            val i = items.indexOfLast { it.kind == "plan" && it.status == "pending" }
+            val card = ChatItem(ChatKind.Plan, plan.summary, ChatStatus.Pending)
+            val i = items.indexOfLast { it.kind == ChatKind.Plan && it.status == ChatStatus.Pending }
             items = if (i >= 0) items.toMutableList().also { it[i] = card } else items + card
             st.copy(busy = false, plan = plan, items = items)
         } else {
-            val lastUser = items.indexOfLast { it.kind == "user" }
-            val answered = items.drop(lastUser + 1).any { it.kind == "assistant" }
+            val lastUser = items.indexOfLast { it.kind == ChatKind.User }
+            val answered = items.drop(lastUser + 1).any { it.kind == ChatKind.Assistant }
             if (!answered) {
-                items = items + ChatItem("assistant", plan.summary.ifBlank { "No changes needed." })
+                items = items + ChatItem(ChatKind.Assistant, plan.summary.ifBlank { "No changes needed." })
             }
             // A follow-up may have removed every planned change.
-            val i = items.indexOfLast { it.kind == "plan" && it.status == "pending" }
-            if (i >= 0) items = items.toMutableList().also { it[i] = it[i].copy(status = "discarded") }
+            val i = items.indexOfLast { it.kind == ChatKind.Plan && it.status == ChatStatus.Pending }
+            if (i >= 0) items = items.toMutableList().also { it[i] = it[i].copy(status = ChatStatus.Discarded) }
             st.copy(busy = false, plan = null, items = items)
         }
     }
 
     /** After Apply or Discard: close the card, tell the AI, add a note. */
-    fun planDone(outcome: String, note: String, noteStatus: String = "") {
-        session?.let { FileAgent.planDone(it, outcome) }
+    fun planDone(outcome: ChatStatus, note: String, undoAt: Long? = null) {
+        session?.let { FileAgent.planDone(it, outcome.key) }
         _state.update { st ->
-            val i = st.items.indexOfLast { it.kind == "plan" && it.status == "pending" }
+            val i = st.items.indexOfLast { it.kind == ChatKind.Plan && it.status == ChatStatus.Pending }
             val items = if (i >= 0) st.items.toMutableList().also { it[i] = it[i].copy(status = outcome) } else st.items
-            st.copy(plan = null, items = items + ChatItem("note", note, noteStatus))
+            st.copy(plan = null, items = items + ChatItem(ChatKind.Note, note, undoAt = undoAt))
         }
         scope.launch { persist() }
     }
@@ -252,7 +252,7 @@ class AgentRunner(
     /** Saves which files are ticked in the picture grid at [index]. */
     fun setPicked(index: Int, picked: List<String>) {
         _state.update { st ->
-            val item = st.items.getOrNull(index)?.takeIf { it.kind == "files" } ?: return@update st
+            val item = st.items.getOrNull(index)?.takeIf { it.kind == ChatKind.Files } ?: return@update st
             st.copy(items = st.items.toMutableList().also { it[index] = item.copy(picked = picked) })
         }
         scope.launch { persist() }
@@ -262,11 +262,11 @@ class AgentRunner(
         if (_state.value.busy) return
         val id = _state.value.chatId ?: store.newId()
         _state.update { st ->
-            val items = st.items + ChatItem("user", request) +
+            val items = st.items + ChatItem(ChatKind.User, request) +
                 if (plan.actions.any { it !is dev.fileagent.agent.PlannedAction.Mkdir }) {
-                    ChatItem("plan", plan.summary, "pending")
+                    ChatItem(ChatKind.Plan, plan.summary, ChatStatus.Pending)
                 } else {
-                    ChatItem("assistant", "Already tidy. Nothing to sort.")
+                    ChatItem(ChatKind.Assistant, "Already tidy. Nothing to sort.")
                 }
             st.copy(
                 chatId = id,
@@ -280,7 +280,7 @@ class AgentRunner(
     }
 
     fun addNote(note: String) {
-        _state.update { it.copy(items = it.items + ChatItem("note", note)) }
+        _state.update { it.copy(items = it.items + ChatItem(ChatKind.Note, note)) }
         scope.launch { persist() }
     }
 

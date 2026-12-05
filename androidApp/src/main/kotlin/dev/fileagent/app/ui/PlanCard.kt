@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.app.ChatItem
+import dev.fileagent.app.ChatStatus
 import dev.fileagent.app.R
 import dev.fileagent.app.chat.ChatIntent
 
@@ -206,8 +207,8 @@ internal fun PlanCard(
 internal fun PlanClosed(item: ChatItem) {
     val c = LocalSui.current
     val label = when (item.status) {
-        "applied" -> stringResource(R.string.plan_applied)
-        "discarded" -> stringResource(R.string.plan_discarded)
+        ChatStatus.Applied -> stringResource(R.string.plan_applied)
+        ChatStatus.Discarded -> stringResource(R.string.plan_discarded)
         else -> stringResource(R.string.plan_pending)
     }
     Row(
@@ -225,6 +226,6 @@ internal fun PlanClosed(item: ChatItem) {
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(SuiSpace.inner))
-        Text(label, style = SuiType.labelSm, color = if (item.status == "applied") c.successDark else c.textSoft)
+        Text(label, style = SuiType.labelSm, color = if (item.status == ChatStatus.Applied) c.successDark else c.textSoft)
     }
 }

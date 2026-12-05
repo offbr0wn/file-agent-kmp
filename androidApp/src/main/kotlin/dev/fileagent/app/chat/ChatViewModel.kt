@@ -1,5 +1,6 @@
 package dev.fileagent.app.chat
 
+import dev.fileagent.app.ChatStatus
 import dev.fileagent.app.PlaceType
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -110,7 +111,7 @@ class ChatViewModel(
                 copy(selected = if (allOn) selected - intent.indices.toSet() else selected + intent.indices)
             }
             ChatIntent.ApplyPlan -> applyPlan()
-            ChatIntent.DiscardPlan -> session.planDone("discarded", "Discarded")
+            ChatIntent.DiscardPlan -> session.planDone(ChatStatus.Discarded, "Discarded")
             ChatIntent.UndoLast -> undoLast()
             is ChatIntent.UndoChange -> if (undoHistory.last?.appliedAtMillis == intent.appliedAtMillis) undoLast()
             is ChatIntent.ShowSettings -> setState { copy(showSettings = intent.open, placeTest = null, memory = memoryStore.load()) }
@@ -221,7 +222,7 @@ class ChatViewModel(
                 if (binned > 0) append(if (isEmpty()) "$binned in bin" else ", $binned in bin")
                 if (result.failures.isNotEmpty()) append(", ${result.failures.size} failed: $why")
             }
-            session.planDone("applied", msg, if (result.batch.changesFiles) undoTag(result.batch.appliedAtMillis) else "")
+            session.planDone(ChatStatus.Applied, msg, result.batch.appliedAtMillis.takeIf { result.batch.changesFiles })
             setState { copy(applying = null) }
             msg
         }

@@ -6,19 +6,56 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+/** What a chat line is. [key] is what the chat JSON saves, so old chats still load. */
+enum class ChatKind(val key: String) {
+    User("user"),
+    Assistant("assistant"),
+
+    /** The AI's tool steps, one per line. */
+    Activity("activity"),
+    Plan("plan"),
+    Error("error"),
+    Note("note"),
+
+    /** Files the AI showed, which can be ticked. */
+    Files("files"),
+    ;
+
+    companion object {
+        fun from(key: String?) = entries.firstOrNull { it.key == key }
+    }
+}
+
 /**
- * One line in a chat.
- * kind: "user", "assistant", "activity" (tool steps, one per line), "plan", "error", "note".
- * status: activity "running" / "done" / "failed"; plan "pending" / "applied" / "discarded".
+ * Where a chat line is. Activity: [Running] / [Done] / [Failed]. Plan: [Pending] / [Applied] / [Discarded].
+ * [key] is what the chat JSON saves, and [Applied] / [Discarded] are also what the AI is told.
  */
+enum class ChatStatus(val key: String) {
+    None(""),
+    Running("running"),
+    Done("done"),
+    Failed("failed"),
+    Pending("pending"),
+    Applied("applied"),
+    Discarded("discarded"),
+    ;
+
+    companion object {
+        fun from(key: String?) = entries.firstOrNull { it.key == key } ?: None
+    }
+}
+
+/** One line in a chat. */
 data class ChatItem(
-    val kind: String,
+    val kind: ChatKind,
     val text: String,
-    val status: String = "",
+    val status: ChatStatus = ChatStatus.None,
     /** Pictures the user attached (files in the app's storage), or for "files" the paths shown. */
     val images: List<String> = emptyList(),
     /** For "files": the paths the user ticked. */
     val picked: List<String> = emptyList(),
+    /** On a result note: the change it can undo (its time), while that is still the newest change. */
+    val undoAt: Long? = null,
 )
 
 data class ChatMeta(val id: String, val title: String, val updated: Long)
@@ -60,14 +97,17 @@ class ChatStore(private val dir: File) {
             id = o.getString("id"),
             title = o.optString("title", "Chat"),
             updated = o.optLong("updated"),
-            items = (0 until arr.length()).map {
+            // A kind this build doesn't know was never shown, so it is skipped.
+            items = (0 until arr.length()).mapNotNull {
                 val i = arr.getJSONObject(it)
+                val status = i.optString("status")
                 ChatItem(
-                    i.getString("kind"),
+                    ChatKind.from(i.getString("kind")) ?: return@mapNotNull null,
                     i.optString("text"),
-                    i.optString("status"),
+                    ChatStatus.from(status),
                     i.optJSONArray("images")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
                     i.optJSONArray("picked")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+                    undoAt = undoAtFrom(status),
                 )
             },
             sessionJson = o.optString("session").ifBlank { null },
@@ -80,7 +120,7 @@ class ChatStore(private val dir: File) {
     fun save(chat: SavedChat) {
         val items = JSONArray()
         chat.items.forEach {
-            val o = JSONObject().put("kind", it.kind).put("text", it.text).put("status", it.status)
+            val o = JSONObject().put("kind", it.kind.key).put("text", it.text).put("status", it.undoAt?.let(::undoTag) ?: it.status.key)
             if (it.images.isNotEmpty()) o.put("images", JSONArray(it.images))
             if (it.picked.isNotEmpty()) o.put("picked", JSONArray(it.picked))
             items.put(o)
@@ -98,7 +138,12 @@ class ChatStore(private val dir: File) {
 
     fun delete(id: String) {
         // Pictures sent in this chat go too.
-        load(id)?.items?.filter { it.kind == "user" }?.flatMap { it.images }?.forEach { runCatching { File(it).delete() } }
+        load(id)?.items?.filter { it.kind == ChatKind.User }?.flatMap { it.images }?.forEach { runCatching { File(it).delete() } }
         File(dir, "$id.json").delete()
     }
 }
+
+/** Older builds (and this one) save a result note's undo link in "status" as "undo:<time>". */
+internal fun undoTag(appliedAtMillis: Long) = "undo:$appliedAtMillis"
+
+internal fun undoAtFrom(status: String): Long? = status.takeIf { it.startsWith("undo:") }?.removePrefix("undo:")?.toLongOrNull()

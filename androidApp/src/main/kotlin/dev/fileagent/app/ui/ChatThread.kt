@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fileagent.app.ChatItem
+import dev.fileagent.app.ChatStatus
+import dev.fileagent.app.ChatKind
 import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.chat.ChatIntent
@@ -92,11 +94,11 @@ internal fun Thread(
     bottom: Dp = 0.dp,
 ) {
     val list = rememberLazyListState()
-    val pendingIndex = s.items.indexOfLast { it.kind == "plan" && it.status == "pending" }
+    val pendingIndex = s.items.indexOfLast { it.kind == ChatKind.Plan && it.status == ChatStatus.Pending }
     val openPlan = s.plan
     var expanded by remember(openPlan) { mutableStateOf(false) }
-    val lastBinNote = s.items.indexOfLast { it.kind == "note" && "in bin" in it.text }
-    val binEmptiedAfter = lastBinNote >= 0 && s.items.drop(lastBinNote + 1).any { it.kind == "note" && it.text.startsWith("Bin emptied") }
+    val lastBinNote = s.items.indexOfLast { it.kind == ChatKind.Note && "in bin" in it.text }
+    val binEmptiedAfter = lastBinNote >= 0 && s.items.drop(lastBinNote + 1).any { it.kind == ChatKind.Note && it.text.startsWith("Bin emptied") }
 
     LaunchedEffect(s.items.size, s.busy, s.items.lastOrNull()?.text?.length) {
         val total = list.layoutInfo.totalItemsCount
@@ -121,22 +123,23 @@ internal fun Thread(
             }
             s.items.forEachIndexed { i, it ->
                 when (it.kind) {
-                    "assistant" -> if (it.text.isNotBlank()) {
+                    ChatKind.Assistant -> if (it.text.isNotBlank()) {
                         parts += it.text.trim()
                         last = i
                     }
-                    "user", "plan", "files", "error" -> flush()
+                    ChatKind.User, ChatKind.Plan, ChatKind.Files, ChatKind.Error -> flush()
+                    else -> {}
                 }
             }
             flush()
         }
         // Only the newest reply's choices can be tapped, and not while the AI is working.
         val lastReply = replyAt.keys.maxOrNull()
-        val lastUser = s.items.indexOfLast { it.kind == "user" }
+        val lastUser = s.items.indexOfLast { it.kind == ChatKind.User }
         s.items.forEachIndexed { index, item ->
             when (item.kind) {
-                "user" -> item { UserBubble(item.text, item.images) }
-                "assistant" -> replyAt[index]?.let { text ->
+                ChatKind.User -> item { UserBubble(item.text, item.images) }
+                ChatKind.Assistant -> replyAt[index]?.let { text ->
                     val canChoose = index == lastReply && index > lastUser && !s.busy
                     item {
                         AssistantText(
@@ -147,27 +150,27 @@ internal fun Thread(
                         )
                     }
                 }
-                "activity" -> item { Steps(item) }
-                "error" -> item {
+                ChatKind.Activity -> item { Steps(item) }
+                ChatKind.Error -> item {
                     ErrorRow(item.text, onNewChat = {
                         chat.onIntent(ChatIntent.NewChat)
                     }, onGetMessages = { account.onIntent(AccountIntent.OpenUsage) })
                 }
-                "files" -> item {
+                ChatKind.Files -> item {
                     FilesGrid(chat, item.text, item.images, item.picked.toSet(), enabled = !s.busy) {
                         chat.onIntent(ChatIntent.SetPicked(index, it.toList()))
                     }
                 }
-                "note" -> item {
+                ChatKind.Note -> item {
                     val canEmpty = "in bin" in item.text && index == lastBinNote && !binEmptiedAfter
-                    val undoAt = undoableChange(item.status, s.undo)
+                    val undoAt = undoableChange(item.undoAt, s.undo)
                     NoteRow(
                         item.text,
                         onEmptyBin = if (canEmpty) ({ settings.onIntent(SettingsIntent.EmptyBin) }) else null,
                         onUndo = if (undoAt != null && !s.busy && s.applying == null) ({ chat.onIntent(ChatIntent.UndoChange(undoAt)) }) else null,
                     )
                 }
-                "plan" -> if (index == pendingIndex && openPlan != null) {
+                ChatKind.Plan -> if (index == pendingIndex && openPlan != null) {
                     item {
                         PlanCard(
                             chat,
@@ -184,7 +187,7 @@ internal fun Thread(
                 }
             }
         }
-        if (s.busy && s.items.lastOrNull()?.kind != "assistant") item { Thinking() }
+        if (s.busy && s.items.lastOrNull()?.kind != ChatKind.Assistant) item { Thinking() }
     }
 }
 
@@ -438,8 +441,8 @@ internal fun Steps(item: ChatItem) {
     var open by remember { mutableStateOf(false) }
     val lines = item.text.lines().filter { it.isNotBlank() }
     val label = when (item.status) {
-        "running" -> lines.lastOrNull() ?: stringResource(R.string.chat_working)
-        "failed" -> pluralStringResource(R.plurals.chat_stopped_after_steps, lines.size, lines.size)
+        ChatStatus.Running -> lines.lastOrNull() ?: stringResource(R.string.chat_working)
+        ChatStatus.Failed -> pluralStringResource(R.plurals.chat_stopped_after_steps, lines.size, lines.size)
         else -> pluralStringResource(R.plurals.chat_worked_in_steps, lines.size, lines.size)
     }
     Column(Modifier.fillMaxWidth()) {
@@ -448,8 +451,8 @@ internal fun Steps(item: ChatItem) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when (item.status) {
-                "running" -> CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
-                "failed" -> Icon(Icons.Outlined.Close, null, tint = c.errorDark, modifier = Modifier.size(16.dp))
+                ChatStatus.Running -> CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
+                ChatStatus.Failed -> Icon(Icons.Outlined.Close, null, tint = c.errorDark, modifier = Modifier.size(16.dp))
                 else -> Icon(Icons.Outlined.Check, null, tint = c.textSoft, modifier = Modifier.size(16.dp))
             }
             Spacer(Modifier.width(8.dp))
