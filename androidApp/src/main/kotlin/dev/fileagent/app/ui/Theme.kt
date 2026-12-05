@@ -554,7 +554,8 @@ fun RoundTick(on: Boolean, some: Boolean = false) {
     Box(
         Modifier.size(28.dp).clip(CircleShape)
             .background(if (on) c.primary else Color.Transparent)
-            .border(1.5.dp, if (on || some) c.primary else c.stroke, CircleShape),
+            // Unticked ring uses textSoft, not stroke: stroke is under 1.5:1 on cards (WCAG 1.4.11 wants 3:1).
+            .border(1.5.dp, if (on || some) c.primary else c.textSoft, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (on) {
