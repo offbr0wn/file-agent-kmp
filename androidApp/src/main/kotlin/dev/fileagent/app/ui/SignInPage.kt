@@ -99,6 +99,7 @@ internal fun SignInPage(account: AccountUi, reason: String) {
                 primary = true,
                 icon = Icons.Outlined.AccountCircle,
                 enabled = !account.state.signingIn && activity != null,
+                loading = account.state.signingIn,
             )
             Spacer(Modifier.height(8.dp))
             PillButton(stringResource(R.string.signin_use_email_instead), { useEmail = true }, Modifier.fillMaxWidth())
@@ -141,6 +142,7 @@ private fun EmailSignIn(account: AccountUi) {
                 Modifier.fillMaxWidth(),
                 primary = true,
                 enabled = !account.state.signingIn && "@" in email,
+                loading = account.state.signingIn,
             )
         } else {
             Text(stringResource(R.string.signin_we_sent_a_6_digit, account.state.codeSentTo), style = SuiType.body, color = c.textSub)
@@ -161,6 +163,7 @@ private fun EmailSignIn(account: AccountUi) {
                 Modifier.fillMaxWidth(),
                 primary = true,
                 enabled = !account.state.signingIn && code.length == 6,
+                loading = account.state.signingIn,
             )
             PillButton(stringResource(R.string.signin_send_a_new_code), {
                 code = ""

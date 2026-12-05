@@ -258,7 +258,7 @@ fun FilesScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 atRoot && !picking -> FilesHome(s, places, nasOffline, onIntent, onView, localFile, onChooseFolders)
-                entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.textSoft, trackColor = c.tile)
+                entries == null -> SkeletonRows(6, Modifier.padding(top = 8.dp), inset = SuiSpace.page)
                 entries.isEmpty() -> Text(
                     when {
                         atRoot -> stringResource(R.string.files_no_folders_yet_add_one)
