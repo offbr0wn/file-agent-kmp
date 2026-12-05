@@ -46,6 +46,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -72,8 +74,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fileagent.app.ChatItem
-import dev.fileagent.app.ChatStatus
 import dev.fileagent.app.ChatKind
+import dev.fileagent.app.ChatStatus
 import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.chat.ChatIntent
@@ -204,9 +206,9 @@ internal fun UserBubble(text: String, images: List<String> = emptyList()) {
             Box(
                 Modifier.widthIn(
                     max = 300.dp,
-                ).clip(SuiShape.bubble).background(c.tile).padding(horizontal = SuiSpace.pad, vertical = SuiSpace.inner),
+                ).clip(UserBubbleShape).background(c.primary).padding(horizontal = SuiSpace.pad, vertical = SuiSpace.inner),
             ) {
-                Text(text, style = SuiType.body, color = c.text)
+                Text(text, style = SuiType.body, color = c.onStrong)
             }
         }
     }
@@ -303,7 +305,35 @@ internal fun AssistantText(
     }
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     Column(Modifier.fillMaxWidth()) {
-        ReplyContent(text, onChoice)
+        Row(
+            Modifier.padding(bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_logo),
+                contentDescription = null,
+                tint = Color.Unspecified,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                stringResource(R.string.app_name),
+                style = SuiType.body.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold),
+                color = c.textSub,
+            )
+        }
+        // The reply sits in a card bubble; cards inside it use the page colour so they still stand out.
+        Box(
+            Modifier.fillMaxWidth()
+                .clip(ReplyBubbleShape)
+                .background(c.card)
+                .border(1.dp, c.stroke, ReplyBubbleShape)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            CompositionLocalProvider(LocalSui provides c.copy(card = c.canvas)) {
+                ReplyContent(text, onChoice)
+            }
+        }
         Row(Modifier.padding(top = 2.dp)) {
             if (speak != null) {
                 Box(
@@ -346,6 +376,12 @@ internal fun AssistantText(
         }
     }
 }
+
+/** Your message: an orange bubble with its bottom-right corner tucked in, toward you. */
+private val UserBubbleShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp)
+
+/** File Agent's reply: a card bubble with its top-left corner tucked in, under the logo. */
+private val ReplyBubbleShape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
 
 /** The reply as plain words (no ** marks or block lines), for reading aloud and copying. */
 private fun plainText(text: String) = ReplyBlocks.plain(text)
