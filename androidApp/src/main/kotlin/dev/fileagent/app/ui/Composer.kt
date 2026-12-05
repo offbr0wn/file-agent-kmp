@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.fileagent.app.R
 import dev.fileagent.app.chat.ChatState
 import kotlinx.coroutines.launch
@@ -173,32 +174,6 @@ internal fun Composer(
                 }
             }
         }
-        if (showPlaces) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.End) {
-                Row(
-                    Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill).background(c.card.copy(alpha = 0.85f)).border(1.dp, c.stroke, SuiShape.pill)
-                        .clickable(enabled = enabled, onClick = onFolders).padding(start = 12.dp, end = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Outlined.Folder,
-                        null,
-                        tint = if (s.chatPlaces.isEmpty()) c.brand else c.textSub,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        chipLabel,
-                        style = SuiType.labelSm,
-                        color = c.textSub,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 150.dp),
-                    )
-                    Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSoft, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
         Row(verticalAlignment = Alignment.Bottom) {
             if (leading != null) {
                 leading()
@@ -216,11 +191,35 @@ internal fun Composer(
                         images.forEach { u -> PickedThumb(u) { images = images - u } }
                     }
                 }
-                // Always one slim row; in a chat the folder chip sits just above the box.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     attach()
                     field(Modifier.weight(1f))
                     sendButton()
+                }
+                // In a chat, the folder chip lives inside the box, under the text, so it never floats over messages.
+                if (showPlaces) {
+                    Row(
+                        Modifier.padding(top = 4.dp).height(32.dp).clip(SuiShape.pill).background(c.tile)
+                            .clickable(enabled = enabled, onClick = onFolders).padding(start = 10.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Folder,
+                            null,
+                            tint = if (s.chatPlaces.isEmpty()) c.brand else c.textSub,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            chipLabel,
+                            style = SuiType.labelSm.copy(fontSize = 13.sp),
+                            color = c.textSub,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 180.dp),
+                        )
+                        Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSoft, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
         }

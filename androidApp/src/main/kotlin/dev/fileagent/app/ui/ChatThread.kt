@@ -100,6 +100,7 @@ internal fun Thread(
     val pendingIndex = s.items.indexOfLast { it.kind == ChatKind.Plan && it.status == ChatStatus.Pending }
     val openPlan = s.plan
     var expanded by remember(openPlan) { mutableStateOf(false) }
+    var reviewing by remember(openPlan) { mutableStateOf(false) }
     val lastBinNote = s.items.indexOfLast { it.kind == ChatKind.Note && "in bin" in it.text }
     val binEmptiedAfter = lastBinNote >= 0 && s.items.drop(lastBinNote + 1).any { it.kind == ChatKind.Note && it.text.startsWith("Bin emptied") }
 
@@ -150,17 +151,55 @@ internal fun Thread(
         // Only the newest reply's choices can be tapped, and not while the AI is working.
         val lastReply = replyAt.keys.maxOrNull()
         val lastUser = s.items.indexOfLast { it.kind == ChatKind.User }
+        // Each reply is one card: its finished steps line and its plan's buttons sit inside it,
+        // so they aren't drawn again as rows of their own.
+        val stepsFor = HashMap<Int, ChatItem>()
+        val planFor = HashMap<Int, Int>()
+        val hidden = HashSet<Int>()
+        replyAt.keys.forEach { r ->
+            val turnStart = (r - 1 downTo 0).firstOrNull { s.items[it].kind == ChatKind.User } ?: -1
+            val turnEnd = (r + 1 until s.items.size).firstOrNull { s.items[it].kind == ChatKind.User } ?: s.items.size
+            (r - 1 downTo turnStart + 1).firstOrNull { s.items[it].kind == ChatKind.Activity }?.let { a ->
+                if (s.items[a].status != ChatStatus.Running) {
+                    stepsFor[r] = s.items[a]
+                    hidden += a
+                }
+            }
+            (r + 1 until turnEnd).firstOrNull { s.items[it].kind == ChatKind.Plan }?.let { p ->
+                planFor[r] = p
+                // An open plan's full list shows only after Review is tapped.
+                if (!(p == pendingIndex && openPlan != null && reviewing)) hidden += p
+                // The "Discarded" note repeats what the reply's plan line already says.
+                if (s.items[p].status == ChatStatus.Discarded) {
+                    s.items.getOrNull(p + 1)?.takeIf { it.kind == ChatKind.Note && it.undoAt == null && it.text.startsWith("Discarded") }
+                        ?.let { hidden += p + 1 }
+                }
+            }
+        }
         s.items.forEachIndexed { index, item ->
+            if (index in hidden) return@forEachIndexed
             when (item.kind) {
                 ChatKind.User -> softItem(key = index, contentType = item.kind) { UserBubble(item.text, item.images) }
                 ChatKind.Assistant -> replyAt[index]?.let { text ->
                     val canChoose = index == lastReply && index > lastUser && !s.busy
                     softItem(key = index, contentType = item.kind) {
+                        val planItem = planFor[index]?.let { s.items[it] }
+                        val planOpen = planFor[index] == pendingIndex && openPlan != null
                         AssistantText(
                             text,
                             speak,
                             onReport = { text, done -> chat.onIntent(ChatIntent.Report(text, done)) },
                             onChoice = if (canChoose) ({ chat.onIntent(ChatIntent.Send(it)) }) else null,
+                            steps = stepsFor[index],
+                            plan = planItem?.let {
+                                ReplyPlan(
+                                    status = if (planOpen) ChatStatus.Pending else it.status,
+                                    reviewing = planOpen && reviewing,
+                                    enabled = !s.busy && s.applying == null,
+                                    onReview = { reviewing = !reviewing },
+                                    onDiscard = { chat.onIntent(ChatIntent.DiscardPlan) },
+                                )
+                            },
                         )
                     }
                 }
@@ -184,6 +223,7 @@ internal fun Thread(
                         onUndo = if (undoAt != null && !s.busy && s.applying == null) ({ chat.onIntent(ChatIntent.UndoChange(undoAt)) }) else null,
                     )
                 }
+                // A plan that came with a reply opens from that reply's Review button.
                 ChatKind.Plan -> if (index == pendingIndex && openPlan != null) {
                     softItem(key = index, contentType = "planOpen") {
                         PlanCard(
@@ -282,6 +322,10 @@ internal fun AssistantText(
     speak: ((String) -> Unit)?,
     onReport: ((String, (Boolean) -> Unit) -> Unit)? = null,
     onChoice: ((String) -> Unit)? = null,
+    /** The finished steps behind this reply, shown as a small line in the card's footer. */
+    steps: ChatItem? = null,
+    /** The plan this reply made, shown as a line with its buttons inside the card. */
+    plan: ReplyPlan? = null,
 ) {
     val c = LocalSui.current
     val ctx = LocalContext.current
@@ -334,59 +378,129 @@ internal fun AssistantText(
                 color = c.textSub,
             )
         }
-        // The reply sits in a card bubble; cards inside it use the page colour so they still stand out.
-        Box(
+        // The whole reply is one flat card: words and blocks, then the plan line, then a quiet
+        // footer with the steps and the read aloud / copy / report buttons. No cards inside cards.
+        var stepsOpen by remember(steps) { mutableStateOf(false) }
+        val stepLines = steps?.text?.lines()?.filter { it.isNotBlank() }.orEmpty()
+        Column(
             Modifier.fillMaxWidth()
                 .clip(ReplyBubbleShape)
                 .background(c.card)
-                .border(1.dp, c.stroke, ReplyBubbleShape)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            CompositionLocalProvider(LocalSui provides c.copy(card = c.canvas)) {
-                ReplyContent(text, onChoice)
+            ReplyContent(text, onChoice)
+            if (plan != null) {
+                ReplyDivider()
+                ReplyPlanLine(plan)
             }
-        }
-        Row(Modifier.padding(top = 2.dp)) {
-            if (speak != null) {
-                Box(
-                    Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(onClickLabel = stringResource(R.string.chat_read_aloud)) {
-                        speak(plainText(text))
-                    },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Outlined.VolumeUp,
-                        stringResource(R.string.chat_read_aloud),
-                        tint = c.textSoft,
-                        modifier = Modifier.size(20.dp),
-                    )
+            ReplyDivider()
+            Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (steps != null && stepLines.isNotEmpty()) {
+                    Row(
+                        Modifier.heightIn(min = SuiSpace.tapSm).clip(SuiShape.pill).clickable { stepsOpen = !stepsOpen }
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            if (steps.status == ChatStatus.Failed) Icons.Outlined.Close else Icons.Outlined.Check,
+                            null,
+                            tint = if (steps.status == ChatStatus.Failed) c.errorDark else c.textSoft,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            pluralStringResource(R.plurals.chat_n_steps, stepLines.size, stepLines.size),
+                            style = SuiType.bodySm.copy(fontSize = 13.sp),
+                            color = c.textSoft,
+                        )
+                        Icon(
+                            if (stepsOpen) Icons.Outlined.ExpandMore else Icons.Outlined.KeyboardArrowRight,
+                            null,
+                            tint = c.textSoft,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
-            }
-            Box(
-                Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(onClickLabel = stringResource(R.string.chat_copy)) {
+                Spacer(Modifier.weight(1f))
+                if (speak != null) {
+                    FooterButton(Icons.Outlined.VolumeUp, stringResource(R.string.chat_read_aloud), c.textSoft) { speak(plainText(text)) }
+                }
+                FooterButton(Icons.Outlined.ContentCopy, stringResource(R.string.chat_copy), c.textSoft) {
                     clip.setText(androidx.compose.ui.text.AnnotatedString(plainText(text)))
-                },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.chat_copy), tint = c.textSoft, modifier = Modifier.size(18.dp)) }
-            if (onReport != null) {
-                Box(
-                    Modifier.size(
-                        SuiSpace.tapSm,
-                    ).clip(CircleShape).clickable(enabled = !reported, onClickLabel = stringResource(R.string.chat_report_reply)) {
-                        ask = true
-                    },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
+                }
+                if (onReport != null) {
+                    FooterButton(
                         Icons.Outlined.Flag,
                         if (reported) stringResource(R.string.chat_reported) else stringResource(R.string.chat_report_reply),
-                        tint = if (reported) c.primary else c.textSoft,
-                        modifier = Modifier.size(18.dp),
-                    )
+                        if (reported) c.primary else c.textSoft,
+                        enabled = !reported,
+                    ) { ask = true }
                 }
+            }
+            AnimatedVisibility(stepsOpen, enter = OpenEnter, exit = OpenExit) {
+                Box(Modifier.padding(bottom = 14.dp)) { StepLines(stepLines) }
             }
         }
     }
+}
+
+/** A plan that came with a reply: what state it is in, and its buttons while it waits. */
+internal data class ReplyPlan(
+    val status: ChatStatus,
+    val reviewing: Boolean,
+    val enabled: Boolean,
+    val onReview: () -> Unit,
+    val onDiscard: () -> Unit,
+)
+
+@Composable
+private fun ReplyPlanLine(plan: ReplyPlan) {
+    val c = LocalSui.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val (label, color) = when (plan.status) {
+            ChatStatus.Applied -> stringResource(R.string.plan_line_done) to c.successDark
+            ChatStatus.Discarded -> stringResource(R.string.plan_line_discarded) to c.textSoft
+            else -> stringResource(R.string.plan_line_ready) to c.textSub
+        }
+        Text(label, style = SuiType.bodySm, color = color, modifier = Modifier.weight(1f))
+        if (plan.status == ChatStatus.Pending) {
+            Text(
+                stringResource(R.string.plan_discard),
+                style = SuiType.labelSm,
+                color = c.textSub,
+                modifier = Modifier.heightIn(min = SuiSpace.tapSm).clip(SuiShape.pill).clickable(enabled = plan.enabled, onClick = plan.onDiscard)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            PillButton(
+                if (plan.reviewing) stringResource(R.string.plan_hide_plan) else stringResource(R.string.plan_review_plan),
+                plan.onReview,
+                primary = true,
+                small = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReplyDivider() {
+    val c = LocalSui.current
+    Box(Modifier.fillMaxWidth().padding(horizontal = 0.dp).height(1.dp).background(c.stroke))
+}
+
+@Composable
+private fun FooterButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier.size(SuiSpace.tapSm).clip(CircleShape).clickable(enabled = enabled, onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, tint = tint, modifier = Modifier.size(17.dp)) }
 }
 
 /** Your message: an orange bubble with its bottom-right corner tucked in, toward you. */
@@ -525,16 +639,22 @@ internal fun Steps(item: ChatItem) {
             Box(
                 Modifier.padding(top = 8.dp),
             ) {
-            Box(
-                Modifier.fillMaxWidth().clip(
-                    SuiShape.row,
-                ).background(c.tile).heightIn(max = 240.dp).verticalScroll(rememberScrollState()).padding(SuiSpace.inner),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    lines.takeLast(60).forEach { Text(it, style = SuiType.bodySm, color = c.textSub) }
-                }
+            StepLines(lines)
             }
-            }
+        }
+    }
+}
+
+/** The list behind a steps line: the newest 60 steps, scrolling if long. */
+@Composable
+private fun StepLines(lines: List<String>) {
+    val c = LocalSui.current
+    Box(
+        Modifier.fillMaxWidth().clip(SuiShape.row).background(c.tile).heightIn(max = 240.dp)
+            .verticalScroll(rememberScrollState()).padding(SuiSpace.inner),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            lines.takeLast(60).forEach { Text(it, style = SuiType.bodySm, color = c.textSub) }
         }
     }
 }
