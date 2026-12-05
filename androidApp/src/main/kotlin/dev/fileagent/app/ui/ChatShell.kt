@@ -1,7 +1,5 @@
 package dev.fileagent.app.ui
 
-import dev.fileagent.app.PlaceType
-import dev.fileagent.app.HostedPlan
 import android.net.Uri
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
@@ -16,27 +14,29 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -52,53 +52,54 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fileagent.app.FoundNas
+import dev.fileagent.app.HostedPlan
+import dev.fileagent.app.PlaceType
 import dev.fileagent.app.Provider
 import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
@@ -502,33 +503,19 @@ private fun Home(
             }
         }
 
-        // The one big action: sort this folder now, free, no AI.
-        OrangePanel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.chat_free_no_ai_needed),
-                    style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
-                    color = Ink.copy(alpha = 0.78f),
-                    modifier = Modifier.weight(1f),
+        // The one big action, kept to one compact row: sort this folder now, free, no AI.
+        QuickSortRow(
+            title = stringResource(R.string.chat_sort_place, place ?: stringResource(R.string.chat_a_folder)),
+            detail = if (stats != null && stats.toSort > 0) {
+                stringResource(
+                    R.string.chat_files_free_no_ai,
+                    pluralStringResource(R.plurals.chat_files_to_sort, stats.toSort, stats.toSort),
                 )
-                if (stats != null && stats.toSort > 0) {
-                    Text(
-                        pluralStringResource(R.plurals.chat_files_to_sort, stats.toSort, stats.toSort),
-                        style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
-                        color = Ink,
-                        modifier = Modifier.clip(
-                            SuiShape.pill,
-                        ).background(Ink.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 3.dp),
-                    )
-                }
-            }
-            Text(
-                stringResource(R.string.chat_sort_in_one_tap, place ?: stringResource(R.string.chat_a_folder)),
-                style = TextStyle(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
-                color = Ink,
-            )
-            InkButton(stringResource(R.string.chat_quick_sort), onQuick)
-        }
+            } else {
+                stringResource(R.string.chat_free_no_ai_needed)
+            },
+            onQuick = onQuick,
+        )
 
         // Things to try. Tapping one sends its question to the AI.
         val askApks = stringResource(R.string.chat_ask_old_installers)
@@ -623,5 +610,44 @@ private fun TidyCount(count: Int?) {
             )
         }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = c.textSoft, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** Quick sort as one orange row: what it sorts on the left, a small dark Quick sort button on the right. */
+@Composable
+internal fun QuickSortRow(title: String, detail: String, onQuick: () -> Unit) {
+    val c = LocalSui.current
+    val quick = stringResource(R.string.chat_quick_sort)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.primary)
+            .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title,
+                style = TextStyle(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.2).sp),
+                color = Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                detail,
+                style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
+                color = Ink.copy(alpha = 0.78f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            Modifier.heightIn(min = 44.dp).clip(SuiShape.pill).background(Ink)
+                .clickable(onClickLabel = quick, onClick = onQuick).padding(start = 16.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(quick, style = SuiType.label.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+            Icon(Icons.Rounded.ArrowForward, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
     }
 }

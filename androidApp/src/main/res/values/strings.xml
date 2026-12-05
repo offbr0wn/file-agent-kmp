@@ -136,7 +136,8 @@
     <string name="chat_delete_for_good_title">Delete for good?</string>
     <string name="chat_empties_the_bin_you_can">Empties the bin. You can\'t undo this.</string>
 
-    <string name="chat_sort_in_one_tap">Sort %1$s\nin one tap.</string>
+    <string name="chat_sort_place">Sort %1$s</string>
+    <string name="chat_files_free_no_ai">%1$s · free, no AI</string>
     <string name="chat_a_folder">a folder</string>
     <string name="chat_ask_old_installers">Find old or duplicate APK installers I can delete</string>
     <string name="chat_ask_duplicates">Find duplicate files</string>

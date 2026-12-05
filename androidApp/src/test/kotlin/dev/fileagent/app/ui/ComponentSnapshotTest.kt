@@ -99,6 +99,14 @@ class ComponentSnapshotTest {
     }
 
     @Test
+    fun quickSortRow() = snap("quick_sort_row") { QuickSortRow("Sort Downloads", "84 files · free, no AI") {} }
+
+    @Test
+    fun quickSortRowDark() = snap("quick_sort_row_dark", dark = true) {
+        QuickSortRow("Sort a very long folder name that will not fit", "Free, no AI needed") {}
+    }
+
+    @Test
     fun chatBubbles() = snap("chat_bubbles") { BubblePair() }
 
     @Test
