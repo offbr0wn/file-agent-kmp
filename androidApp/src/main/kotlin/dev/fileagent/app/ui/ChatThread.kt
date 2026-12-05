@@ -102,9 +102,19 @@ internal fun Thread(
     val lastBinNote = s.items.indexOfLast { it.kind == ChatKind.Note && "in bin" in it.text }
     val binEmptiedAfter = lastBinNote >= 0 && s.items.drop(lastBinNote + 1).any { it.kind == ChatKind.Note && it.text.startsWith("Bin emptied") }
 
-    LaunchedEffect(s.items.size, s.busy, s.items.lastOrNull()?.text?.length) {
+    // A new message (or the AI starting/stopping) glides to the end once.
+    LaunchedEffect(s.items.size, s.busy) {
         val total = list.layoutInfo.totalItemsCount
         if (total > 0) list.animateScrollToItem(total - 1)
+    }
+    // While a reply streams in, follow it without restarting a scroll animation on every word,
+    // and only if the person hasn't scrolled up to read something else.
+    val streamed = s.items.lastOrNull()?.text?.length ?: 0
+    LaunchedEffect(streamed) {
+        val info = list.layoutInfo
+        val total = info.totalItemsCount
+        val atEnd = (info.visibleItemsInfo.lastOrNull()?.index ?: -1) >= total - 1
+        if (total > 0 && atEnd && !list.isScrollInProgress) list.scrollToItem(total - 1)
     }
 
     LazyColumn(
@@ -140,10 +150,10 @@ internal fun Thread(
         val lastUser = s.items.indexOfLast { it.kind == ChatKind.User }
         s.items.forEachIndexed { index, item ->
             when (item.kind) {
-                ChatKind.User -> item { UserBubble(item.text, item.images) }
+                ChatKind.User -> item(key = index, contentType = item.kind) { UserBubble(item.text, item.images) }
                 ChatKind.Assistant -> replyAt[index]?.let { text ->
                     val canChoose = index == lastReply && index > lastUser && !s.busy
-                    item {
+                    item(key = index, contentType = item.kind) {
                         AssistantText(
                             text,
                             speak,
@@ -152,18 +162,18 @@ internal fun Thread(
                         )
                     }
                 }
-                ChatKind.Activity -> item { Steps(item) }
-                ChatKind.Error -> item {
+                ChatKind.Activity -> item(key = index, contentType = item.kind) { Steps(item) }
+                ChatKind.Error -> item(key = index, contentType = item.kind) {
                     ErrorRow(item.text, onNewChat = {
                         chat.onIntent(ChatIntent.NewChat)
                     }, onGetMessages = { account.onIntent(AccountIntent.OpenUsage) })
                 }
-                ChatKind.Files -> item {
+                ChatKind.Files -> item(key = index, contentType = item.kind) {
                     FilesGrid(chat, item.text, item.images, item.picked.toSet(), enabled = !s.busy) {
                         chat.onIntent(ChatIntent.SetPicked(index, it.toList()))
                     }
                 }
-                ChatKind.Note -> item {
+                ChatKind.Note -> item(key = index, contentType = item.kind) {
                     val canEmpty = "in bin" in item.text && index == lastBinNote && !binEmptiedAfter
                     val undoAt = undoableChange(item.undoAt, s.undo)
                     NoteRow(
@@ -173,7 +183,7 @@ internal fun Thread(
                     )
                 }
                 ChatKind.Plan -> if (index == pendingIndex && openPlan != null) {
-                    item {
+                    item(key = index, contentType = "planOpen") {
                         PlanCard(
                             chat,
                             openPlan,
@@ -185,11 +195,11 @@ internal fun Thread(
                         )
                     }
                 } else {
-                    item { PlanClosed(item) }
+                    item(key = index, contentType = item.kind) { PlanClosed(item) }
                 }
             }
         }
-        if (s.busy && s.items.lastOrNull()?.kind != ChatKind.Assistant) item { Thinking() }
+        if (s.busy && s.items.lastOrNull()?.kind != ChatKind.Assistant) item(key = "thinking", contentType = "thinking") { Thinking() }
     }
 }
 
