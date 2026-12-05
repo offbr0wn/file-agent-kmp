@@ -17,7 +17,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -56,6 +58,11 @@ class AgentRunner(
 ) {
     private val _state = MutableStateFlow(RunState(chats = store.list(), places = defaultPlaces()))
     val state: StateFlow<RunState> = _state
+
+    private val _folderRequests = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /** Folders the AI asked to open in the Files tab ("" is the Files home). */
+    val folderRequests: SharedFlow<String> = _folderRequests
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** The AI conversation behind the open chat. */
@@ -190,7 +197,12 @@ class AgentRunner(
         return true
     }
 
-    private fun onEvent(e: AgentEvent) = _state.update { st ->
+    private fun onEvent(e: AgentEvent) {
+        if (e is AgentEvent.OpenFolder) _folderRequests.tryEmit(e.path)
+        addEvent(e)
+    }
+
+    private fun addEvent(e: AgentEvent) = _state.update { st ->
         if (e is AgentEvent.Thinking) {
             // AI text shows as a chat bubble; empty-reply notes stay in the activity log.
             if (e.text.startsWith("(model returned")) {
@@ -447,4 +459,5 @@ fun AgentEvent.describe() = when (this) {
     is AgentEvent.Rejected -> "Skipped: $reason"
     is AgentEvent.Unproposed -> "Removed from plan: $path ($count)"
     is AgentEvent.ShowFiles -> "Showed ${paths.size} files"
+    is AgentEvent.OpenFolder -> "Opened ${path.ifEmpty { "Files" }} in Files"
 }

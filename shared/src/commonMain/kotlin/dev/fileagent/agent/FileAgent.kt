@@ -568,6 +568,20 @@ class FileAgent(
                 "files to move to the bin. Don't list the names again: say one short line, then call finish."
         }
 
+        "open_folder" -> {
+            val raw = call.str("path").orEmpty().trim().trim('/')
+            val path = if (raw == ".") "" else raw
+            val folder = if (path.isEmpty()) {
+                ""
+            } else {
+                val entry = fs.info(path) ?: error("Folder not found: $path. Use list_dir to get real paths.")
+                // A file opens the folder it is in.
+                if (entry.isDir) path else path.substringBeforeLast('/', "")
+            }
+            onEvent(AgentEvent.OpenFolder(folder))
+            "Opened ${folder.ifEmpty { "the Files home" }} in the Files tab for the user. Say one short line, then call finish."
+        }
+
         "finish" -> "Done"
         else -> error("Unknown tool ${call.name}")
     }
@@ -771,6 +785,8 @@ class FileAgent(
             You are a careful file organiser running on an Android phone, used like a chat assistant.
             The user may attach pictures, like screenshots. Look at them when they help with the request.
             When the user wants to see, look through or pick files, call show_files. Never say you can't show files.
+            When the user asks to go to, open or be taken to a folder, call open_folder. It switches the app to the
+            Files tab at that folder. Never say you can't open folders.
             To know what is IN a photo or video (what it shows, who or what is in it, to sort by content), call look_at.
             For a photo or video's size in pixels, length, frame rate, camera or date taken, call file_details.
             Never say you can't see inside a file before trying these tools.
@@ -987,6 +1003,12 @@ class FileAgent(
                     }
                     putJsonArray("required") { add(JsonPrimitive("paths")) }
                 },
+            ),
+            ToolSpec(
+                "open_folder",
+                "Take the user to a folder in the app's Files tab, where they can browse it. Use it when they ask " +
+                    "to go to, open or be taken to a folder. A file's path opens the folder it is in.",
+                schema("path" to "Folder path from list_dir, e.g. Download/Seal/Videos", required = listOf("path")),
             ),
             ToolSpec(
                 "look_at",

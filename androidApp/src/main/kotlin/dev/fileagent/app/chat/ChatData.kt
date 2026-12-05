@@ -15,12 +15,16 @@ import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.RunState
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.rules.RuleSorter
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 
 /** The open chat, run in the background so it survives leaving the screen. */
 interface ChatSession {
     val state: StateFlow<RunState>
+
+    /** Folders the AI asked to open in the Files tab ("" is the Files home). */
+    val folderRequests: Flow<String>
 
     fun newChat()
 
@@ -46,6 +50,8 @@ interface ChatSession {
 
 class RunnerSession(private val runner: AgentRunner) : ChatSession {
     override val state get() = runner.state
+
+    override val folderRequests get() = runner.folderRequests
 
     override fun newChat() = runner.newChat()
 
