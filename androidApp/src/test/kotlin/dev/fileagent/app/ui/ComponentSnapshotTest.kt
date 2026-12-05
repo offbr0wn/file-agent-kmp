@@ -14,7 +14,11 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.fileagent.app.AppFont
+import dev.fileagent.app.ChatItem
+import dev.fileagent.app.ChatKind
+import dev.fileagent.app.ChatStatus
 import dev.fileagent.app.Provider
+import dev.fileagent.app.chat.ChatState
 import dev.fileagent.app.ThemeMode
 import dev.fileagent.app.UpdateInfo
 import dev.fileagent.app.bin.BinGroup
@@ -137,6 +141,50 @@ class ComponentSnapshotTest {
             speak = null,
             onChoice = {},
         )
+    }
+
+    @Test
+    fun chatReplyCard() = snap("chat_reply_card") { ReplyCardChat() }
+
+    @Test
+    fun chatReplyCardDark() = snap("chat_reply_card_dark", dark = true) { ReplyCardChat() }
+
+    /** One clean reply card: number, words, the plan line, then a footer with the steps and buttons. */
+    @Composable
+    private fun ReplyCardChat() = Column(
+        Modifier.background(LocalSui.current.canvas).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        val steps = ChatItem(ChatKind.Activity, (1..97).joinToString("\n") { "Step $it" }, ChatStatus.Done)
+        UserBubble("Tidy the whole Download folder")
+        AssistantText(
+            "::stat 84 moves | into 4 folders\n" +
+                "Loose PDFs, photos, Telegram images and videos go into their own folders. Nothing has moved yet.",
+            speak = {},
+            onReport = { _, _ -> },
+            steps = steps,
+            plan = ReplyPlan(ChatStatus.Pending, reviewing = false, enabled = true, onReview = {}, onDiscard = {}),
+        )
+        UserBubble("Delete any APK files")
+        AssistantText(
+            "There are no APK files anywhere in Download, so there's nothing to delete.\n" +
+                "::tags Searched all of Download | 0 APKs found\n" +
+                "::choices Show folder sizes | Search another folder",
+            speak = {},
+            onReport = { _, _ -> },
+            onChoice = {},
+            steps = steps.copy(text = (1..6).joinToString("\n") { "Step $it" }),
+        )
+    }
+
+    @Test
+    fun composerFolderChip() = snap("composer_folder_chip") {
+        Composer(ChatState(chatPlaces = listOf("Download")), "Ask File Agent", onSend = { _, _ -> }, onFolders = {}, onSwitchModel = {})
+    }
+
+    @Test
+    fun composerFolderChipDark() = snap("composer_folder_chip_dark", dark = true) {
+        Composer(ChatState(chatPlaces = listOf("Download")), "Ask File Agent", onSend = { _, _ -> }, onFolders = {}, onSwitchModel = {})
     }
 
     @Test

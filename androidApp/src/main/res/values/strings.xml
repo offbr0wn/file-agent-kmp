@@ -192,6 +192,12 @@
     <string name="plan_undo_any_time">Undo any time</string>
     <string name="plan_applied">Applied</string>
     <string name="plan_discarded">Discarded</string>
+    <string name="plan_line_ready">Plan ready</string>
+    <string name="plan_line_done">Plan done</string>
+    <string name="plan_line_discarded">Plan discarded</string>
+    <string name="plan_discard">Discard</string>
+    <string name="plan_review_plan">Review plan</string>
+    <string name="plan_hide_plan">Hide plan</string>
     <string name="plan_pending">Pending</string>
     <string name="plan_plan">Plan</string>
 
@@ -223,6 +229,10 @@
     <plurals name="chat_stopped_after_steps">
         <item quantity="one">Stopped after %1$d step</item>
         <item quantity="other">Stopped after %1$d steps</item>
+    </plurals>
+    <plurals name="chat_n_steps">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
     </plurals>
     <plurals name="chat_worked_in_steps">
         <item quantity="one">Worked in %1$d step</item>
