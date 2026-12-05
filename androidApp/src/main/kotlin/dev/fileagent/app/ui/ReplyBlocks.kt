@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -269,7 +270,8 @@ internal fun ReplyContent(text: String, onChoice: ((String) -> Unit)? = null) {
 private fun BlockCard(blocks: List<ReplyBlock>) {
     val c = LocalSui.current
     Column(
-        Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).border(1.dp, c.stroke, SuiShape.card).padding(SuiSpace.pad),
+        // Blocks sit straight in the reply card: no box of their own.
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         blocks.forEach { b ->
@@ -534,7 +536,7 @@ private fun FileBlock(b: ReplyBlock.File) {
     val place = b.path.substringBefore('/', "")
     val ext = name.substringAfterLast('.', "")
     Row(
-        Modifier.fillMaxWidth().clip(SuiShape.bubble).background(c.card).border(1.dp, c.stroke, SuiShape.bubble)
+        Modifier.fillMaxWidth().clip(SuiShape.row).background(c.tile)
             .clickable(onClickLabel = stringResource(R.string.chat_open, name)) { viewFile(b.path) }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -554,15 +556,14 @@ private fun FileBlock(b: ReplyBlock.File) {
 @Composable
 private fun ChoiceButtons(options: List<String>, onChoice: ((String) -> Unit)?) {
     val c = LocalSui.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEachIndexed { i, option ->
-            val first = i == 0
+    // Answers as plain rows split by thin lines, each with an orange arrow, inside the reply card.
+    Column(Modifier.fillMaxWidth()) {
+        options.forEach { option ->
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.stroke))
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(SuiShape.bubble)
-                    .background(if (first) c.brandLighter else c.card)
-                    .border(1.5.dp, if (first) c.primary else c.stroke, SuiShape.bubble)
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .clickable(enabled = onChoice != null) { onChoice?.invoke(option) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -571,7 +572,12 @@ private fun ChoiceButtons(options: List<String>, onChoice: ((String) -> Unit)?) 
                     color = if (onChoice != null) c.text else c.textSoft,
                     modifier = Modifier.weight(1f),
                 )
-                Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSub, modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.AutoMirrored.Outlined.ArrowForward,
+                    null,
+                    tint = if (onChoice != null) c.brand else c.textSoft,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }
