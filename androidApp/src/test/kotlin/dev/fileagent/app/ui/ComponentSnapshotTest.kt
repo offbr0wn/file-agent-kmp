@@ -1,11 +1,16 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.fileagent.app.Provider
@@ -91,6 +96,27 @@ class ComponentSnapshotTest {
     @Test
     fun chatUserBubble() = snap("chat_user_bubble") {
         UserBubble("Sort my Downloads folder by type, please")
+    }
+
+    @Test
+    fun chatBubbles() = snap("chat_bubbles") { BubblePair() }
+
+    @Test
+    fun chatBubblesDark() = snap("chat_bubbles_dark", dark = true) { BubblePair() }
+
+    @Composable
+    private fun BubblePair() = Column(
+        Modifier.background(LocalSui.current.canvas).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        UserBubble("What's taking up the most space?")
+        AssistantText(
+            "Your Seal folder is the biggest. These videos take 1.3 GB.\n" +
+                "::sizes Fold 8 Experience.webm 396.9 MB | iPhone Duo.webm 247.7 MB\n" +
+                "::choices Bin them | Keep them",
+            speak = null,
+            onChoice = {},
+        )
     }
 
     @Test
