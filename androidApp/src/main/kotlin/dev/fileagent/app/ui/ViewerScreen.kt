@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.fileagent.app.MediaKind
 import dev.fileagent.app.R
 import dev.fileagent.app.viewer.ViewerEffect
 import dev.fileagent.app.viewer.ViewerIntent
@@ -140,19 +141,23 @@ fun ViewerScreen(v: Viewing, onIntent: (ViewerIntent) -> Unit, mediaSource: (Str
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val file = v.file
             when {
-                v.error != null -> Text(v.error, style = SuiType.body, color = Color.White, modifier = Modifier.padding(SuiSpace.section))
-                v.loading != null -> Column(
+                v.failed -> Text(
+                    v.error ?: stringResource(R.string.viewer_can_t_open_this_file),
+                    style = SuiType.body, color = Color.White, modifier = Modifier.padding(SuiSpace.section))
+                v.loading -> Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
                 ) {
                     CircularProgressIndicator(color = c.brand)
-                    Text(v.loading, style = SuiType.label, color = Color.White)
+                    Text(
+                        v.percent?.let { stringResource(R.string.viewer_loading_percent, it) } ?: stringResource(R.string.viewer_loading),
+                        style = SuiType.label, color = Color.White)
                 }
-                v.kind == "video" || v.kind == "audio" -> MediaView(v, mediaSource)
+                v.kind == MediaKind.Video || v.kind == MediaKind.Audio -> MediaView(v, mediaSource)
                 file == null -> Text(stringResource(R.string.viewer_can_t_open_this_file), style = SuiType.body, color = Color.White)
-                v.kind == "image" -> PhotoView(file)
-                v.kind == "text" -> TextView(file)
-                v.kind == "pdf" -> PdfView(file)
+                v.kind == MediaKind.Image -> PhotoView(file)
+                v.kind == MediaKind.Text -> TextView(file)
+                v.kind == MediaKind.Pdf -> PdfView(file)
                 else -> Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(SuiSpace.pad),
@@ -281,7 +286,7 @@ private fun MediaView(v: Viewing, mediaSource: (String) -> MediaDataSource?) {
             },
             contentAlignment = Alignment.Center,
         ) {
-            if (v.kind == "video") {
+            if (v.kind == MediaKind.Video) {
                 AndroidView(
                     factory = { ctx ->
                         SurfaceView(ctx).apply {

@@ -1,5 +1,6 @@
 package dev.fileagent.app.account
 
+import dev.fileagent.app.HostedPlan
 import android.app.Activity
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -140,7 +141,7 @@ class AccountViewModel(
         // Carry on with Get Plus or Top up, unless the account already has Plus.
         if (buying != null && activity != null) {
             val fresh = repo.fresh() ?: return
-            if (fresh.signedIn && !(buying == Product.Plus && fresh.plan == "plus")) buyWith(activity, buying)
+            if (fresh.signedIn && !(buying == Product.Plus && fresh.plan == HostedPlan.Plus)) buyWith(activity, buying)
         }
     }
 

@@ -7,6 +7,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.fileagent.agent.BIN_FOLDER
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.app.AppGraph
+import dev.fileagent.app.bin.Bin
+import dev.fileagent.app.bin.PlacesBin
 import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.app.mvi.MviViewModel
 import kotlinx.coroutines.CoroutineDispatcher

@@ -4,6 +4,7 @@ import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.app.ReplyStyle
 import dev.fileagent.app.ThemeMode
+import dev.fileagent.app.bin.Bin
 import dev.fileagent.app.data.UndoHistory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

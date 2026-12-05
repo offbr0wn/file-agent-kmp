@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.PlaceType
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -290,7 +291,7 @@ fun FilesScreen(
                             when {
                                 atRoot -> IconTile(
                                     if (places.firstOrNull { it.name == e.name }?.type ==
-                                        "smb"
+                                        PlaceType.Smb
                                     ) {
                                         Icons.Outlined.Dns
                                     } else {
@@ -414,7 +415,7 @@ fun FilesScreen(
 internal fun placeMeta(e: FileEntry, places: List<PlaceConfig>, nasOffline: Set<String>): String =
     places.firstOrNull { it.name == e.name }.let { p ->
         when {
-            p == null || p.type != "smb" -> stringResource(R.string.files_phone)
+            p == null || p.type != PlaceType.Smb -> stringResource(R.string.files_phone)
             p.host in nasOffline -> stringResource(R.string.files_nas_offline)
             else -> stringResource(R.string.files_nas_named, p.server.ifBlank { p.host })
         }

@@ -476,6 +476,8 @@
     <string name="files_make">Make</string>
 
     <!-- viewer -->
+    <string name="viewer_loading">Loading</string>
+    <string name="viewer_loading_percent">Loading %1$d%%</string>
     <string name="viewer_open_in_another_app">Open in another app</string>
     <string name="viewer_can_t_open_this_file">Can\'t open this file</string>
     <string name="viewer_no_preview_for_this_type">No preview for this type</string>

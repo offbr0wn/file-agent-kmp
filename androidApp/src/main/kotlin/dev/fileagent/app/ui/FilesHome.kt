@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.PlaceType
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -127,7 +128,7 @@ internal fun FilesHome(
                         ListCard {
                             entries.forEachIndexed { i, e ->
                                 if (i > 0) ListDivider(SuiSpace.pad + 44.dp + SuiSpace.inner)
-                                val nas = places.firstOrNull { it.name == e.name }?.type == "smb"
+                                val nas = places.firstOrNull { it.name == e.name }?.type == PlaceType.Smb
                                 val count = s.counts[e.name]
                                 val where = placeMeta(e, places, nasOffline)
                                 ListRow(
@@ -185,7 +186,7 @@ private fun scopeLabel(s: FilesState): String {
 private fun ScopeRow(s: FilesState, places: List<PlaceConfig>, onChooseFolders: () -> Unit) {
     val c = LocalSui.current
     val label = scopeLabel(s)
-    val nas = !s.narrowed && s.lookingIn.size > 1 || places.firstOrNull { it.name == s.lookingIn.firstOrNull() }?.type == "smb"
+    val nas = !s.narrowed && s.lookingIn.size > 1 || places.firstOrNull { it.name == s.lookingIn.firstOrNull() }?.type == PlaceType.Smb
     val action = stringResource(R.string.files_change_scope, label)
     Row(
         Modifier.padding(start = SuiSpace.page, end = SuiSpace.page, top = 2.dp, bottom = 4.dp),

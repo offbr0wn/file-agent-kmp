@@ -1,5 +1,6 @@
 package dev.fileagent.app.chat
 
+import dev.fileagent.app.PlaceType
 import dev.fileagent.agent.ExecutionResult
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
@@ -185,7 +186,7 @@ class ChatViewModelTest {
     private val session = FakeSession()
     private val files = FakeFiles()
     private val memory = FakeMemory()
-    private var savedPlaces = listOf(PlaceConfig("Downloads", "local", localPath = "Download"))
+    private var savedPlaces = listOf(PlaceConfig("Downloads", PlaceType.Local, localPath = "Download"))
     private val places = PlacesRepository({ savedPlaces }, { savedPlaces = it })
     private val undo = UndoHistory({ emptyList() }, {})
     private val work = object : FileWorkRunner {
@@ -379,10 +380,10 @@ class ChatViewModelTest {
 
     @Test fun `places are added to the chat and removed from it`() {
         val vm = vm()
-        vm.send(ChatIntent.AddPlace(PlaceConfig(" Camera ", "local", localPath = "DCIM/Camera")))
+        vm.send(ChatIntent.AddPlace(PlaceConfig(" Camera ", PlaceType.Local, localPath = "DCIM/Camera")))
         assertEquals(listOf("Downloads", "Camera"), savedPlaces.map { it.name })
         assertEquals(listOf("Downloads", "Camera"), session.state.value.places)
-        vm.send(ChatIntent.AddPlace(PlaceConfig("a/b", "local")))
+        vm.send(ChatIntent.AddPlace(PlaceConfig("a/b", PlaceType.Local)))
         assertEquals(2, savedPlaces.size)
         assertEquals("Give it a short name without /", ChatViewModel.placeProblem("a/b"))
         vm.send(ChatIntent.RemovePlace("Camera"))

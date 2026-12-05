@@ -1,5 +1,6 @@
 package dev.fileagent.app.account
 
+import dev.fileagent.app.HostedPlan
 import android.app.Activity
 import dev.fileagent.app.BackupState
 import dev.fileagent.app.HostedState
@@ -50,7 +51,7 @@ class AccountViewModelTest {
 
         override suspend fun load(): HostedState {
             loads++
-            return HostedState(signedUp = true, signedIn = signedIn, plan = "free", monthlyLeft = 5)
+            return HostedState(signedUp = true, signedIn = signedIn, plan = HostedPlan.Free, monthlyLeft = 5)
         }
 
         override suspend fun signInWithGoogle(idToken: String, email: String) {
@@ -243,5 +244,12 @@ class AccountViewModelTest {
         assertTrue(api.deleted)
         assertFalse(state.hosted.signedUp)
         assertEquals("Deleted. Your File Agent AI account and cloud backup are gone.", state.deleteNote)
+    }
+
+    @Test
+    fun planKeysMatchTheServer() {
+        assertEquals(HostedPlan.Plus, HostedPlan.from("plus"))
+        assertEquals(HostedPlan.Free, HostedPlan.from("free"))
+        assertEquals(HostedPlan.Free, HostedPlan.from(null))
     }
 }

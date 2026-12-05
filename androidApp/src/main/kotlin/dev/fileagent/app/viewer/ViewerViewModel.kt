@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.fileagent.app.AppGraph
+import dev.fileagent.app.MediaKind
 import dev.fileagent.app.fileKind
 import dev.fileagent.app.mvi.MviViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -38,19 +39,19 @@ class ViewerViewModel(private val repo: ViewerRepository, private val io: Corout
         val name = path.substringAfterLast('/')
         val kind = fileKind(name)
         val local = repo.localFile(path)
-        if (local != null || kind == "video" || kind == "audio") {
+        if (local != null || kind == MediaKind.Video || kind == MediaKind.Audio) {
             setState { copy(viewing = Viewing(path, name, kind, local)) }
             return
         }
-        setState { copy(viewing = Viewing(path, name, kind, loading = "Loading")) }
+        setState { copy(viewing = Viewing(path, name, kind, loading = true)) }
         job = viewModelScope.launch {
             val r = withContext(io) {
                 runCatching {
-                    repo.download(path) { pct -> update(path) { copy(loading = "Loading $pct%") } }
+                    repo.download(path) { pct -> update(path) { copy(percent = pct) } }
                 }
             }
             update(path) {
-                copy(file = r.getOrNull(), loading = null, error = r.exceptionOrNull()?.let { it.message ?: "Can't open this file" })
+                copy(file = r.getOrNull(), loading = false, percent = null, failed = r.isFailure, error = r.exceptionOrNull()?.message)
             }
         }
     }

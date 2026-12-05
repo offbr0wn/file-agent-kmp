@@ -155,10 +155,22 @@ enum class Provider(
     }
 }
 
+/** Where a place is. [key] is what places.json saves, so old saves still load. */
+enum class PlaceType(val key: String) {
+    Local("local"),
+    Smb("smb"),
+    ;
+
+    companion object {
+        /** Anything unknown is a phone folder, as before. */
+        fun from(key: String?) = entries.firstOrNull { it.key == key } ?: Local
+    }
+}
+
 /** A folder the AI is allowed to use: on the phone, or an SMB share on a NAS. */
 data class PlaceConfig(
     val name: String,
-    val type: String, // "local" or "smb"
+    val type: PlaceType,
     val enabled: Boolean = true,
     val localPath: String = "",
     val host: String = "",
@@ -170,21 +182,21 @@ data class PlaceConfig(
     val server: String = "",
 ) {
     val description: String
-        get() = if (type == "smb") {
+        get() = if (type == PlaceType.Smb) {
             "NAS · ${server.ifBlank { host }}${if (folder.isBlank()) "" else " · $folder"}"
         } else {
             "Phone: /$localPath"
         }
 
     fun toJson(): JSONObject = JSONObject()
-        .put("name", name).put("type", type).put("enabled", enabled)
+        .put("name", name).put("type", type.key).put("enabled", enabled)
         .put("localPath", localPath).put("host", host).put("share", share)
         .put("folder", folder).put("user", user).put("password", Vault.seal(password).orEmpty()) // not saved if it can't be locked
         .put("server", server)
 
     companion object {
         fun fromJson(o: JSONObject) = PlaceConfig(
-            name = o.optString("name"), type = o.optString("type", "local"),
+            name = o.optString("name"), type = PlaceType.from(o.optString("type")),
             enabled = o.optBoolean("enabled", true), localPath = o.optString("localPath"),
             host = o.optString("host"), share = o.optString("share"), folder = o.optString("folder"),
             user = o.optString("user"), password = Vault.open(o.optString("password")),
@@ -440,7 +452,7 @@ class AppGraph(context: Context) {
     // NOTE: NAS passwords are stored in app-private settings. Use Keystore for a real release.
     fun loadPlaces(): List<PlaceConfig> {
         val raw = prefs.getString("places", null)
-            ?: return listOf(PlaceConfig(name = "Download", type = "local", localPath = "Download"))
+            ?: return listOf(PlaceConfig(name = "Download", type = PlaceType.Local, localPath = "Download"))
         return runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).map { PlaceConfig.fromJson(arr.getJSONObject(it)) }
@@ -457,7 +469,7 @@ class AppGraph(context: Context) {
         val renames = mutableMapOf<String, String>()
         val fixed = places.map { p ->
             val short = p.name.removePrefix(p.host).trim()
-            if (p.type == "smb" && p.host.isNotBlank() && p.name.startsWith(p.host + " ") && short.isNotBlank() && short !in taken) {
+            if (p.type == PlaceType.Smb && p.host.isNotBlank() && p.name.startsWith(p.host + " ") && short.isNotBlank() && short !in taken) {
                 taken += short
                 renames[p.name] = short
                 p.copy(name = short)
@@ -484,7 +496,7 @@ class AppGraph(context: Context) {
     fun phoneFolders(): List<String> = storage.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") && it.name != "Android" }
         ?.map { it.name }?.sorted().orEmpty()
 
-    fun backendFor(p: PlaceConfig): RootBackend = if (p.type == "smb") {
+    fun backendFor(p: PlaceConfig): RootBackend = if (p.type == PlaceType.Smb) {
         SmbFileSystem(p.host, p.share, p.user, p.password, p.folder)
     } else {
         AndroidFileSystem(java.io.File(storage, p.localPath))
@@ -494,7 +506,7 @@ class AppGraph(context: Context) {
     fun localFileFor(placePath: String): java.io.File? {
         val place = placePath.substringBefore('/')
         val rest = placePath.substringAfter('/', "")
-        val cfg = loadPlaces().firstOrNull { it.name == place && it.type == "local" } ?: return null
+        val cfg = loadPlaces().firstOrNull { it.name == place && it.type == PlaceType.Local } ?: return null
         return java.io.File(java.io.File(storage, cfg.localPath), rest)
     }
 

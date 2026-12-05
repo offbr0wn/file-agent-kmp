@@ -1,19 +1,25 @@
 package dev.fileagent.app.viewer
 
+import dev.fileagent.app.MediaKind
+
 import java.io.File
 
 /**
  * A file open in the built-in viewer.
- * kind: "image", "video", "audio", "text", "pdf" or "other".
+ * [kind]: how the viewer shows it.
  * [file] is the file on the phone (or a cached copy of a NAS file). Null while a NAS
  * file loads, and for NAS video and audio, which play straight from the NAS.
  */
 data class Viewing(
     val path: String,
     val name: String,
-    val kind: String,
+    val kind: MediaKind,
     val file: File? = null,
-    val loading: String? = null,
+    /** A NAS file is being copied to the phone: [percent] once known. */
+    val loading: Boolean = false,
+    val percent: Int? = null,
+    /** It couldn't be opened. [error] is the short reason, when there is one. */
+    val failed: Boolean = false,
     val error: String? = null,
 )
 

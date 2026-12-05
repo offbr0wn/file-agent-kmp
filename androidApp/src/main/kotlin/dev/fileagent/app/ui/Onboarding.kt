@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.PlaceType
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -321,7 +322,7 @@ internal fun Welcome(
         1 -> BoldAccess(granted = hasAccess, onGrant = { if (hasAccess) step++ else onGrantAccess() }, onBack = back, step = 2)
         2 -> {
             val folders = remember(hasAccess) { chat.phoneFolders() }
-            val picked = s.places.count { it.type == "local" }
+            val picked = s.places.count { it.type == PlaceType.Local }
             BoldStep(
                 stringResource(R.string.welcome_where_should),
                 stringResource(R.string.welcome_i_look),
@@ -347,7 +348,7 @@ internal fun Welcome(
                     }
                     folders.forEachIndexed { i, folder ->
                         if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
-                        val on = s.places.any { it.type == "local" && it.localPath == folder }
+                        val on = s.places.any { it.type == PlaceType.Local && it.localPath == folder }
                         PlainRow(
                             folder,
                             null,
