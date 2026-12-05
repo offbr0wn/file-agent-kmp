@@ -118,10 +118,10 @@ internal fun BoldStep(
                     append(accent)
                     pop()
                 },
-                style = TextStyle(fontFamily = Manrope, fontSize = 42.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp),
+                style = TextStyle(fontFamily = SuiType.family, fontSize = 42.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp),
                 color = c.text,
             )
-            Text(sub, style = TextStyle(fontFamily = Manrope, fontSize = 17.sp, lineHeight = 26.sp), color = c.textSub)
+            Text(sub, style = TextStyle(fontFamily = SuiType.family, fontSize = 17.sp, lineHeight = 26.sp), color = c.textSub)
             content()
             Spacer(Modifier.height(8.dp))
         }

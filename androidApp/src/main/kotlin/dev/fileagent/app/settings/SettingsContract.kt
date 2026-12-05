@@ -1,5 +1,6 @@
 package dev.fileagent.app.settings
 
+import dev.fileagent.app.AppFont
 import dev.fileagent.app.ReplyStyle
 import dev.fileagent.app.ThemeMode
 
@@ -7,6 +8,9 @@ import dev.fileagent.app.ThemeMode
 data class SettingsState(
     /** "system", "light" or "dark". */
     val theme: ThemeMode = ThemeMode.System,
+    /** The font for all text. */
+    val font: AppFont = AppFont.Original,
+
     /** Reading size multiplier. */
     val textScale: Float = 1f,
     /** "short" or "detailed" replies. */
@@ -22,6 +26,8 @@ data class SettingsState(
 
 sealed interface SettingsIntent {
     data class SetTheme(val theme: ThemeMode) : SettingsIntent
+
+    data class SetFont(val font: AppFont) : SettingsIntent
 
     data class SetTextScale(val scale: Float) : SettingsIntent
 

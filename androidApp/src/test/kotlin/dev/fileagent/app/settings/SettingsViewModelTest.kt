@@ -2,6 +2,7 @@ package dev.fileagent.app.settings
 
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
+import dev.fileagent.app.AppFont
 import dev.fileagent.app.ReplyStyle
 import dev.fileagent.app.ThemeMode
 import dev.fileagent.app.bin.Bin
@@ -27,6 +28,7 @@ class SettingsViewModelTest {
 
     private class FakePrefs : PreferenceStore {
         override var theme = ThemeMode.System
+        override var font = AppFont.Original
         override var textScale = 1f
         override var replyStyle = ReplyStyle.Short
         override var onboarded = false
@@ -101,6 +103,19 @@ class SettingsViewModelTest {
         assertEquals(listOf("short", "detailed"), ReplyStyle.entries.map { it.key })
         assertEquals(ThemeMode.System, ThemeMode.from("unknown"))
         assertEquals(ReplyStyle.Short, ReplyStyle.from(null))
+    }
+
+    @Test
+    fun fontStartsOriginalAndIsSaved() {
+        assertEquals(AppFont.Original, state.font)
+        assertEquals(AppFont.Original, AppFont.from(null))
+        assertEquals(AppFont.Original, AppFont.from("unknown"))
+        send(SettingsIntent.SetFont(AppFont.Nunito))
+        assertEquals(AppFont.Nunito, state.font)
+        assertEquals(AppFont.Nunito, prefs.font)
+        restart()
+        assertEquals(AppFont.Nunito, state.font)
+        assertEquals(AppFont.Nunito, AppFont.from(AppFont.Nunito.key))
     }
 
     @Test

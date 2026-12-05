@@ -456,7 +456,7 @@ private fun HostedPanel(account: AccountUi) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             stringResource(R.string.ai_plus),
-                            style = TextStyle(fontFamily = Manrope, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold),
+                            style = TextStyle(fontFamily = SuiType.family, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold),
                             color = Ink,
                             modifier = Modifier.weight(1f),
                         )
@@ -464,7 +464,7 @@ private fun HostedPanel(account: AccountUi) {
                             prices[dev.fileagent.app.Product.Plus]?.let {
                                 stringResource(R.string.ai_month, it)
                             } ?: "",
-                            style = TextStyle(fontFamily = Manrope, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold),
+                            style = TextStyle(fontFamily = SuiType.family, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold),
                             color = Ink,
                         )
                     }

@@ -98,6 +98,7 @@ internal fun SettingsScreen(
     var showKey by remember { mutableStateOf(false) }
     var showFolders by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
+    var showFont by remember { mutableStateOf(false) }
     var confirmBin by remember { mutableStateOf(false) }
     var showBin by remember { mutableStateOf(false) }
     var confirmBackupOff by remember { mutableStateOf(false) }
@@ -120,7 +121,7 @@ internal fun SettingsScreen(
                     OrangePanel {
                         Text(
                             stringResource(R.string.settings_your_plan),
-                            style = TextStyle(fontFamily = Manrope, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+                            style = TextStyle(fontFamily = SuiType.family, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
                             color = Ink.copy(alpha = 0.7f),
                         )
                         Text(
@@ -132,7 +133,7 @@ internal fun SettingsScreen(
                                 stringResource(R.string.settings_messages_left, account.state.hosted.left)
                             },
                             style = TextStyle(
-                                fontFamily = Manrope,
+                                fontFamily = SuiType.family,
                                 fontSize = 26.sp,
                                 lineHeight = 30.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -227,6 +228,8 @@ internal fun SettingsScreen(
                                 }
                             }) { settings.onIntent(SettingsIntent.SetTextScale(it)) }
                         }
+                        ListDivider(inset = SuiSpace.pad)
+                        SettingRow(stringResource(R.string.font), stringResource(settings.state.font.label)) { showFont = true }
                         ListDivider(inset = SuiSpace.pad)
                         Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                             Text(stringResource(R.string.ai_replies), style = SuiType.body, color = c.text)
@@ -422,6 +425,7 @@ internal fun SettingsScreen(
     if (showKey) KeySheet(ai, account) { showKey = false }
     if (showFolders) FoldersSheet(chat, s, nas) { showFolders = false }
     if (showMemory) MemorySheet(chat, s) { showMemory = false }
+    if (showFont) FontSheet(settings.state.font, { settings.onIntent(SettingsIntent.SetFont(it)) }) { showFont = false }
     if (confirmBackupOff) {
         AlertDialog(
             onDismissRequest = { confirmBackupOff = false },

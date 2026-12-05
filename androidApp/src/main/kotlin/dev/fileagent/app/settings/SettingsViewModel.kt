@@ -30,6 +30,7 @@ class SettingsViewModel(
 ) : MviViewModel<SettingsState, SettingsIntent, SettingsEffect>(
     SettingsState(
         theme = prefs.theme,
+        font = prefs.font,
         textScale = prefs.textScale,
         replyStyle = prefs.replyStyle,
         onboarded = prefs.onboarded,
@@ -49,6 +50,10 @@ class SettingsViewModel(
             is SettingsIntent.SetTheme -> {
                 prefs.theme = intent.theme
                 setState { copy(theme = intent.theme) }
+            }
+            is SettingsIntent.SetFont -> {
+                prefs.font = intent.font
+                setState { copy(font = intent.font) }
             }
             is SettingsIntent.SetTextScale -> {
                 prefs.textScale = intent.scale
