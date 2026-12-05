@@ -21,14 +21,22 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /** What the backup screen shows. */
+/** What cloud backup is doing right now, so the button that started it can show a spinner. */
+enum class BackupTask { TurnOn, Sync, Restore, TurnOff }
+
 data class BackupState(
     val on: Boolean = false,
-    val busy: Boolean = false,
+    /** Null when idle. */
+    val task: BackupTask? = null,
     val lastSync: Long = 0,
     val used: Long = 0,
     val quota: Long = 0,
     val note: String? = null,
-)
+    /** [note] reports a success (shown with a green tick), not a problem. */
+    val noteGood: Boolean = false,
+) {
+    val busy: Boolean get() = task != null
+}
 
 /**
  * Encrypted cloud backup of chats and the pictures sent in them. Needs Sign in with Google.
@@ -50,14 +58,19 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
 
     /** Turns backup on and uploads. The account must be signed in with Google. */
     suspend fun turnOn() {
-        if (fetchKey() == null) return
+        _state.update { it.copy(task = BackupTask.TurnOn, note = null) }
+        if (fetchKey() == null) {
+            _state.update { it.copy(task = null) }
+            return
+        }
         prefs.edit().putBoolean(ON, true).apply()
-        _state.update { it.copy(on = true, note = null) }
+        _state.update { it.copy(on = true, task = null) }
         sync()
     }
 
     /** Stops backing up. With [deleteCloud], also removes everything already uploaded. */
     suspend fun turnOff(deleteCloud: Boolean) = lock.withLock {
+        _state.update { it.copy(task = BackupTask.TurnOff, note = null) }
         if (deleteCloud) {
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -67,7 +80,7 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
             }
         }
         prefs.edit().putBoolean(ON, false).remove(DONE).apply()
-        _state.update { it.copy(on = false, note = if (deleteCloud) "Cloud backup deleted." else null) }
+        _state.update { it.copy(on = false, task = null, note = if (deleteCloud) "Cloud backup deleted." else null, noteGood = deleteCloud) }
     }
 
     /**
@@ -81,25 +94,30 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
             return
         }
         // A phone that lost its saved key (new screen lock, cleared Keystore) gets it again from the server.
-        val key = (if (manual) fetchKey() else backupKey()) ?: return
-        if (!lock.tryLock()) return
-        _state.update { it.copy(busy = true) }
+        // Tapped by hand: the button spins from the tap, even while the key is fetched.
+        if (manual) _state.update { it.copy(task = it.task ?: BackupTask.Sync, note = null) }
+        val key = (if (manual) fetchKey() else backupKey())
+        if (key == null || !lock.tryLock()) {
+            if (manual && !lock.isLocked) _state.update { if (it.task == BackupTask.Sync) it.copy(task = null) else it }
+            return
+        }
+        _state.update { it.copy(task = BackupTask.Sync) }
         try {
             val result = withContext(Dispatchers.IO) { upload(key) }
             // "Last backup" is when the cloud copy last changed, not when the app last checked:
             // checks run every time the app opens, which kept it at "0 minutes ago".
             val last = BackupNotes.lastBackupAfterSync(prefs.getLong(LAST, 0), result.changed, System.currentTimeMillis())
             prefs.edit().putLong(LAST, last).apply()
-            _state.update { it.copy(lastSync = last, note = if (manual) BackupNotes.backedUp(result.sent) else null) }
+            _state.update { it.copy(lastSync = last, note = if (manual) BackupNotes.backedUp(result.sent) else null, noteGood = manual) }
         } catch (e: BackupError) {
-            _state.update { it.copy(note = e.message) }
+            _state.update { it.copy(note = e.message, noteGood = false) }
         } catch (e: java.io.IOException) {
-            _state.update { it.copy(note = "Backup paused: no connection. It will try again.") }
+            _state.update { it.copy(note = "Backup paused: no connection. It will try again.", noteGood = false) }
         } catch (e: Exception) {
             report(e)
-            _state.update { it.copy(note = "Backup hit a problem. It will try again.") }
+            _state.update { it.copy(note = "Backup hit a problem. It will try again.", noteGood = false) }
         } finally {
-            _state.update { it.copy(busy = false) }
+            _state.update { it.copy(task = null) }
             lock.unlock()
         }
     }
@@ -110,20 +128,22 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
      * [quiet]: used right after sign-in, so an account without a backup shows no message.
      */
     suspend fun restore(quiet: Boolean = false): Int? = lock.withLock {
-        if (quiet) {
-            // Accounts that never backed up have nothing on the server: don't ask for a key.
-            val used =
-                withContext(Dispatchers.IO) {
-                    runCatching { JSONObject(call("GET", "/v1/backup").second).optLong("used") }.getOrDefault(0L)
-                }
-            if (used == 0L) return null
-        }
-        val key = fetchKey() ?: return null
-        _state.update { it.copy(busy = true) }
+        // After sign-in ([quiet]) the restore runs unseen; tapped by hand, its button spins.
+        if (!quiet) _state.update { it.copy(task = BackupTask.Restore, note = null) }
         try {
+            if (quiet) {
+                // Accounts that never backed up have nothing on the server: don't ask for a key.
+                val used =
+                    withContext(Dispatchers.IO) {
+                        runCatching { JSONObject(call("GET", "/v1/backup").second).optLong("used") }.getOrDefault(0L)
+                    }
+                if (used == 0L) return null
+            }
+            val key = fetchKey() ?: return null
+            _state.update { it.copy(task = BackupTask.Restore) }
             val n = withContext(Dispatchers.IO) { download(key) }
             prefs.edit().putBoolean(ON, true).apply()
-            _state.update { it.copy(on = true, note = if (n == 0) "Up to date." else "Restored $n files.") }
+            _state.update { it.copy(on = true, note = if (n == 0) "Up to date." else "Restored $n files.", noteGood = true) }
             n
         } catch (e: Exception) {
             val text = when (e) {
@@ -134,10 +154,10 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
                     "Couldn't open your backup. Try again, or sign out and back in."
                 }
             }
-            if (!quiet) _state.update { it.copy(note = text) }
+            if (!quiet) _state.update { it.copy(note = text, noteGood = false) }
             null
         } finally {
-            _state.update { it.copy(busy = false) }
+            _state.update { it.copy(task = null) }
         }
     }
 
@@ -292,7 +312,7 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
 
     private fun saveDone(m: Map<String, String>) = prefs.edit().putString(DONE, JSONObject(m).toString()).apply()
 
-    private fun note(text: String) = _state.update { it.copy(note = text) }
+    private fun note(text: String) = _state.update { it.copy(note = text, noteGood = false) }
 
     /** Sends an unexpected backup failure to crash reports, so it can be fixed. Never the file names. */
     private fun report(e: Exception) {

@@ -1,9 +1,13 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +35,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -497,35 +503,50 @@ fun PillButton(
     danger: Boolean = false,
     small: Boolean = false,
     enabled: Boolean = true,
+    /**
+     * This button's action is running: it keeps its colours, shows a spinner and can't be tapped
+     * again. Pass the "doing" label (Backing up…) as [label] meanwhile.
+     */
+    loading: Boolean = false,
 ) {
     val c = LocalSui.current
+    val tappable = enabled && !loading
     val bg = when {
-        !enabled -> c.tile
+        !enabled && !loading -> c.tile
         primary -> c.primary
         danger -> c.errorLighter
         else -> Color.Transparent
     }
     val fg = when {
-        !enabled -> c.textSoft
+        !enabled && !loading -> c.textSoft
         primary -> c.onStrong
         danger -> c.errorDark
         else -> c.text
     }
-    var m = modifier.height(if (small) SuiSpace.tapSm else SuiSpace.tap).clip(SuiShape.pill).background(bg)
-    if (!primary && !danger && enabled) m = m.border(1.dp, c.stroke, SuiShape.pill)
+    // Colours fade rather than snap when a button turns on, off or starts working.
+    val bgShown by animateColorAsState(bg, tween(SuiMotion.FADE), label = "pillBg")
+    val fgShown by animateColorAsState(fg, tween(SuiMotion.FADE), label = "pillFg")
+    val interaction = remember { MutableInteractionSource() }
+    var m = modifier.pressScale(interaction).height(if (small) SuiSpace.tapSm else SuiSpace.tap).clip(SuiShape.pill)
+        .background(bgShown)
+    if (!primary && !danger && (enabled || loading)) m = m.border(1.dp, c.stroke, SuiShape.pill)
     Row(
-        m.clickable(enabled = enabled, onClick = onClick).padding(horizontal = if (small) 16.dp else 20.dp),
+        m.clickable(interaction, LocalIndication.current, enabled = tappable, onClick = onClick)
+            .padding(horizontal = if (small) 16.dp else 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+        if (loading) {
+            Spinner(fgShown, 16.dp)
+            Spacer(Modifier.width(8.dp))
+        } else if (icon != null) {
+            Icon(icon, contentDescription = null, tint = fgShown, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
         // One line, always: a label that does not fit shrinks a little rather than wrapping.
         FitText(
             label,
-            color = fg,
+            color = fgShown,
             style = if (small) {
                 SuiType.labelSm
             } else {

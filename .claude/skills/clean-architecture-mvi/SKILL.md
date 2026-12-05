@@ -51,6 +51,7 @@ Use `settings/` or `ai/` as the template.
   - Name keys `<screen>_<meaning>`. Reuse an existing key for the same word.
   - Strings the code compares against (for example note text the chat parses) stay in code until they get a type.
 - **No user-visible text in ViewModels or data classes.** State carries facts (a percent, `failed`, a nullable server reason) and the screen picks the string. Examples: `Viewing.percent`, `UpdateStep.Failed`.
+- **Waiting and motion.** A button whose action is running gets `PillButton(loading = true)` with a "doing" label (Backing up…), and its state says which action runs (`BackupState.task`, `BinState.running`), not just `busy`. Lists that are loading show `SkeletonRows`, the AI thinking shows `ThinkingDots`. Animations use `SuiMotion` (`Ease`, `PAGE`, `MOVE`, `FADE`) from `ui/Motion.kt`.
 - **Small files.** One screen or sheet per file in `ui/`. Shared widgets go in `ui/Theme.kt`.
 
 ## Tests

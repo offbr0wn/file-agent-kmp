@@ -1,5 +1,15 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.rounded.Check
+import dev.fileagent.app.BackupTask
 import dev.fileagent.app.HostedPlan
 import android.net.Uri
 import android.text.format.DateUtils
@@ -266,7 +276,14 @@ internal fun SettingsScreen(
                 }
             }
             Column {
-                SectionLabel(stringResource(R.string.settings_account))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SectionLabel(stringResource(R.string.settings_account))
+                    // Plan and messages are being fetched: a small spinner rather than stale numbers in silence.
+                    if (account.state.hosted.loading) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.padding(bottom = SuiSpace.inner)) { Spinner(c.textSoft, 12.dp) }
+                    }
+                }
                 ListCard {
                     if (account.state.hosted.signedIn) {
                         SettingRow(
@@ -521,6 +538,7 @@ private fun BackupCard(account: AccountUi, onTurnOff: () -> Unit) {
                     Modifier.fillMaxWidth(),
                     primary = true,
                     enabled = !b.busy,
+                    loading = b.task == BackupTask.TurnOn,
                 )
             } else {
                 val last = if (b.lastSync ==
@@ -532,25 +550,77 @@ private fun BackupCard(account: AccountUi, onTurnOff: () -> Unit) {
                         android.text.format.DateUtils.getRelativeTimeSpanString(b.lastSync).toString()
                     }
                 }
-                Text(
-                    (if (b.busy) stringResource(R.string.settings_backing_up) else stringResource(R.string.settings_last_backup, last)) +
-                        (if (b.quota > 0) stringResource(R.string.settings_of, sizeLabel(b.used), sizeLabel(b.quota)) else ""),
-                    style = SuiType.bodySm,
-                    color = c.textSub,
-                )
+                val idleLine = stringResource(R.string.settings_last_backup, last) +
+                    (if (b.quota > 0) stringResource(R.string.settings_of, sizeLabel(b.used), sizeLabel(b.quota)) else "")
+                // Fades between "Last backup…" and what it is doing now, with a spinner.
+                AnimatedContent(
+                    b.task,
+                    transitionSpec = { fadeIn(tween(SuiMotion.FADE)) togetherWith fadeOut(tween(SuiMotion.FADE)) },
+                    label = "backupLine",
+                ) { task ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (task != null) {
+                            Spinner(c.textSoft, 14.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            when (task) {
+                                null -> idleLine
+                                BackupTask.Restore -> stringResource(R.string.settings_bringing_back_chats)
+                                BackupTask.TurnOff -> stringResource(R.string.settings_turning_off)
+                                else -> stringResource(R.string.settings_backing_up)
+                            },
+                            style = SuiType.bodySm,
+                            color = c.textSub,
+                        )
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton(stringResource(R.string.settings_back_up_now), {
-                        account.onIntent(AccountIntent.BackupNow)
-                    }, Modifier.weight(1f), enabled = !b.busy, small = true)
-                    PillButton(stringResource(R.string.settings_turn_off), onTurnOff, Modifier.weight(1f), enabled = !b.busy, small = true)
+                    val syncing = b.task == BackupTask.Sync
+                    PillButton(
+                        stringResource(if (syncing) R.string.settings_backing_up else R.string.settings_back_up_now),
+                        { account.onIntent(AccountIntent.BackupNow) },
+                        Modifier.weight(1f),
+                        enabled = !b.busy,
+                        small = true,
+                        loading = syncing,
+                    )
+                    val stopping = b.task == BackupTask.TurnOff
+                    PillButton(
+                        stringResource(if (stopping) R.string.settings_turning_off else R.string.settings_turn_off),
+                        onTurnOff,
+                        Modifier.weight(1f),
+                        enabled = !b.busy,
+                        small = true,
+                        loading = stopping,
+                    )
                 }
             }
             if (signedIn) {
-                PillButton(stringResource(R.string.settings_restore_from_cloud), {
-                    account.onIntent(AccountIntent.BackupRestore)
-                }, Modifier.fillMaxWidth(), enabled = !b.busy, small = true)
+                val restoring = b.task == BackupTask.Restore
+                PillButton(
+                    stringResource(if (restoring) R.string.settings_restoring else R.string.settings_restore_from_cloud),
+                    { account.onIntent(AccountIntent.BackupRestore) },
+                    Modifier.fillMaxWidth(),
+                    enabled = !b.busy,
+                    small = true,
+                    loading = restoring,
+                )
             }
-            b.note?.let { Text(it, style = SuiType.bodySm, color = c.textSub) }
+            // The result of the last tap: a green tick when it worked.
+            AnimatedVisibility(
+                b.note != null && !b.busy,
+                enter = fadeIn(tween(SuiMotion.FADE)) + expandVertically(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)),
+                exit = fadeOut(tween(SuiMotion.FADE)) + shrinkVertically(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (b.noteGood) {
+                        Icon(Icons.Rounded.Check, null, tint = c.successDark, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(b.note.orEmpty(), style = SuiType.bodySm, color = if (b.noteGood) c.successDark else c.textSub)
+                }
+            }
         }
     }
 }

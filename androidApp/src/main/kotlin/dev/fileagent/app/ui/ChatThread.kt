@@ -474,7 +474,7 @@ internal fun rememberSpeaker(): ((String) -> Unit)? {
 private fun Thinking() {
     val c = LocalSui.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(c.brand))
+        ThinkingDots(c.brand)
         Spacer(Modifier.width(10.dp))
         Text(stringResource(R.string.chat_thinking), style = SuiType.bodySm, color = c.textSoft)
     }
