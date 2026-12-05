@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -162,6 +164,7 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BinGroupCard(g: BinGroup, s: BinState, bin: BinUi, localFileFor: (String) -> File?) {
     val c = LocalSui.current
@@ -187,7 +190,12 @@ private fun BinGroupCard(g: BinGroup, s: BinState, bin: BinUi, localFileFor: (St
         ) {
             Column(Modifier.weight(1f)) {
                 Text(whenText, style = SuiType.label, color = c.text)
-                Text(listOfNotNull(source, clears).joinToString(" · "), style = SuiType.bodySm, color = c.textSub)
+                // Two pieces in a flow row: when the header is narrow, "clears in 7 days" moves down whole
+                // instead of leaving "days" alone on a line.
+                FlowRow {
+                    if (source != null) Text("$source · ", style = SuiType.bodySm, color = c.textSub)
+                    Text(clears, style = SuiType.bodySm, color = c.textSub)
+                }
             }
             if (s.picked.isEmpty()) {
                 PillButton(
