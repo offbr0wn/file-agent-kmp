@@ -19,6 +19,8 @@ import dev.fileagent.llm.AssistantTurn
 import dev.fileagent.llm.LlmClient
 import dev.fileagent.llm.ToolCall
 import dev.fileagent.llm.ToolSpec
+import io.sentry.Sentry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -176,45 +178,79 @@ class LocalLlm(private val context: Context, private val model: LocalModel, priv
             check(model.isReady) { "Download the on-phone AI first: Settings, AI, On phone." }
             val local = toLocal(messages)
             check(local.isNotEmpty()) { "Nothing to send" }
-            val config = ConversationConfig(
-                systemInstruction = Contents.of(system),
-                initialMessages = local.dropLast(1),
-                tools = tools.map { tool(SpecTool(it)) },
-                // The app runs the tools itself, so every change still goes through the plan.
-                automaticToolCalling = false,
-                thinkingConfig = ThinkingConfig(enableThinking = false),
-            )
-            val reply = load().createConversation(config).use { it.sendMessage(local.last()) }
-            if (gpuUnproven) {
-                gpuUnproven = false
-                prefs.edit().putBoolean(KEY_GPU_BAD, false).apply()
-            }
-            val text = reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }.trim()
-            val calls = reply.toolCalls.map { call ->
-                ToolCall("local_${++callCount}", call.name, toJson(call.arguments) as? JsonObject ?: JsonObject(emptyMap()))
-            }
-            val raw = buildJsonArray {
-                if (text.isNotBlank()) {
-                    add(
-                        buildJsonObject {
-                            put("type", "text")
-                            put("text", text)
-                        },
-                    )
+            val fixed = system.length + tools.sumOf { it.description.length + it.inputSchema.toString().length }
+            val engine = load()
+            var budget = (MAX_TOKENS - REPLY_TOKENS) * CHARS_PER_TOKEN - fixed
+            var reply: Message? = null
+            while (reply == null) {
+                // A long chat can outgrow the small model's memory, so the oldest messages are left out.
+                val kept = local.drop(fitFrom(local.map { it.chars }, local.map { it.startsTurn }, budget)).map { it.message }
+                val config = ConversationConfig(
+                    systemInstruction = Contents.of(system),
+                    initialMessages = kept.dropLast(1),
+                    tools = tools.map { tool(SpecTool(it)) },
+                    // The app runs the tools itself, so every change still goes through the plan.
+                    automaticToolCalling = false,
+                    thinkingConfig = ThinkingConfig(enableThinking = false),
+                )
+                reply = try {
+                    engine.createConversation(config).use { it.sendMessage(kept.last()) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Still too long (the guess at its size was low): try once more with half as much.
+                    if (isTooLong(e) && kept.size > 1 && budget > MIN_BUDGET) {
+                        budget /= 2
+                        continue
+                    }
+                    // The library can fail to read a tool call the model wrote (for example an empty
+                    // path). Read it ourselves so the chat carries on; otherwise give a plain message.
+                    val recovered = if (LocalToolCalls.isParseError(e)) LocalToolCalls.recover(e) else null
+                    if (recovered == null) {
+                        runCatching { Sentry.captureException(e) }
+                        throw LocalAiException(e)
+                    }
+                    markGpuProven()
+                    return@withContext turn(recovered.text, recovered.calls)
                 }
-                calls.forEach { c ->
-                    add(
-                        buildJsonObject {
-                            put("type", "tool_use")
-                            put("id", c.id)
-                            put("name", c.name)
-                            put("input", c.input)
-                        },
-                    )
-                }
             }
-            AssistantTurn(text, calls, raw, if (calls.isEmpty()) "end_turn" else "tool_use")
+            markGpuProven()
+            val text = reply!!.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }.trim()
+            turn(text, reply!!.toolCalls.map { it.name to (toJson(it.arguments) as? JsonObject ?: JsonObject(emptyMap())) })
         }
+    }
+
+    private fun markGpuProven() {
+        if (gpuUnproven) {
+            gpuUnproven = false
+            prefs.edit().putBoolean(KEY_GPU_BAD, false).apply()
+        }
+    }
+
+    /** Builds the turn in the same shape the cloud clients return. */
+    private fun turn(text: String, toolCalls: List<Pair<String, JsonObject>>): AssistantTurn {
+        val calls = toolCalls.map { (name, args) -> ToolCall("local_${++callCount}", name, args) }
+        val raw = buildJsonArray {
+            if (text.isNotBlank()) {
+                add(
+                    buildJsonObject {
+                        put("type", "text")
+                        put("text", text)
+                    },
+                )
+            }
+            calls.forEach { c ->
+                add(
+                    buildJsonObject {
+                        put("type", "tool_use")
+                        put("id", c.id)
+                        put("name", c.name)
+                        put("input", c.input)
+                    },
+                )
+            }
+        }
+        return AssistantTurn(text, calls, raw, if (calls.isEmpty()) "end_turn" else "tool_use")
     }
 
     /** Describes one of the app's tools to the model. The model only asks; the app does the work. */
@@ -228,17 +264,26 @@ class LocalLlm(private val context: Context, private val model: LocalModel, priv
         override fun execute(paramsJsonString: String): String = "{}"
     }
 
+    /** One message for the on-phone library, its rough size, and whether a user turn starts there. */
+    private class LocalMessage(val message: Message, chars: Int, val startsTurn: Boolean = false) {
+        val chars = chars + 16
+    }
+
     /** Turns the chat history (Anthropic shape) into the on-phone library's messages. */
-    private fun toLocal(messages: List<JsonObject>): List<Message> {
+    private fun toLocal(messages: List<JsonObject>): List<LocalMessage> {
         val toolNames = mutableMapOf<String, String>()
-        val out = mutableListOf<Message>()
+        val out = mutableListOf<LocalMessage>()
         // Old tool results are cut short so a long chat still fits in the small model's memory.
         val lastResultIndex = messages.indexOfLast { m -> blocks(m).any { str(it, "type") == "tool_result" } }
         messages.forEachIndexed { index, m ->
             val role = str(m, "role")
             val content = m["content"]
             if (content is JsonPrimitive) {
-                out += if (role == "assistant") Message.model(content.content) else Message.user(content.content)
+                out += if (role == "assistant") {
+                    LocalMessage(Message.model(content.content), content.content.length)
+                } else {
+                    LocalMessage(Message.user(content.content), content.content.length, startsTurn = true)
+                }
                 return@forEachIndexed
             }
             val parts = blocks(m)
@@ -250,24 +295,25 @@ class LocalLlm(private val context: Context, private val model: LocalModel, priv
                     com.google.ai.edge.litertlm.ToolCall(str(b, "name"), (toAny(b["input"] ?: JsonNull) as? Map<String, Any?>).orEmpty())
                 }
                 if (text.isNotBlank() || calls.isNotEmpty()) {
-                    out += Message.model(
-                        contents = if (text.isBlank()) Contents.of(emptyList<Content>()) else Contents.of(text),
-                        toolCalls = calls,
+                    out += LocalMessage(
+                        Message.model(
+                            contents = if (text.isBlank()) Contents.of(emptyList<Content>()) else Contents.of(text),
+                            toolCalls = calls,
+                        ),
+                        text.length + parts.sumOf { if (str(it, "type") == "tool_use") it.toString().length else 0 },
                     )
                 }
             } else {
                 val results = parts.filter { str(it, "type") == "tool_result" }
                 if (results.isNotEmpty()) {
                     val limit = if (index == lastResultIndex) 5000 else 500
-                    out += Message.tool(
-                        Contents.of(
-                            results.map { r ->
-                                Content.ToolResponse(toolNames[str(r, "tool_use_id")] ?: "tool", textOf(r["content"]).take(limit))
-                            },
-                        ),
+                    val texts = results.map { r -> (toolNames[str(r, "tool_use_id")] ?: "tool") to textOf(r["content"]).take(limit) }
+                    out += LocalMessage(
+                        Message.tool(Contents.of(texts.map { (name, body) -> Content.ToolResponse(name, body) })),
+                        texts.sumOf { it.first.length + it.second.length + 20 },
                     )
                 }
-                if (text.isNotBlank()) out += Message.user(text)
+                if (text.isNotBlank()) out += LocalMessage(Message.user(text), text.length, startsTurn = true)
             }
         }
         return out
@@ -310,5 +356,32 @@ class LocalLlm(private val context: Context, private val model: LocalModel, priv
     companion object {
         private const val KEY_GPU_BAD = "local_gpu_bad"
         private const val MAX_TOKENS = 8192
+
+        /** Room kept for the model's reply. */
+        private const val REPLY_TOKENS = 1024
+
+        /** A careful guess: file names and paths split into more tokens than plain words. */
+        private const val CHARS_PER_TOKEN = 3
+        private const val MIN_BUDGET = 2000
+
+        private fun isTooLong(e: Throwable) = generateSequence(e) { it.cause }.any { it.message.orEmpty().contains("too long", ignoreCase = true) }
+
+        /**
+         * Where to start the history so it fits in [budget] characters. Drops the oldest messages
+         * first and starts on a user message, so the model never sees a reply without its question.
+         * The newest message, and the latest question, are always kept.
+         */
+        internal fun fitFrom(sizes: List<Int>, startsTurn: List<Boolean>, budget: Int): Int {
+            if (sizes.isEmpty()) return 0
+            var total = sizes.sum()
+            var from = 0
+            while (from < sizes.lastIndex && (total > budget || !startsTurn[from])) {
+                total -= sizes[from]
+                from++
+            }
+            // Never cut away the question the model is working on.
+            val question = startsTurn.lastIndexOf(true)
+            return if (question in 0 until from) question else from
+        }
     }
 }

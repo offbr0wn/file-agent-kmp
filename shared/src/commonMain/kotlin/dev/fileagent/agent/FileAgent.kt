@@ -155,7 +155,7 @@ class FileAgent(
                 if (actions.isNotEmpty()) {
                     return Plan(
                         request,
-                        "Stopped early (${e.message?.take(80)}). Review the ${actions.size} changes found so far.",
+                        "Stopped early. Review the ${actions.size} changes found so far.",
                         actions.toList(),
                     )
                 }
@@ -584,7 +584,7 @@ class FileAgent(
         // A missing destination folder is planned for you, so moves never stall on it.
         val parent = parentOf(to)
         val place = to.substringBefore('/')
-        require(to.contains('/') && fs.exists(place)) { "No place called $place. Call list_dir with \"\" to see places." }
+        require(to.contains('/') && fs.exists(place)) { "No place called $place. Call list_dir with no path to see places." }
         require(from != parent && !parent.startsWith("$from/")) { "Can't move $from into itself" }
         if (parent.contains('/') && !fs.exists(parent) && parent !in planned) {
             PlannedAction.Mkdir(parent, "Folder for moved files").also {
@@ -640,11 +640,23 @@ class FileAgent(
         }
     }.toSet()
 
-    private fun ToolCall.str(key: String) = input[key]?.jsonPrimitive?.contentOrNull
+    private fun ToolCall.str(key: String) = input[key]?.jsonPrimitive?.contentOrNull?.let(::cleanArg)
     private fun ToolCall.req(key: String) = str(key)?.takeIf { it.isNotBlank() } ?: error("Missing '$key'")
 
     companion object {
         private val snapshotJson = Json { ignoreUnknownKeys = true }
+
+        /** Words small models write when they mean "no path" (the root of all places). */
+        private val ROOT_WORDS = setOf("\"\"", "''", ".", "/", "./")
+
+        /**
+         * Tidies a tool argument from the model. Small on-phone models sometimes send the
+         * literal text "" or "/" for the root, or leave their own string markers in.
+         */
+        internal fun cleanArg(value: String): String {
+            val v = value.replace("<|\"|>", "").trim()
+            return if (v in ROOT_WORDS) "" else v
+        }
 
         /** Saves a conversation so it can continue after the app restarts. */
         fun exportSession(s: Session): String = snapshotJson.encodeToString(
@@ -801,7 +813,7 @@ class FileAgent(
             Work quietly: don't write text between tool calls. Give one reply when you're done.
             Start the reply with the answer itself. Never say what you did, checked or
             will do ("I'll start by...", "Let me check...", "I looked at..."). The app already shows the steps.
-            You can only use the "places" the user has allowed. Call list_dir with "" to see them.
+            You can only use the "places" the user has allowed. Call list_dir with no path to see them.
             Every path starts with a place name, e.g. "Download/cv.pdf" or "NAS/Photos/2024".
             "Downloads" means the "Download" place. Moving between places is allowed when asked:
             the app copies the file, checks it, then removes the original.
@@ -859,7 +871,7 @@ class FileAgent(
         val TOOLS = listOf(
             ToolSpec(
                 "list_dir",
-                "List files and folders in a directory. Use \"\" for the root.",
+                "List files and folders in a directory. Leave path out to see all places.",
                 schema("path" to "Relative directory path", required = emptyList()),
             ),
             ToolSpec(
@@ -871,7 +883,7 @@ class FileAgent(
                 "folder_sizes",
                 "Exact size and file count of each folder inside a folder, counting every file in every subfolder. " +
                     "Use it whenever the user asks how much space folders take or for folder stats. Returns a ::folders line to show.",
-                schema("path" to "Folder to break down, e.g. Download. \"\" for all places", required = emptyList()),
+                schema("path" to "Folder to break down, e.g. Download. Leave out for all places", required = emptyList()),
             ),
             ToolSpec(
                 "propose_mkdir",

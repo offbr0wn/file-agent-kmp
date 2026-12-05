@@ -355,6 +355,9 @@ class AppGraph(context: Context) {
         defaultPlaces = { defaultChatPlaces() },
         fixPlaces = { names -> placeRenames().let { r -> names.map { r[it] ?: it }.distinct() } },
         onPlacesChosen = { lastChatPlaces = it },
+        errorText = { err ->
+            if (err is LocalAiException) context.getString(R.string.chat_local_ai_mixed_up) else err.message ?: err.toString()
+        },
         onNewMessage = { chatId ->
             requestId = java.util.UUID.randomUUID().toString()
             conversationId = chatId
