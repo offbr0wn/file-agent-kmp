@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.animation.AnimatedContent
 import dev.fileagent.app.PlaceType
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
@@ -130,8 +131,18 @@ fun FilesRoute(
             }
         }
     }
-    FilesScreen(
+    // Opening a folder pushes it in from the right; going up slides it back out.
+    AnimatedContent(
         files,
+        contentKey = { it.path },
+        transitionSpec = {
+            val deeper = targetState.path.length > initialState.path.length
+            pushTransition(forward = deeper)
+        },
+        label = "folder",
+    ) { shown ->
+    FilesScreen(
+        shown,
         s.places,
         nas.state.offline,
         vm::onIntent,
@@ -140,6 +151,7 @@ fun FilesRoute(
         onTabsShown = onTabsShown,
         onChooseFolders = { showFolders = true },
     )
+    }
 }
 
 /**
@@ -258,7 +270,7 @@ fun FilesScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 atRoot && !picking -> FilesHome(s, places, nasOffline, onIntent, onView, localFile, onChooseFolders)
-                entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.textSoft, trackColor = c.tile)
+                entries == null -> SkeletonRows(6, Modifier.padding(top = 8.dp), inset = SuiSpace.page)
                 entries.isEmpty() -> Text(
                     when {
                         atRoot -> stringResource(R.string.files_no_folders_yet_add_one)
@@ -281,7 +293,7 @@ fun FilesScreen(
                             }
                         }
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                            softItemModifier().fillMaxWidth().heightIn(min = 64.dp)
                                 .combinedClickable(onClick = ::open, onLongClick = {
                                     if (!atRoot) onIntent(FilesIntent.TogglePick(e.path))
                                 })

@@ -87,8 +87,8 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
         }
         val groups = s.groups
         when {
-            groups == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = c.primary)
+            groups == null -> Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = SuiSpace.page, vertical = 8.dp)) {
+                ListCard { SkeletonRows(4) }
             }
             groups.isEmpty() -> BinEmpty(Modifier.weight(1f))
             else -> LazyColumn(
@@ -102,7 +102,7 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
                         Text(stringResource(R.string.bin_intro), style = SuiType.bodySm, color = c.textSub)
                     }
                 }
-                items(groups, key = { it.deletedAtMillis }) { g -> BinGroupCard(g, s, bin, localFileFor) }
+                items(groups, key = { it.deletedAtMillis }) { g -> Box(softItemModifier()) { BinGroupCard(g, s, bin, localFileFor) } }
             }
         }
         s.note?.let { BinNoteBar(it) { bin.onIntent(BinIntent.HideNote) } }
@@ -113,32 +113,35 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
             ) {
                 if (s.picked.isEmpty()) {
                     PillButton(
-                        stringResource(R.string.bin_delete_all),
+                        stringResource(if (s.running == BinIntent.DeleteAll) R.string.bin_deleting else R.string.bin_delete_all),
                         { confirm = BinIntent.DeleteAll },
                         Modifier.fillMaxWidth(),
                         icon = Icons.Outlined.DeleteOutline,
                         danger = true,
                         enabled = !s.busy,
+                        loading = s.running == BinIntent.DeleteAll,
                     )
                 } else {
                     val n = s.picked.size
                     Text(pluralStringResource(R.plurals.bin_picked, n, n), style = SuiType.bodySm, color = c.textSub)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PillButton(
-                            stringResource(R.string.bin_put_back),
+                            stringResource(if (s.running == BinIntent.PutBackPicked) R.string.bin_putting_back else R.string.bin_put_back),
                             { bin.onIntent(BinIntent.PutBackPicked) },
                             Modifier.weight(1f),
                             icon = Icons.Outlined.Undo,
                             primary = true,
                             enabled = !s.busy,
+                            loading = s.running == BinIntent.PutBackPicked,
                         )
                         PillButton(
-                            stringResource(R.string.bin_delete_for_good),
+                            stringResource(if (s.running == BinIntent.DeletePicked) R.string.bin_deleting else R.string.bin_delete_for_good),
                             { confirm = BinIntent.DeletePicked },
                             Modifier.weight(1f),
                             icon = Icons.Outlined.DeleteOutline,
                             danger = true,
                             enabled = !s.busy,
+                            loading = s.running == BinIntent.DeletePicked,
                         )
                     }
                 }
@@ -198,12 +201,14 @@ private fun BinGroupCard(g: BinGroup, s: BinState, bin: BinUi, localFileFor: (St
                 }
             }
             if (s.picked.isEmpty()) {
+                val puttingBack = s.running == BinIntent.PutBackGroup(g.deletedAtMillis)
                 PillButton(
-                    stringResource(R.string.bin_put_back_all),
+                    stringResource(if (puttingBack) R.string.bin_putting_back else R.string.bin_put_back_all),
                     { bin.onIntent(BinIntent.PutBackGroup(g.deletedAtMillis)) },
                     icon = Icons.Outlined.Undo,
                     small = true,
                     enabled = !s.busy,
+                    loading = puttingBack,
                 )
             }
         }

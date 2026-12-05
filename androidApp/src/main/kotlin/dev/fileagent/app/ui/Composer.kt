@@ -1,5 +1,10 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -146,17 +151,26 @@ internal fun Composer(
             }
         }
         val sendButton: @Composable () -> Unit = {
+            val sendBg by animateColorAsState(if (ready) c.primary else c.tile, tween(SuiMotion.FADE), label = "sendBg")
+            val press = remember { MutableInteractionSource() }
             Box(
-                Modifier.size(SuiSpace.tapSm).clip(CircleShape).background(if (ready) c.primary else c.tile)
-                    .clickable(enabled = ready, onClickLabel = stringResource(R.string.composer_send), onClick = ::send),
+                Modifier.size(SuiSpace.tapSm).pressScale(press).clip(CircleShape).background(sendBg)
+                    .clickable(press, LocalIndication.current, enabled = ready, onClickLabel = stringResource(R.string.composer_send), onClick = ::send),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.Outlined.ArrowUpward,
-                    stringResource(R.string.composer_send),
-                    tint = if (ready) c.onStrong else c.textSoft,
-                    modifier = Modifier.size(20.dp),
-                )
+                // While the AI works, the arrow turns into a spinner.
+                Crossfade(s.busy, animationSpec = tween(SuiMotion.FADE), label = "sendIcon") { busy ->
+                    if (busy) {
+                        Spinner(c.textSoft, 20.dp)
+                    } else {
+                        Icon(
+                            Icons.Outlined.ArrowUpward,
+                            stringResource(R.string.composer_send),
+                            tint = if (ready) c.onStrong else c.textSoft,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             }
         }
         if (showPlaces) {

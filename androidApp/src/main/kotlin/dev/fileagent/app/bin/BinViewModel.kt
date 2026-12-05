@@ -33,10 +33,13 @@ class BinViewModel(
                 copy(picked = if (key in picked) picked - key else picked + key)
             }
             BinIntent.ClearPicked -> setState { copy(picked = emptySet()) }
-            BinIntent.PutBackPicked -> putBack(current.pickedItems)
-            is BinIntent.PutBackGroup -> putBack(current.groups.orEmpty().filter { it.deletedAtMillis == intent.deletedAtMillis }.flatMap { it.items })
-            BinIntent.DeletePicked -> delete(current.pickedItems, all = false)
-            BinIntent.DeleteAll -> delete(current.groups.orEmpty().flatMap { it.items }, all = true)
+            BinIntent.PutBackPicked -> putBack(current.pickedItems, intent)
+            is BinIntent.PutBackGroup -> putBack(
+                current.groups.orEmpty().filter { it.deletedAtMillis == intent.deletedAtMillis }.flatMap { it.items },
+                intent,
+            )
+            BinIntent.DeletePicked -> delete(current.pickedItems, all = false, intent)
+            BinIntent.DeleteAll -> delete(current.groups.orEmpty().flatMap { it.items }, all = true, intent)
             BinIntent.HideNote -> setState { copy(note = null) }
         }
     }
@@ -62,9 +65,9 @@ class BinViewModel(
         }.sortedByDescending { it.deletedAtMillis }
     }
 
-    private fun putBack(items: List<BinItem>) {
+    private fun putBack(items: List<BinItem>, intent: BinIntent) {
         if (items.isEmpty() || current.busy) return
-        setState { copy(busy = true, note = null) }
+        setState { copy(busy = true, running = intent, note = null) }
         viewModelScope.launch {
             val result = withContext(io) { store.putBack(items) }
             val back = items.filter { it !in result.failed.map { f -> f.first } }
@@ -75,9 +78,9 @@ class BinViewModel(
         }
     }
 
-    private fun delete(items: List<BinItem>, all: Boolean) {
+    private fun delete(items: List<BinItem>, all: Boolean, intent: BinIntent) {
         if (items.isEmpty() || current.busy) return
-        setState { copy(busy = true, note = null) }
+        setState { copy(busy = true, running = intent, note = null) }
         viewModelScope.launch {
             val failed = withContext(io) { store.deleteForGood(items) }
             val gone = items.filter { it !in failed.map { f -> f.first } }
@@ -89,7 +92,7 @@ class BinViewModel(
 
     private suspend fun finish(note: BinNote) {
         val items = withContext(io) { store.list() }
-        setState { copy(groups = group(items), picked = emptySet(), busy = false, note = note) }
+        setState { copy(groups = group(items), picked = emptySet(), busy = false, running = null, note = note) }
     }
 
     /**

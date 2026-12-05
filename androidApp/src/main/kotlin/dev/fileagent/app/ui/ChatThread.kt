@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import android.net.Uri
 import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.Image
@@ -150,10 +151,10 @@ internal fun Thread(
         val lastUser = s.items.indexOfLast { it.kind == ChatKind.User }
         s.items.forEachIndexed { index, item ->
             when (item.kind) {
-                ChatKind.User -> item(key = index, contentType = item.kind) { UserBubble(item.text, item.images) }
+                ChatKind.User -> softItem(key = index, contentType = item.kind) { UserBubble(item.text, item.images) }
                 ChatKind.Assistant -> replyAt[index]?.let { text ->
                     val canChoose = index == lastReply && index > lastUser && !s.busy
-                    item(key = index, contentType = item.kind) {
+                    softItem(key = index, contentType = item.kind) {
                         AssistantText(
                             text,
                             speak,
@@ -162,18 +163,18 @@ internal fun Thread(
                         )
                     }
                 }
-                ChatKind.Activity -> item(key = index, contentType = item.kind) { Steps(item) }
-                ChatKind.Error -> item(key = index, contentType = item.kind) {
+                ChatKind.Activity -> softItem(key = index, contentType = item.kind) { Steps(item) }
+                ChatKind.Error -> softItem(key = index, contentType = item.kind) {
                     ErrorRow(item.text, onNewChat = {
                         chat.onIntent(ChatIntent.NewChat)
                     }, onGetMessages = { account.onIntent(AccountIntent.OpenUsage) })
                 }
-                ChatKind.Files -> item(key = index, contentType = item.kind) {
+                ChatKind.Files -> softItem(key = index, contentType = item.kind) {
                     FilesGrid(chat, item.text, item.images, item.picked.toSet(), enabled = !s.busy) {
                         chat.onIntent(ChatIntent.SetPicked(index, it.toList()))
                     }
                 }
-                ChatKind.Note -> item(key = index, contentType = item.kind) {
+                ChatKind.Note -> softItem(key = index, contentType = item.kind) {
                     val canEmpty = "in bin" in item.text && index == lastBinNote && !binEmptiedAfter
                     val undoAt = undoableChange(item.undoAt, s.undo)
                     NoteRow(
@@ -183,7 +184,7 @@ internal fun Thread(
                     )
                 }
                 ChatKind.Plan -> if (index == pendingIndex && openPlan != null) {
-                    item(key = index, contentType = "planOpen") {
+                    softItem(key = index, contentType = "planOpen") {
                         PlanCard(
                             chat,
                             openPlan,
@@ -195,11 +196,11 @@ internal fun Thread(
                         )
                     }
                 } else {
-                    item(key = index, contentType = item.kind) { PlanClosed(item) }
+                    softItem(key = index, contentType = item.kind) { PlanClosed(item) }
                 }
             }
         }
-        if (s.busy && s.items.lastOrNull()?.kind != ChatKind.Assistant) item(key = "thinking", contentType = "thinking") { Thinking() }
+        if (s.busy && s.items.lastOrNull()?.kind != ChatKind.Assistant) softItem(key = "thinking", contentType = "thinking") { Thinking() }
     }
 }
 
@@ -474,7 +475,7 @@ internal fun rememberSpeaker(): ((String) -> Unit)? {
 private fun Thinking() {
     val c = LocalSui.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(c.brand))
+        ThinkingDots(c.brand)
         Spacer(Modifier.width(10.dp))
         Text(stringResource(R.string.chat_thinking), style = SuiType.bodySm, color = c.textSoft)
     }
@@ -519,8 +520,10 @@ internal fun Steps(item: ChatItem) {
                 )
             }
         }
-        if (open) {
-            Spacer(Modifier.height(8.dp))
+        AnimatedVisibility(open, enter = OpenEnter, exit = OpenExit) {
+            Box(
+                Modifier.padding(top = 8.dp),
+            ) {
             Box(
                 Modifier.fillMaxWidth().clip(
                     SuiShape.row,
@@ -529,6 +532,7 @@ internal fun Steps(item: ChatItem) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     lines.takeLast(60).forEach { Text(it, style = SuiType.bodySm, color = c.textSub) }
                 }
+            }
             }
         }
     }
