@@ -35,6 +35,8 @@
     <string name="chat_ask_about_this_plan">Ask about this plan</string>
     <string name="chat_ask_file_agent">Ask File Agent</string>
     <string name="chat_new_chat">New chat</string>
+    <string name="chat_rename_chat">Rename chat</string>
+    <string name="chat_save">Save</string>
     <string name="chat_files">Files</string>
     <string name="tabs_chat">Chat</string>
     <string name="files_sort_name">Name</string>

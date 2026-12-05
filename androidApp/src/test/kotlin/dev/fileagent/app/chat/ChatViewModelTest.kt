@@ -56,6 +56,8 @@ class ChatViewModelTest {
 
         override fun deleteChat(id: String) = Unit
 
+        override fun renameChat(title: String) = state.update { it.copy(title = title) }
+
         override fun setPlaces(names: List<String>) = state.update { it.copy(places = names) }
 
         override fun send(text: String, images: List<String>) {
@@ -219,6 +221,13 @@ class ChatViewModelTest {
         assertTrue(s.hasApiKey)
         assertEquals(listOf("Downloads"), s.chatPlaces)
         assertEquals(listOf("Likes tidy folders"), s.memory)
+    }
+
+    @Test fun `renames the open chat`() {
+        val vm = vm()
+        vm.send(ChatIntent.RenameChat("Sorting my Downloads"))
+        scope.advanceUntilIdle()
+        assertEquals("Sorting my Downloads", vm.state.value.title)
     }
 
     @Test fun `sends a message, but not a blank one`() {

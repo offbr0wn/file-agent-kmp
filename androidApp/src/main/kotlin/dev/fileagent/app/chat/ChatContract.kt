@@ -53,6 +53,9 @@ sealed interface ChatIntent {
 
     data class DeleteChat(val id: String) : ChatIntent
 
+    /** Gives the open chat a new name. A blank name is ignored. */
+    data class RenameChat(val title: String) : ChatIntent
+
     /** Free sort with no AI: files in the chat's first folder go into Sorted/<type>. */
     data object QuickSort : ChatIntent
 
