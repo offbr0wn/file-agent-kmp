@@ -24,6 +24,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: read # PR descriptions, for "What's new:" lines
+      actions: write # starts Send to testers when this build has to wait for a review
     steps:
       - uses: actions/checkout@v5
         with:
@@ -155,8 +156,8 @@ jobs:
 
       # Sends this build to Alpha testers through Google's review (needs GOOGLE_PLAY_SA), with a
       # plain-language "What's new" made from the merged PRs. One build at a time: if Google is
-      # still reviewing an earlier build, this one waits as its GitHub release and the hourly
-      # "Send to testers" run sends the newest build once that review is done.
+      # still reviewing an earlier build, this one waits as its GitHub release and this step starts
+      # a "Send to testers" run, which keeps checking and sends the newest build once the review is done.
       - uses: actions/setup-python@v5
         if: github.ref == 'refs/heads/main' && env.PLAY_SA != '' && env.PLAY_READY == 'yes'
         with:

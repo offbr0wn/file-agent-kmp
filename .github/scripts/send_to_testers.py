@@ -8,7 +8,8 @@ stream of merges kept anything from getting through. So:
   not reviewing anything, the build is uploaded and sent straight away.
 - If Google is still reviewing an earlier build, Play refuses the send (ERROR_IF_IN_REVIEW) and
   nothing changes. The build waits as a GitHub release (build-<n>, with its .aab and mapping).
-- send-to-testers.yml runs this every hour with no AAB. It takes the newest GitHub release; if
+- send-to-testers.yml runs this with no AAB (started by build-apk.yml when a build waits, and
+  hourly as a backup), retrying every 5 minutes for up to WAIT_MINUTES. It takes the newest GitHub release; if
   Play doesn't have it yet and nothing is in review, it sends it. Builds that waited behind it
   are skipped, since the newest one has all their changes.
 
@@ -31,6 +32,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
@@ -164,56 +166,77 @@ def download(asset_id, path):
     return path
 
 
-if os.environ.get("AAB"):
-    code, aab, mapping, assets = int(os.environ["BUILD"]), os.environ["AAB"], os.environ.get("MAPPING"), None
-else:
-    code, assets = newest_release()
-    aab = mapping = None
-    if "FileAgent-play.aab" not in assets:
-        sys.exit(f"build-{code} has no Play bundle.")
+def attempt():
+    """One try at sending the newest build. Returns (message, notes); message is None when
+    Google is still reviewing an earlier build, so nothing was sent."""
+    if os.environ.get("AAB"):
+        code, aab, mapping, assets = int(os.environ["BUILD"]), os.environ["AAB"], os.environ.get("MAPPING"), None
+    else:
+        code, assets = newest_release()
+        aab = mapping = None
+        if "FileAgent-play.aab" not in assets:
+            sys.exit(f"build-{code} has no Play bundle.")
 
-eid = call("POST", API)["id"]
-track = call("GET", f"{API}/{eid}/tracks/{TRACK}")
-sent = [r for r in track.get("releases", []) if r.get("status") != "draft"]
-old_code = max((int(v) for r in sent for v in r.get("versionCodes", [])), default=None)
-if old_code and code <= old_code:
-    print(f"Play already has build {old_code}, so build {code} has nothing new to send.")
-    call("DELETE", f"{API}/{eid}")
-    sys.exit(0)
+    eid = call("POST", API)["id"]
+    track = call("GET", f"{API}/{eid}/tracks/{TRACK}")
+    sent = [r for r in track.get("releases", []) if r.get("status") != "draft"]
+    old_code = max((int(v) for r in sent for v in r.get("versionCodes", [])), default=None)
+    if old_code and code <= old_code:
+        print(f"Play already has build {old_code}, so build {code} has nothing new to send.")
+        call("DELETE", f"{API}/{eid}")
+        sys.exit(0)
 
-notes = changelog(old_code, code)
-if notes is None:
-    print(f"Build {code} has no app changes since build {old_code}, which testers have. Not sending it.")
-    call("DELETE", f"{API}/{eid}")
-    sys.exit(0)
+    notes = changelog(old_code, code)
+    if notes is None:
+        print(f"Build {code} has no app changes since build {old_code}, which testers have. Not sending it.")
+        call("DELETE", f"{API}/{eid}")
+        sys.exit(0)
 
-if assets is not None:
-    folder = tempfile.mkdtemp()
-    aab = download(assets["FileAgent-play.aab"], os.path.join(folder, "FileAgent-play.aab"))
-    if "mapping.txt" in assets:
-        mapping = download(assets["mapping.txt"], os.path.join(folder, "mapping.txt"))
+    if assets is not None:
+        folder = tempfile.mkdtemp()
+        aab = download(assets["FileAgent-play.aab"], os.path.join(folder, "FileAgent-play.aab"))
+        if "mapping.txt" in assets:
+            mapping = download(assets["mapping.txt"], os.path.join(folder, "mapping.txt"))
 
-print(f"Uploading build {code}. What's new:\n{notes}")
+    print(f"Uploading build {code}. What's new:\n{notes}")
 
-with open(aab, "rb") as f:
-    call("POST", f"{UPLOAD}/{eid}/bundles", params={"uploadType": "media"},
-         headers={"Content-Type": "application/octet-stream"}, data=f)
-if mapping and os.path.exists(mapping):
-    # R8 renames the code. Play uses this file to turn crash reports back into real names.
-    with open(mapping, "rb") as f:
-        call("POST", f"{UPLOAD}/{eid}/apks/{code}/deobfuscationFiles/proguard", params={"uploadType": "media"},
+    with open(aab, "rb") as f:
+        call("POST", f"{UPLOAD}/{eid}/bundles", params={"uploadType": "media"},
              headers={"Content-Type": "application/octet-stream"}, data=f)
-release = {"name": f"1.0.{code}", "versionCodes": [str(code)], "status": "completed",
-           "releaseNotes": [{"language": LANG, "text": notes}]}
-call("PUT", f"{API}/{eid}/tracks/{TRACK}", json={"track": TRACK, "releases": [release]})
+    if mapping and os.path.exists(mapping):
+        # R8 renames the code. Play uses this file to turn crash reports back into real names.
+        with open(mapping, "rb") as f:
+            call("POST", f"{UPLOAD}/{eid}/apks/{code}/deobfuscationFiles/proguard", params={"uploadType": "media"},
+                 headers={"Content-Type": "application/octet-stream"}, data=f)
+    release = {"name": f"1.0.{code}", "versionCodes": [str(code)], "status": "completed",
+               "releaseNotes": [{"language": LANG, "text": notes}]}
+    call("PUT", f"{API}/{eid}/tracks/{TRACK}", json={"track": TRACK, "releases": [release]})
 
-if call("POST", f"{API}/{eid}:commit", ok_in_review=True,
-        params={"changesInReviewBehavior": "ERROR_IF_IN_REVIEW"}) is None:
+    if call("POST", f"{API}/{eid}:commit", ok_in_review=True,
+            params={"changesInReviewBehavior": "ERROR_IF_IN_REVIEW"}) is None:
+        call("DELETE", f"{API}/{eid}")
+        print(f"Google is still reviewing an earlier build, so build {code} waits.")
+        return None, notes, code
+    return f"Sent build {code} to Alpha testers. They get it once Google approves it (usually under an hour).", notes, code
+
+
+# GitHub's hourly schedule only fires every few hours on this repo, so a build that waited
+# behind a review could sit for hours. With WAIT_MINUTES set (send-to-testers.yml), keep trying
+# every 5 minutes until the review is done. Each try takes the newest build again.
+deadline = time.time() + 60 * int(os.environ.get("WAIT_MINUTES") or 0)
+while True:
+    message, notes, code = attempt()
+    if message or time.time() + 300 > deadline:
+        break
+    time.sleep(300)
+if message is None:
     message = (f"Google is still reviewing an earlier build, so build {code} waits. "
-               "The hourly Send to testers run sends the newest build once that review is done.")
-    call("DELETE", f"{API}/{eid}")
-else:
-    message = f"Sent build {code} to Alpha testers. They get it once Google approves it (usually under an hour)."
+               "The Send to testers run sends the newest build once that review is done.")
+    if os.environ.get("AAB") and os.environ.get("GH_TOKEN"):
+        # Start a Send to testers run that keeps checking until the review is done.
+        out = subprocess.run(["gh", "workflow", "run", "send-to-testers.yml", "--repo", REPO, "--ref", "main"],
+                             capture_output=True, text=True)
+        print(out.stdout + out.stderr if out.returncode else "Started Send to testers to send it after the review.")
 print(message)
 
 summary = os.environ.get("GITHUB_STEP_SUMMARY")
