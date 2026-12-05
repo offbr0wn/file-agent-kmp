@@ -625,7 +625,7 @@ internal fun QuickSortRow(title: String, detail: String, onQuick: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
-                style = TextStyle(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.2).sp),
+                style = TextStyle(fontFamily = Manrope, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.2).sp),
                 color = Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
