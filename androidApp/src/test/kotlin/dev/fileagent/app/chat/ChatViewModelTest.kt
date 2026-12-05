@@ -223,6 +223,13 @@ class ChatViewModelTest {
         assertEquals(listOf("Likes tidy folders"), s.memory)
     }
 
+    @Test fun `renames the open chat`() {
+        val vm = vm()
+        vm.send(ChatIntent.RenameChat("Sorting my Downloads"))
+        scope.advanceUntilIdle()
+        assertEquals("Sorting my Downloads", vm.state.value.title)
+    }
+
     @Test fun `sends a message, but not a blank one`() {
         val vm = vm()
         vm.send(ChatIntent.Send("tidy my downloads"))
