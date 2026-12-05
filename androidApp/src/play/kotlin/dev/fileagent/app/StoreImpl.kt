@@ -36,7 +36,7 @@ fun makeStore(app: Application, hosted: HostedAccount): Store = PlayStore(app, h
  * Only then is it acknowledged (Plus) or used up (top-up), so nothing is lost if the app closes:
  * Google refunds purchases that are never acknowledged.
  */
-private class PlayStore(app: Application, private val hosted: HostedAccount) :
+private class PlayStore(private val app: Application, private val hosted: HostedAccount) :
     Store,
     PurchasesUpdatedListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -52,6 +52,9 @@ private class PlayStore(app: Application, private val hosted: HostedAccount) :
         .build()
 
     override fun ready(product: Product, hosted: HostedState) = details.containsKey(product)
+
+    // Google Play's own subscriptions page, opened on Plus: change payment, pause or cancel.
+    override fun manageUrl() = "https://play.google.com/store/account/subscriptions?sku=$PLUS_ID&package=${app.packageName}"
 
     override suspend fun buy(activity: Activity, product: Product, hosted: HostedState): String? {
         if (!connect()) return "Can't reach Google Play. Try again."

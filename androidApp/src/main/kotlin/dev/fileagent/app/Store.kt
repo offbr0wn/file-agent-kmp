@@ -26,4 +26,10 @@ interface Store {
      * [onChange] gets a message for the user, or null, whenever the balance may have changed.
      */
     fun sync(onChange: (String?) -> Unit)
+
+    /**
+     * Where to change or cancel a Plus bought through this store, or null when the store has no
+     * page of its own (Stripe's page comes from our server instead).
+     */
+    fun manageUrl(): String? = null
 }

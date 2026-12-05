@@ -102,7 +102,6 @@ internal fun SettingsScreen(
     var showBin by remember { mutableStateOf(false) }
     var confirmBackupOff by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    val activity = LocalContext.current.findActivity()
     val (files, bytes) = settings.state.bin ?: (0 to 0L)
     BackHandler { chat.onIntent(ChatIntent.ShowSettings(false)) }
 
@@ -149,10 +148,7 @@ internal fun SettingsScreen(
                                 stringResource(R.string.chat_get_plus_or_top_up)
                             },
                             {
-                                if (account.state.hosted.plan == HostedPlan.Plus &&
-                                    account.state.hosted.canManage &&
-                                    activity != null
-                                ) {
+                                if (account.state.hosted.plan == HostedPlan.Plus) {
                                     account.onIntent(AccountIntent.ManageSubscription)
                                 } else {
                                     account.onIntent(AccountIntent.OpenUsage)
@@ -301,7 +297,7 @@ internal fun SettingsScreen(
                                     stringResource(R.string.settings_plus_messages_left, account.state.hosted.left),
                                     chevron = false,
                                 )
-                                if (account.state.hosted.canManage) {
+                                if (account.state.hosted.canManage || account.state.storeManagesPlus) {
                                     ListDivider(inset = SuiSpace.pad)
                                     SettingRow(
                                         stringResource(R.string.settings_manage_plus),

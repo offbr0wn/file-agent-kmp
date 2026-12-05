@@ -41,6 +41,7 @@ class AccountViewModelTest {
         var signedIn = false
         var deleted = false
         var portal: Result<String> = Result.success("https://pay.example/portal")
+        var stripePlus = false
         var loads = 0
 
         override fun setToken(token: String) {
@@ -51,7 +52,13 @@ class AccountViewModelTest {
 
         override suspend fun load(): HostedState {
             loads++
-            return HostedState(signedUp = true, signedIn = signedIn, plan = HostedPlan.Free, monthlyLeft = 5)
+            return HostedState(
+                signedUp = true,
+                signedIn = signedIn,
+                plan = if (stripePlus) HostedPlan.Plus else HostedPlan.Free,
+                monthlyLeft = 5,
+                canManage = stripePlus,
+            )
         }
 
         override suspend fun signInWithGoogle(idToken: String, email: String) {
@@ -107,6 +114,7 @@ class AccountViewModelTest {
     private class FakeStore : Store {
         override val prices = MutableStateFlow(mapOf(Product.Plus to "£4.99"))
         val bought = mutableListOf<Product>()
+        var manage: String? = null
 
         override fun ready(product: Product, hosted: HostedState) = true
 
@@ -116,6 +124,8 @@ class AccountViewModelTest {
         }
 
         override fun sync(onChange: (String?) -> Unit) = Unit
+
+        override fun manageUrl() = manage
     }
 
     private class FakeGoogle : GoogleAccounts {
@@ -222,11 +232,25 @@ class AccountViewModelTest {
 
     @Test
     fun manageSubscriptionOpensThePortalOrSaysWhy() = runTest(dispatcher) {
+        api.stripePlus = true
+        send(AccountIntent.Refresh())
         send(AccountIntent.ManageSubscription)
         assertEquals(AccountEffect.OpenUrl("https://pay.example/portal"), vm.effects.first())
         api.portal = Result.failure(IllegalStateException("No subscription"))
         send(AccountIntent.ManageSubscription)
         assertEquals("No subscription", state.payNote)
+    }
+
+    @Test
+    fun manageWithoutStripeOpensTheStoresPageOrThePlanSheet() = runTest(dispatcher) {
+        // Plus bought in Google Play: Manage opens Play's subscriptions page.
+        store.manage = "https://play.example/subscriptions"
+        send(AccountIntent.ManageSubscription)
+        assertEquals(AccountEffect.OpenUrl("https://play.example/subscriptions"), vm.effects.first())
+        // No page anywhere: the plan sheet opens instead of nothing happening.
+        store.manage = null
+        send(AccountIntent.ManageSubscription)
+        assertTrue(state.usageSheet)
     }
 
     @Test

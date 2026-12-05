@@ -170,6 +170,9 @@ fun AgentScreen(
                     modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp, start = 20.dp, end = 20.dp),
                 )
             }
+            // Plan and messages left: opened by the usage pill, "Get messages", sending with none left,
+            // or the plan card in Settings, so it sits over every screen.
+            if (account.state.usageSheet) KeySheet(ai, account) { account.onIntent(AccountIntent.CloseUsage) }
             // The built-in viewer sits over whatever screen opened it.
             ViewerRoute(viewer)
             settings.state.crash?.let { CrashNote(it, onClose = { settings.onIntent(SettingsIntent.ClearCrash) }) }
