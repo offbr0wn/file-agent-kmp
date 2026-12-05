@@ -45,6 +45,8 @@ import dev.fileagent.app.chat.ChatViewModel
 import dev.fileagent.app.nas.NasViewModel
 import dev.fileagent.app.settings.SettingsIntent
 import dev.fileagent.app.settings.SettingsViewModel
+import dev.fileagent.app.update.UpdateIntent
+import dev.fileagent.app.update.UpdateViewModel
 import dev.fileagent.app.viewer.ViewerIntent
 import dev.fileagent.app.viewer.ViewerViewModel
 
@@ -90,18 +92,21 @@ fun AgentScreen(
     accountVm: AccountViewModel = viewModel(factory = AccountViewModel.Factory),
     settingsVm: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
     aiVm: AiViewModel = viewModel(factory = AiViewModel.Factory),
+    updateVm: UpdateViewModel = viewModel(factory = UpdateViewModel.Factory),
 ) {
     val aiState by aiVm.state.collectAsStateWithLifecycle()
     val ai = AiUi(aiState, aiVm::onIntent)
     val settingsState by settingsVm.state.collectAsStateWithLifecycle()
     val settings = SettingsUi(settingsState, settingsVm::onIntent)
+    val updateState by updateVm.state.collectAsStateWithLifecycle()
+    val updates = UpdateUi(updateState, updateVm::onIntent)
     val s by chatVm.state.collectAsStateWithLifecycle()
     val chat = remember(chatVm) { ChatUi(chatVm::onIntent, chatVm::phoneFolders, chatVm::localFileFor) }
     val nasState by nasVm.state.collectAsStateWithLifecycle()
     val nas = NasUi(nasState, nasVm::onIntent)
     val accountState by accountVm.state.collectAsStateWithLifecycle()
     val account = AccountUi(accountState, accountVm::onIntent)
-    AccountEffects(accountVm)
+    AccountEffects(accountVm.effects)
     val c = LocalSui.current
     val d = LocalDensity.current
     // Reading size from Settings scales every text in the app; any screen can open the viewer.
@@ -131,7 +136,7 @@ fun AgentScreen(
                 when (shown) {
                     Screen.Welcome -> Welcome(chat, s, ai, account, settings, hasAccess, onGrantAccess)
                     Screen.Gate -> Gate(onGrantAccess)
-                    Screen.Settings -> SettingsScreen(chat, s, nas, ai, account, settings)
+                    Screen.Settings -> SettingsScreen(chat, s, nas, ai, account, settings, updates)
                     Screen.Files -> FilesRoute(chat, s, nas, onTabsShown = { tabsWanted[MainTab.Files] = it })
                     Screen.Chat -> CompositionLocalProvider(LocalTabsMorph provides TabsMorph(shared, this)) {
                         ChatShell(chat, s, nas, ai, account, settings, onTabsShown = { tabsWanted[MainTab.Chat] = it })
@@ -151,13 +156,13 @@ fun AgentScreen(
                 }
             }
             // The app-open check found a newer version: one notice over the chat or files.
-            settings.state.updateNotice?.takeIf { settings.state.onboarded && hasAccess && !s.showSettings }?.let { info ->
+            updates.state.notice?.takeIf { settings.state.onboarded && hasAccess && !s.showSettings }?.let { info ->
                 UpdateNotice(
                     info.version,
-                    onLater = { settings.onIntent(SettingsIntent.HideUpdateNotice(later = true)) },
+                    onLater = { updates.onIntent(UpdateIntent.HideNotice(later = true)) },
                     onUpdate = {
-                        settings.onIntent(SettingsIntent.HideUpdateNotice(later = false))
-                        settings.onIntent(if (info.ready) SettingsIntent.FinishUpdate else SettingsIntent.InstallUpdate)
+                        updates.onIntent(UpdateIntent.HideNotice(later = false))
+                        updates.onIntent(if (info.ready) UpdateIntent.Finish else UpdateIntent.Install)
                     },
                     modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp, start = 20.dp, end = 20.dp),
                 )

@@ -299,6 +299,8 @@
     <string name="update_install">Install</string>
     <string name="update_checking">Checking</string>
     <string name="update_up_to_date">Up to date</string>
+    <string name="update_cant_check">Can\'t check right now</string>
+    <string name="update_failed">Update failed</string>
     <string name="update_check_on_open">Check when the app opens</string>
     <string name="update_check_on_open_note">Tells you when a new version is out.</string>
     <string name="update_new_version_out">New version out</string>
@@ -438,6 +440,7 @@
     <string name="ai_top_up">Top up %1$s</string>
     <string name="ai_top_ups_never_expire_one">Top-ups never expire. One message can take a few AI steps; it counts as one.</string>
     <string name="ai_copy_account_key">Copy account key</string>
+    <string name="account_key_copied">Copied. Keep it somewhere safe.</string>
     <string name="ai_restore">Restore</string>
     <string name="ai_save_your_account_key_you">Save your account key. You need it to keep your plan after a reinstall.</string>
     <string name="ai_paste_account_key">Paste account key</string>

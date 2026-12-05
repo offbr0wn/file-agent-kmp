@@ -16,7 +16,7 @@ import dev.fileagent.app.bin.BinItem
 import dev.fileagent.app.bin.BinNote
 import dev.fileagent.app.bin.BinSource
 import dev.fileagent.app.bin.BinState
-import dev.fileagent.app.settings.UpdateStep
+import dev.fileagent.app.update.UpdateStep
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

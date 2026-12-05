@@ -64,7 +64,15 @@ import dev.fileagent.app.settings.SettingsIntent
 // ---- settings -------------------------------------------------------------------------
 
 @Composable
-internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, account: AccountUi, settings: SettingsUi) {
+internal fun SettingsScreen(
+    chat: ChatUi,
+    s: ChatState,
+    nas: NasUi,
+    ai: AiUi,
+    account: AccountUi,
+    settings: SettingsUi,
+    updates: UpdateUi,
+) {
     // Recount each time Settings shows, also when coming back to the app, so files binned meanwhile appear.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         settings.onIntent(SettingsIntent.CountBin)
@@ -373,11 +381,11 @@ internal fun SettingsScreen(chat: ChatUi, s: ChatState, nas: NasUi, ai: AiUi, ac
             Column {
                 SectionLabel(stringResource(R.string.settings_app))
                 AppUpdateSection(
-                    version = settings.state.appVersion,
-                    step = settings.state.update,
-                    autoCheck = settings.state.autoCheckUpdates,
-                    restartsToInstall = settings.state.restartsToInstall,
-                    onIntent = settings.onIntent,
+                    version = updates.state.appVersion,
+                    step = updates.state.step,
+                    autoCheck = updates.state.autoCheck,
+                    restartsToInstall = updates.state.restartsToInstall,
+                    onIntent = updates.onIntent,
                 )
             }
             Column {

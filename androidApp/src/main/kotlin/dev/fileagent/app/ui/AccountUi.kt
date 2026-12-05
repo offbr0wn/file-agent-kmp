@@ -8,10 +8,12 @@ import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountEffect
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.account.AccountState
-import dev.fileagent.app.account.AccountViewModel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /** Account state and its intents, handed to every screen that shows the plan, sign-in or backup. */
@@ -19,10 +21,11 @@ class AccountUi(val state: AccountState, val onIntent: (AccountIntent) -> Unit)
 
 /** Carries out the account's one-off effects with this screen's Activity. */
 @Composable
-fun AccountEffects(vm: AccountViewModel) {
+fun AccountEffects(effects: Flow<AccountEffect>) {
     val context = LocalContext.current
-    LaunchedEffect(vm) {
-        vm.effects.collect { effect ->
+    val copied = stringResource(R.string.account_key_copied)
+    LaunchedEffect(effects) {
+        effects.collect { effect ->
             when (effect) {
                 // The account picker and payment sheet can take a while: don't hold up other effects.
                 is AccountEffect.WithActivity -> context.findActivity()?.let { activity -> launch { effect.block(activity) } }
@@ -32,7 +35,7 @@ fun AccountEffects(vm: AccountViewModel) {
                 is AccountEffect.CopyAccountKey -> {
                     val cm = context.getSystemService(ClipboardManager::class.java)
                     cm.setPrimaryClip(ClipData.newPlainText("File Agent account key", effect.key))
-                    Toast.makeText(context, "Copied. Keep it somewhere safe.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
                 }
             }
         }
