@@ -120,7 +120,7 @@ internal fun SettingsScreen(
                     OrangePanel {
                         Text(
                             stringResource(R.string.settings_your_plan),
-                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+                            style = TextStyle(fontFamily = Manrope, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
                             color = Ink.copy(alpha = 0.7f),
                         )
                         Text(
@@ -132,6 +132,7 @@ internal fun SettingsScreen(
                                 stringResource(R.string.settings_messages_left, account.state.hosted.left)
                             },
                             style = TextStyle(
+                                fontFamily = Manrope,
                                 fontSize = 26.sp,
                                 lineHeight = 30.sp,
                                 fontWeight = FontWeight.ExtraBold,

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -48,12 +49,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.fileagent.app.R
 import dev.fileagent.app.ThemeMode
 
 /** Semantic colours for the whole app (from the design system's tokens). */
@@ -130,20 +133,40 @@ object SuiShape {
     val pill = RoundedCornerShape(50)
 }
 
-/** Type scale (Inter in the kit; system sans here). */
+/** The app's font, Manrope (bundled in res/font, SIL Open Font License). Chosen 2026-12-05 to look less like other AI apps. */
+val Manrope = FontFamily(
+    Font(R.font.manrope_regular, FontWeight.Normal),
+    Font(R.font.manrope_medium, FontWeight.Medium),
+    Font(R.font.manrope_semibold, FontWeight.SemiBold),
+    Font(R.font.manrope_bold, FontWeight.Bold),
+    Font(R.font.manrope_extrabold, FontWeight.ExtraBold),
+)
+
+/** Material's own text styles (dialogs, text fields, menus) in Manrope too. */
+private val ManropeTypography = Typography().run {
+    fun TextStyle.m() = copy(fontFamily = Manrope)
+    copy(
+        displayLarge = displayLarge.m(), displayMedium = displayMedium.m(), displaySmall = displaySmall.m(),
+        headlineLarge = headlineLarge.m(), headlineMedium = headlineMedium.m(), headlineSmall = headlineSmall.m(),
+        titleLarge = titleLarge.m(), titleMedium = titleMedium.m(), titleSmall = titleSmall.m(),
+        bodyLarge = bodyLarge.m(), bodyMedium = bodyMedium.m(), bodySmall = bodySmall.m(),
+        labelLarge = labelLarge.m(), labelMedium = labelMedium.m(), labelSmall = labelSmall.m(),
+    )
+}
+
 
 /**
  * Type scale, kept roomy for easy reading. Nothing the user reads is under 14sp,
  * and body lines get 24sp of height.
  */
 object SuiType {
-    val display = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp)
-    val title = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-    val label = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
-    val labelSm = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-    val body = TextStyle(fontSize = 16.sp, lineHeight = 24.sp)
-    val bodySm = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
-    val sub = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+    val display = TextStyle(fontFamily = Manrope, fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp)
+    val title = TextStyle(fontFamily = Manrope, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
+    val label = TextStyle(fontFamily = Manrope, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium)
+    val labelSm = TextStyle(fontFamily = Manrope, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+    val body = TextStyle(fontFamily = Manrope, fontSize = 16.sp, lineHeight = 24.sp)
+    val bodySm = TextStyle(fontFamily = Manrope, fontSize = 14.sp, lineHeight = 20.sp)
+    val sub = TextStyle(fontFamily = Manrope, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
     val mono = TextStyle(fontSize = 13.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace)
 }
 
@@ -182,7 +205,7 @@ fun SuiTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> Unit
         )
     }
     CompositionLocalProvider(LocalSui provides c) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme, typography = ManropeTypography, content = content)
     }
 }
 
@@ -637,7 +660,7 @@ fun SectionLabel(text: String) {
     val c = LocalSui.current
     Text(
         text.uppercase(),
-        style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+        style = TextStyle(fontFamily = Manrope, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
         color = c.textSoft,
         modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner),
     )
@@ -663,6 +686,7 @@ fun BoldHeadline(first: String, accent: String, size: Int = 40, modifier: Modifi
             }
         },
         style = TextStyle(
+            fontFamily = Manrope,
             fontSize = size.sp,
             lineHeight = (size + 4).sp,
             fontWeight = FontWeight.ExtraBold,

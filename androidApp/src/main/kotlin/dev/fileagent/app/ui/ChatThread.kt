@@ -700,7 +700,7 @@ internal fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> 
         OrangePanel {
             Text(
                 stringResource(R.string.chat_out_of_messages),
-                style = TextStyle(fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
+                style = TextStyle(fontFamily = Manrope, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
                 color = Ink,
             )
             Text(stringResource(R.string.chat_get_plus_or_a_top), style = SuiType.body, color = Ink)
