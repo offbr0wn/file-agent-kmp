@@ -70,15 +70,22 @@ class NasScanner internal constructor(
         s.launch {
             delay(12_000)
             _scanning.value = false
+            // Drives answer within seconds. Listening on after that only keeps the Wi-Fi radio
+            // awake, even with the app in the background, so stop once the scan is over.
+            stopNsd()
         }
     }
 
     fun stop() {
-        runCatching { listener?.let { nsd()?.stopServiceDiscovery(it) } }
-        listener = null
+        stopNsd()
         scope?.cancel()
         scope = null
         _scanning.value = false
+    }
+
+    private fun stopNsd() {
+        runCatching { listener?.let { nsd()?.stopServiceDiscovery(it) } }
+        listener = null
     }
 
     private fun nsd() = context.getSystemService(Context.NSD_SERVICE) as? NsdManager

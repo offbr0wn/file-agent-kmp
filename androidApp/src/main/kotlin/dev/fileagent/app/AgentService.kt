@@ -397,18 +397,25 @@ class AgentService : Service() {
 
         @Volatile private var lastResult: String? = null
 
+        /** File jobs still going. The service stays up until the last one ends, then stops. */
+        private var running = 0
+
         /** Call before moving, copying or undoing files, so a switch of app doesn't cut it off. */
         fun startFileWork(context: Context, label: String) {
-            fileWork.value = label
+            synchronized(this) {
+                running++
+                fileWork.value = label
+            }
             runCatching {
                 context.startForegroundService(Intent(context, AgentService::class.java).putExtra(EXTRA_WORK, label))
             }
         }
 
-        /** Call when the file work is finished. The service stops if nothing else is running. */
-        fun endFileWork(result: String) {
+        /** Call when the file work is finished. The service stops once no other file work is running. */
+        fun endFileWork(result: String) = synchronized(this) {
             lastResult = result
-            fileWork.value = null
+            running = (running - 1).coerceAtLeast(0)
+            if (running == 0) fileWork.value = null
         }
     }
 }
