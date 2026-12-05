@@ -32,8 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fileagent.app.R
-import dev.fileagent.app.settings.SettingsIntent
-import dev.fileagent.app.settings.UpdateStep
+import dev.fileagent.app.update.UpdateIntent
+import dev.fileagent.app.update.UpdateStep
 
 /**
  * Settings > App: the version, a manual "Check for updates", and the switch that checks each
@@ -46,7 +46,7 @@ fun AppUpdateSection(
     step: UpdateStep,
     autoCheck: Boolean,
     restartsToInstall: Boolean,
-    onIntent: (SettingsIntent) -> Unit,
+    onIntent: (UpdateIntent) -> Unit,
 ) {
     val c = LocalSui.current
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
@@ -56,7 +56,7 @@ fun AppUpdateSection(
                 meta = step.info.version,
                 note = stringResource(R.string.update_new_version_note),
                 button = stringResource(R.string.settings_update),
-                onClick = { onIntent(SettingsIntent.InstallUpdate) },
+                onClick = { onIntent(UpdateIntent.Install) },
             )
             is UpdateStep.Downloading -> UpdateBanner(
                 title = stringResource(R.string.update_downloading),
@@ -69,7 +69,7 @@ fun AppUpdateSection(
                 meta = step.info.version,
                 note = stringResource(if (restartsToInstall) R.string.update_restart_note else R.string.update_install_note),
                 button = stringResource(if (restartsToInstall) R.string.update_restart else R.string.update_install),
-                onClick = { onIntent(SettingsIntent.FinishUpdate) },
+                onClick = { onIntent(UpdateIntent.Finish) },
             )
             else -> Unit
         }
@@ -79,7 +79,7 @@ fun AppUpdateSection(
             val busy = step is UpdateStep.Checking || step is UpdateStep.Downloading
             Row(
                 Modifier.fillMaxWidth().heightIn(min = SuiSpace.row)
-                    .clickable(enabled = !busy) { onIntent(SettingsIntent.CheckUpdate()) }
+                    .clickable(enabled = !busy) { onIntent(UpdateIntent.Check()) }
                     .padding(horizontal = SuiSpace.pad, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -99,7 +99,9 @@ fun AppUpdateSection(
                             Text(stringResource(R.string.update_up_to_date), style = status, color = c.textSub)
                         }
                         is UpdateStep.Failed ->
-                            Text(step.reason, style = status, color = c.textSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                step.reason ?: stringResource(if (step.whileChecking) R.string.update_cant_check else R.string.update_failed),
+                                style = status, color = c.textSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         else -> Icon(Icons.Outlined.Refresh, null, tint = c.textSoft, modifier = Modifier.size(20.dp))
                     }
                 }
@@ -115,7 +117,7 @@ fun AppUpdateSection(
                 }
                 Switch(
                     checked = autoCheck,
-                    onCheckedChange = { onIntent(SettingsIntent.SetAutoCheckUpdates(it)) },
+                    onCheckedChange = { onIntent(UpdateIntent.SetAutoCheck(it)) },
                     colors = SwitchDefaults.colors(
                         checkedTrackColor = c.brand,
                         checkedThumbColor = Color.White,
