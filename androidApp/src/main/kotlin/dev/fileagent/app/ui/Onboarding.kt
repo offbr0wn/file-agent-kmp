@@ -280,8 +280,11 @@ internal fun Welcome(
 ) {
     val c = LocalSui.current
     var step by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
-    var showKey by remember { mutableStateOf(false) }
+    // The AI sheet, opened on the option that was tapped. Saveable so turning the phone keeps it open.
+    var keyStart by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Provider?>(null) }
     BackHandler(step > 0) { step-- }
+    // File access was taken away in Settings part way through: go back to the access step.
+    androidx.compose.runtime.LaunchedEffect(hasAccess) { if (!hasAccess && step > 1) step = 1 }
     val back: () -> Unit = { step-- }
 
     when (step) {
@@ -363,7 +366,7 @@ internal fun Welcome(
         }
         3 -> BoldStep(
             stringResource(R.string.welcome_make_it),
-            "yours.",
+            stringResource(R.string.welcome_yours),
             stringResource(R.string.welcome_change_these_any_time_in),
             button = stringResource(R.string.welcome_next),
             onButton = { step++ },
@@ -432,16 +435,16 @@ internal fun Welcome(
                         stringResource(R.string.welcome_claude_openai_gemini_and_more)
                     },
                     own,
-                ) { showKey = true }
+                ) { keyStart = if (own) s.provider else ai.state.ownKeyProvider }
                 AiChoice(
                     stringResource(R.string.welcome_on_this_phone),
                     stringResource(R.string.welcome_free_and_private_slower),
                     s.provider == Provider.Local,
-                ) { showKey = true }
+                ) { keyStart = Provider.Local }
             }
         }
     }
-    if (showKey) KeySheet(ai, account) { showKey = false }
+    keyStart?.let { start -> KeySheet(ai, account, start) { keyStart = null } }
 }
 
 /** A big tappable AI option with a round tick. */

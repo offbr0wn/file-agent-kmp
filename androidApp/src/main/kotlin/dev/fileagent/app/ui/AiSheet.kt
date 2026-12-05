@@ -64,11 +64,12 @@ private const val MODEL_LIST_MAX = 12
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun KeySheet(ai: AiUi, account: AccountUi, onClose: () -> Unit) {
+internal fun KeySheet(ai: AiUi, account: AccountUi, start: Provider? = null, onClose: () -> Unit) {
     val s = ai.state
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var provider by remember(s.active.provider) { mutableStateOf(s.active.provider) }
+    // Opens on the option that was tapped (first-run guide), else on the AI in use.
+    var provider by remember(s.active.provider, start) { mutableStateOf(start ?: s.active.provider) }
     var key by remember { mutableStateOf("") }
     var model by remember(provider) { mutableStateOf(s.modelFor(provider)) }
     var showOther by remember(provider) { mutableStateOf(false) }

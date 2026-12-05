@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ class MainActivity : ComponentActivity() {
     private val chat: ChatViewModel by viewModels { ChatViewModel.Factory }
     private val settings: SettingsViewModel by viewModels { SettingsViewModel.Factory }
     private var hasAccess by mutableStateOf(false)
+    private var askedNotifications = false
     private val askNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -46,14 +48,12 @@ class MainActivity : ComponentActivity() {
         val before = Thread.getDefaultUncaughtExceptionHandler()
         if (before !is CrashSaver) Thread.setDefaultUncaughtExceptionHandler(CrashSaver(crashFile, before))
         enableEdgeToEdge()
-        // Lets the background run show "Planning…" and "Plan ready" notifications.
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        askedNotifications = savedInstanceState?.getBoolean(ASKED_NOTIFICATIONS) == true
         setContent {
             val prefs by settings.state.collectAsStateWithLifecycle()
+            // Ask after the first-run guide, not over its first screen, and only once per app open
+            // (turning the phone used to ask again).
+            LaunchedEffect(prefs.onboarded) { if (prefs.onboarded) askNotificationsOnce() }
             SuiTheme(prefs.theme) {
                 AgentScreen(chatVm = chat, hasAccess = hasAccess, onGrantAccess = ::requestAllFilesAccess, settingsVm = settings)
             }
@@ -75,6 +75,22 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(ASKED_NOTIFICATIONS, askedNotifications)
+    }
+
+    /** Lets the background run show "Planning…" and "Plan ready" notifications. */
+    private fun askNotificationsOnce() {
+        if (askedNotifications) return
+        askedNotifications = true
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         hasAccess = hasFilesAccess(this)
@@ -91,6 +107,10 @@ class MainActivity : ComponentActivity() {
         )
         runCatching { startActivity(intent) }
             .onFailure { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+    }
+
+    private companion object {
+        const val ASKED_NOTIFICATIONS = "asked_notifications"
     }
 }
 
