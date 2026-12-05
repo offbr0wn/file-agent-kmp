@@ -1,6 +1,7 @@
 package dev.fileagent.app
 
 import android.content.Context
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -37,7 +38,15 @@ class AutoSortWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                 wm.cancelUniqueWork(NAME)
                 return
             }
-            val req = PeriodicWorkRequestBuilder<AutoSortWorker>(1, TimeUnit.DAYS).build()
+            // Once a day, while the phone is idle (not in use) and the battery isn't low,
+            // so the sort never competes with what the user is doing.
+            val constraints = Constraints.Builder()
+                .setRequiresDeviceIdle(true)
+                .setRequiresBatteryNotLow(true)
+                .build()
+            val req = PeriodicWorkRequestBuilder<AutoSortWorker>(1, TimeUnit.DAYS)
+                .setConstraints(constraints)
+                .build()
             wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
         }
     }

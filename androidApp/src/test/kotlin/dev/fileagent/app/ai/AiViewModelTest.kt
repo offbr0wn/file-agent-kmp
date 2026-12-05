@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -67,8 +68,12 @@ class AiViewModelTest {
         var status = LocalModelState()
         var started = false
         var removed = false
+        var checks = 0
 
-        override fun state() = status
+        override fun state(): LocalModelState {
+            checks++
+            return status
+        }
 
         override fun start() {
             started = true
@@ -211,5 +216,27 @@ class AiViewModelTest {
         assertTrue(local.removed)
         assertEquals(ModelStatus.None, vm.state.value.localModel.status)
         assertFalse(repo.active.value.hasKey)
+    }
+
+    @Test fun `the download check waits while the app is in the background`() {
+        local.status = LocalModelState(ModelStatus.Downloading)
+        val foreground = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val vm = AiViewModel(AiRepository(settings), local, dispatcher, foreground)
+        scope.advanceTimeBy(10_000)
+        assertEquals(0, local.checks)
+        foreground.value = true
+        scope.advanceTimeBy(2_500)
+        assertTrue(local.checks >= 2)
+        assertEquals(ModelStatus.Downloading, vm.state.value.localModel.status)
+        // Leaving the app again pauses it.
+        foreground.value = false
+        scope.advanceTimeBy(1_000)
+        val seen = local.checks
+        scope.advanceTimeBy(10_000)
+        assertEquals(seen, local.checks)
+        local.status = LocalModelState(ModelStatus.Ready)
+        foreground.value = true
+        scope.advanceUntilIdle()
+        assertEquals(ModelStatus.Ready, vm.state.value.localModel.status)
     }
 }

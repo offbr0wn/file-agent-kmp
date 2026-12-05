@@ -377,9 +377,28 @@ class AppGraph(context: Context) {
     /** The file manager's view of the saved places. */
     val filesRepository: FilesRepository = PlacesFilesRepository { placesFs() }
 
-    /** True while the screen is showing. Backups only run then. */
-    @Volatile var inForeground = false
+    /** True while the screen is showing. Backups and polling only run then. */
+    val foreground = kotlinx.coroutines.flow.MutableStateFlow(false)
+    var inForeground: Boolean
+        get() = foreground.value
+        set(v) {
+            foreground.value = v
+            if (v) unloadJob?.cancel() else unloadLocalModelLater()
+        }
     private var backupJob: kotlinx.coroutines.Job? = null
+    private var unloadJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * The on-phone model holds gigabytes of memory. Once the app has been out of sight for a
+     * minute, give it back. It loads again on the next on-phone reply.
+     */
+    private fun unloadLocalModelLater() {
+        unloadJob?.cancel()
+        unloadJob = appScope.launch {
+            kotlinx.coroutines.delay(60_000)
+            if (!inForeground) localLlm.unload()
+        }
+    }
 
     /** Uploads chat changes a few seconds after they stop, while the app is open. */
     fun backupSoon() {

@@ -13,11 +13,20 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Picking the AI: File Agent AI, your own key, or on the phone, and which model. */
-class AiViewModel(private val repo: AiRepository, private val local: LocalAi, private val io: CoroutineDispatcher = Dispatchers.IO) :
+class AiViewModel(
+    private val repo: AiRepository,
+    private val local: LocalAi,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** True while the app is on screen. The download check pauses while it isn't. */
+    private val foreground: StateFlow<Boolean> = MutableStateFlow(true),
+) :
     MviViewModel<AiState, AiIntent, Nothing>(AiState(active = repo.active.value)) {
     private val settings get() = repo.settings
 
@@ -111,6 +120,8 @@ class AiViewModel(private val repo: AiRepository, private val local: LocalAi, pr
         localJob?.cancel()
         localJob = viewModelScope.launch {
             while (true) {
+                // The download carries on by itself; only the progress check waits for the app.
+                foreground.first { it }
                 val st = withContext(io) { local.state() }
                 setState { copy(localModel = st) }
                 repo.setLocalReady(st.status == ModelStatus.Ready)
@@ -137,7 +148,7 @@ class AiViewModel(private val repo: AiRepository, private val local: LocalAi, pr
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val graph = AppGraph.get(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]!!)
-                AiViewModel(graph.aiRepository, GraphLocalAi(graph))
+                AiViewModel(graph.aiRepository, GraphLocalAi(graph), foreground = graph.foreground)
             }
         }
     }
