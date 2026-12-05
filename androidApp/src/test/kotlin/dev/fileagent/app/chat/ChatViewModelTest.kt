@@ -21,6 +21,7 @@ import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.fs.FileEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -45,6 +46,7 @@ class ChatViewModelTest {
 
     private class FakeSession : ChatSession {
         override val state = MutableStateFlow(RunState(places = listOf("Downloads")))
+        override val folderRequests = MutableSharedFlow<String>(extraBufferCapacity = 1)
         val sent = mutableListOf<String>()
         val quickPlans = mutableListOf<Plan>()
         val notes = mutableListOf<String>()
@@ -416,6 +418,14 @@ class ChatViewModelTest {
         vm.send(ChatIntent.ShowFiles(true))
         assertTrue(vm.state.value.showFiles)
         assertFalse(vm.state.value.busy)
+    }
+
+    @Test fun `the AI opening a folder switches to the Files tab there`() {
+        val vm = vm()
+        session.folderRequests.tryEmit("Download/Seal/Videos")
+        scope.advanceUntilIdle()
+        assertTrue(vm.state.value.showFiles)
+        assertEquals("Download/Seal/Videos", vm.state.value.filesStart)
     }
 
     @Test fun `a reply is reported`() {

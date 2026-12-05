@@ -59,6 +59,10 @@ class ChatViewModel(
         viewModelScope.launch { places.places.collect { p -> setState { copy(places = p) } } }
         // Undo is shared with the file manager.
         viewModelScope.launch { undoHistory.batches.collect { b -> setState { copy(undo = b) } } }
+        // The AI asked to take the user to a folder: switch to the Files tab there.
+        viewModelScope.launch {
+            session.folderRequests.collect { path -> onIntent(ChatIntent.ShowFiles(true, path)) }
+        }
         // Mirror the background chat into the screen state.
         viewModelScope.launch {
             session.state.collect { r ->

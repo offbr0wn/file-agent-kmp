@@ -49,4 +49,7 @@ sealed interface AgentEvent {
 
     /** The AI wants the user to see these files as pictures, to open them or pick some. */
     data class ShowFiles(val paths: List<String>, val title: String) : AgentEvent
+
+    /** The AI wants to take the user to this folder in the Files tab. "" is the Files home. */
+    data class OpenFolder(val path: String) : AgentEvent
 }

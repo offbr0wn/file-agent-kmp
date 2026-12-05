@@ -87,6 +87,29 @@ class FileAgentTest {
     }
 
     @Test
+    fun openFolderTakesTheUserToAFolderOrAFilesFolder() = runTest {
+        val fs = FakeFs(listOf("Download/Seal/Videos/a.mp4"))
+        val llm = ScriptedLlm(
+            listOf(
+                listOf(
+                    "open_folder" to mapOf("path" to "/Download/Seal/Videos/"),
+                    "open_folder" to mapOf("path" to "Download/Seal/Videos/a.mp4"),
+                    "open_folder" to mapOf("path" to "Download/Nope"),
+                ),
+                listOf("finish" to mapOf("summary" to "Opened")),
+            ),
+        )
+        val events = mutableListOf<AgentEvent>()
+        val plan = FileAgent(llm, fs).plan("take me to the folder") { events += it }
+        assertEquals(
+            listOf("Download/Seal/Videos", "Download/Seal/Videos"),
+            events.filterIsInstance<AgentEvent.OpenFolder>().map { it.path },
+        )
+        assertTrue(events.filterIsInstance<AgentEvent.Rejected>().any { "Download/Nope" in it.reason })
+        assertTrue(plan.actions.isEmpty())
+    }
+
+    @Test
     fun plansMissingFolderForAMove() = runTest {
         val fs = FakeFs(listOf("Download/a.pdf"))
         val llm = ScriptedLlm(

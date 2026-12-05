@@ -113,6 +113,13 @@ fun FilesRoute(
             nas.onIntent(NasIntent.CheckOnline)
         }
     }
+    // Files is already open and the AI asks for another folder: go there.
+    var lastStart by rememberSaveable { mutableStateOf(s.filesStart) }
+    LaunchedEffect(s.filesStart) {
+        val start = s.filesStart
+        if (start != null && start != lastStart) vm.onIntent(FilesIntent.OpenAt(start))
+        lastStart = start
+    }
     // Search and quick filters only look in the folders ticked for the chat.
     LaunchedEffect(s.chatPlaces) { vm.onIntent(FilesIntent.SetScope(s.chatPlaces)) }
     var showFolders by rememberSaveable { mutableStateOf(false) }
