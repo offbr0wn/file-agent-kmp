@@ -9,7 +9,6 @@ import com.google.android.play.core.appupdate.AppUpdateOptions
 import com.google.android.play.core.install.InstallException
 import com.google.android.play.core.install.InstallStateUpdatedListener
 import com.google.android.play.core.install.model.AppUpdateType
-import com.google.android.play.core.install.model.InstallErrorCode
 import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
 import io.sentry.Sentry
@@ -89,9 +88,9 @@ class Updater(private val context: Context) {
     private suspend fun playInfo(): AppUpdateInfo = try {
         manager.appUpdateInfo.await()
     } catch (e: InstallException) {
-        // Not installed from Play (sideloaded, or a test device with no Play account): Play can't
-        // update it, which is expected, so it isn't a crash report.
-        if (e.errorCode == InstallErrorCode.ERROR_APP_NOT_OWNED) error("Updates only work when File Agent is installed from Google Play")
+        // Not installed from Play, or no official Play Store (sideloaded, or a test device): Play
+        // can't update it, which is expected, so it isn't a crash report.
+        if (PlayUpdateErrors.isNotFromPlay(e.errorCode)) error("Updates only work when File Agent is installed from Google Play")
         // Anything else is sent to crash reports so a failing check can be traced (error code only, nothing personal).
         Sentry.captureException(e)
         error("Can't reach Google Play right now")

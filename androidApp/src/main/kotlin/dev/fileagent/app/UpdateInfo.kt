@@ -8,3 +8,16 @@ package dev.fileagent.app
 data class UpdateInfo(val build: Int, val notes: String = "", val url: String = "", val bytes: Long = 0, val ready: Boolean = false) {
     val version get() = "1.0.$build"
 }
+
+/**
+ * Play in-app update error codes that only mean "this copy can't be updated through Play":
+ * the app wasn't installed from Play for this account (-10), or the Play Store app is missing
+ * or isn't the official one (-9), as on sideloaded installs and Play's pre-launch test devices.
+ * They are expected, so they aren't crash reports. Values match Play's InstallErrorCode.
+ */
+object PlayUpdateErrors {
+    const val PLAY_STORE_NOT_FOUND = -9
+    const val APP_NOT_OWNED = -10
+
+    fun isNotFromPlay(errorCode: Int) = errorCode == APP_NOT_OWNED || errorCode == PLAY_STORE_NOT_FOUND
+}
