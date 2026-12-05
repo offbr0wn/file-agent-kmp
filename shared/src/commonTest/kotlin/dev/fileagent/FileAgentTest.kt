@@ -377,4 +377,12 @@ class FileAgentTest {
     fun unknownReplyStyleIsShort() {
         assertEquals(FileAgent.styleRules(FileAgent.SHORT), FileAgent.styleRules("whatever"))
     }
+
+    @Test
+    fun rootPlaceholdersFromSmallModelsMeanTheRoot() {
+        listOf("\"\"", "''", ".", "/", "./", " ", "<|\"|><|\"|>").forEach { assertEquals("", FileAgent.cleanArg(it), it) }
+        assertEquals("Download", FileAgent.cleanArg("<|\"|>Download<|\"|>"))
+        assertEquals("Download/cv.pdf", FileAgent.cleanArg(" Download/cv.pdf "))
+        assertTrue("\"\"" !in FileAgent.TOOLS.first { it.name == "list_dir" }.description)
+    }
 }

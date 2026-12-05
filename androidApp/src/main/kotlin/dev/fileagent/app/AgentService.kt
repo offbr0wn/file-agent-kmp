@@ -53,6 +53,8 @@ class AgentRunner(
     private val onNewMessage: (chatId: String) -> Unit = {},
     /** Called after a chat is saved or deleted (cloud backup uploads the change). */
     private val onChatsChanged: () -> Unit = {},
+    /** The text a failed run shows. The on-phone library's own error text is for Sentry, not for people. */
+    private val errorText: (Throwable) -> String = { it.message ?: it.toString() },
 ) {
     private val _state = MutableStateFlow(RunState(chats = store.list(), places = defaultPlaces()))
     val state: StateFlow<RunState> = _state
@@ -176,7 +178,7 @@ class AgentRunner(
                 agent.run(s, ::onEvent)
             }.onSuccess { plan -> finish(plan) }
                 .onFailure { err ->
-                    val msg = err.message ?: err.toString()
+                    val msg = errorText(err)
                     _state.update {
                         it.copy(
                             busy = false,

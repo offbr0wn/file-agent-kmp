@@ -126,6 +126,7 @@
     <string name="chat_get_plus_or_a_top">Get Plus or a top-up to keep chatting. Quick sort still works for free.</string>
     <string name="chat_get_plus_or_top_up">Get Plus or top up</string>
     <string name="chat_stopped">Stopped</string>
+    <string name="chat_local_ai_mixed_up">The on-phone AI got mixed up. Send your message again, or start a new chat.</string>
     <string name="chat_hide">Hide</string>
     <string name="chat_details">Details</string>
     <string name="chat_send_again_to_retry_or">Send again to retry, or</string>
