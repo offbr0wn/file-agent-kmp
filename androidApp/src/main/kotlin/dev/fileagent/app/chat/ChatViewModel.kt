@@ -1,5 +1,6 @@
 package dev.fileagent.app.chat
 
+import dev.fileagent.app.PlaceType
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -182,11 +183,11 @@ class ChatViewModel(
     }
 
     private fun togglePhoneFolder(folder: String) {
-        val existing = current.places.firstOrNull { it.type == "local" && it.localPath == folder }
+        val existing = current.places.firstOrNull { it.type == PlaceType.Local && it.localPath == folder }
         if (existing != null) {
             removePlace(existing.name)
         } else {
-            addPlace(PlaceConfig(name = folder.substringAfterLast('/'), type = "local", localPath = folder))
+            addPlace(PlaceConfig(name = folder.substringAfterLast('/'), type = PlaceType.Local, localPath = folder))
         }
     }
 

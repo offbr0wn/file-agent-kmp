@@ -1,5 +1,7 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.PlaceType
+import dev.fileagent.app.HostedPlan
 import android.net.Uri
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
@@ -368,7 +370,7 @@ private fun UsagePill(hosted: dev.fileagent.app.HostedState, onClick: () -> Unit
     }
     val label = when {
         left <= 0 -> stringResource(R.string.chat_get_more)
-        h.plan == "plus" -> stringResource(R.string.chat_plus_left, left)
+        h.plan == HostedPlan.Plus -> stringResource(R.string.chat_plus_left, left)
         else -> stringResource(R.string.chat_left, left)
     }
     val spoken = if (left <= 0) {
@@ -405,7 +407,7 @@ private fun Home(
     val c = LocalSui.current
     val place = s.chatPlaces.firstOrNull()
     val cfg = s.places.firstOrNull { it.name == place }
-    val nas = nasUi.state.found.filter { f -> s.places.none { it.type == "smb" && it.host == f.host } }
+    val nas = nasUi.state.found.filter { f -> s.places.none { it.type == PlaceType.Smb && it.host == f.host } }
     var connect by remember { mutableStateOf<FoundNas?>(null) }
 
     LaunchedEffect(Unit) { nasUi.onIntent(NasIntent.StartScan) }
@@ -429,7 +431,7 @@ private fun Home(
             ) {
                 Icon(
                     if (cfg?.type ==
-                        "smb"
+                        PlaceType.Smb
                     ) {
                         Icons.Outlined.Dns
                     } else {

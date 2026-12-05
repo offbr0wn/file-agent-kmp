@@ -15,6 +15,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+/** The hosted AI plan. [key] is what the server sends; anything else counts as free. */
+enum class HostedPlan(val key: String) {
+    Free("free"),
+    Plus("plus"),
+    ;
+
+    companion object {
+        fun from(key: String?) = entries.firstOrNull { it.key == key } ?: Free
+    }
+}
+
 /** What the File Agent AI server says about this person's account. */
 data class HostedState(
     val signedUp: Boolean = false,
@@ -23,7 +34,7 @@ data class HostedState(
     /** The Google email, kept on this phone only to show who is signed in. */
     val email: String = "",
     val loading: Boolean = false,
-    val plan: String = "free",
+    val plan: HostedPlan = HostedPlan.Free,
     val planUntil: Long = 0,
     val monthlyLeft: Int = 0,
     val packLeft: Int = 0,
@@ -82,7 +93,7 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
             signedUp = true,
             signedIn = o.optBoolean("signed_in"),
             email = prefs.getString(EMAIL_KEY, "") ?: "",
-            plan = o.optString("plan", "free"),
+            plan = HostedPlan.from(o.optString("plan")),
             planUntil = o.optLong("plan_until"),
             monthlyLeft = o.optInt("monthly_left"),
             packLeft = o.optInt("pack_left"),

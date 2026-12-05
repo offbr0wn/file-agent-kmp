@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.HostedPlan
 import android.net.Uri
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
@@ -121,7 +122,7 @@ internal fun SettingsScreen(
                     )
                     Text(
                         if (account.state.hosted.plan ==
-                            "plus"
+                            HostedPlan.Plus
                         ) {
                             stringResource(R.string.chat_plus_left, account.state.hosted.left)
                         } else {
@@ -137,14 +138,14 @@ internal fun SettingsScreen(
                     )
                     InkButton(
                         if (account.state.hosted.plan ==
-                            "plus"
+                            HostedPlan.Plus
                         ) {
                             stringResource(R.string.settings_manage)
                         } else {
                             stringResource(R.string.chat_get_plus_or_top_up)
                         },
                         {
-                            if (account.state.hosted.plan == "plus" &&
+                            if (account.state.hosted.plan == HostedPlan.Plus &&
                                 account.state.hosted.canManage &&
                                 activity != null
                             ) {
@@ -153,7 +154,7 @@ internal fun SettingsScreen(
                                 account.onIntent(AccountIntent.OpenUsage)
                             }
                         },
-                        arrow = account.state.hosted.plan != "plus",
+                        arrow = account.state.hosted.plan != HostedPlan.Plus,
                     )
                 }
             }
@@ -283,7 +284,7 @@ internal fun SettingsScreen(
                             oneLine = true,
                         )
                         ListDivider(inset = SuiSpace.pad)
-                        if (account.state.hosted.plan == "plus") {
+                        if (account.state.hosted.plan == HostedPlan.Plus) {
                             SettingRow(
                                 stringResource(R.string.plan_plan),
                                 stringResource(R.string.settings_plus_messages_left, account.state.hosted.left),
@@ -474,7 +475,7 @@ internal fun SettingsScreen(
 private fun BackupCard(account: AccountUi, onTurnOff: () -> Unit) {
     val c = LocalSui.current
     val b = account.state.backup
-    val plus = account.state.hosted.plan == "plus"
+    val plus = account.state.hosted.plan == HostedPlan.Plus
     val signedIn = account.state.hosted.signedIn
     val signInReason = stringResource(R.string.settings_sign_in_to_back_up_reason)
     ListCard {

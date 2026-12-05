@@ -44,12 +44,13 @@ Use `settings/` or `ai/` as the template.
 - **Screens are dumb.** They take state + `onIntent` (and, at most, a read-only lookup like `ChatUi.localFileFor`). No business logic, no repositories, no `AppGraph`.
 - **One ViewModel per feature.** Don't grow one ViewModel to cover several screens. If a feature needs another's data, share a repository, not a ViewModel.
 - **Long file work** goes through `data/FileWorkRunner` (foreground service), and undo goes through `data/UndoHistory`.
-- **Enums over strings** for any fixed set of values. Keep a `key` for what's saved so old preferences still load. Examples: `ThemeMode`, `ReplyStyle`, `ModelStatus` in `Choices.kt`.
+- **Enums over strings** for any fixed set of values. Keep a `key` for what's saved so old preferences still load. Examples: `ThemeMode`, `ReplyStyle`, `ModelStatus` in `Choices.kt`, `PlaceType`, `HostedPlan`, `MediaKind`. Still open: `ChatItem.kind`/`status` (saved in chat JSON, written by `AgentService`).
 - **All user-visible text lives in `res/values/strings.xml`.** That covers labels, dialogs, toasts and content descriptions.
   - Use `stringResource(R.string.x, args)` in composables and `pluralStringResource` for counts.
   - Text needed inside a click handler or coroutine is read into a `val` at the top of the composable first.
   - Name keys `<screen>_<meaning>`. Reuse an existing key for the same word.
   - Strings the code compares against (for example note text the chat parses) stay in code until they get a type.
+- **No user-visible text in ViewModels or data classes.** State carries facts (a percent, `failed`, a nullable server reason) and the screen picks the string. Examples: `Viewing.percent`, `UpdateStep.Failed`.
 - **Small files.** One screen or sheet per file in `ui/`. Shared widgets go in `ui/Theme.kt`.
 
 ## Tests

@@ -120,3 +120,50 @@ class PlacesBinStore(private val places: () -> Map<String, RootBackend>) : BinSt
         fun forGraph(graph: AppGraph) = PlacesBinStore { graph.loadPlaces().associate { it.name to graph.backendFor(it) } }
     }
 }
+
+/** The bins of the saved places, where deleted files wait for 7 days. Calls block. */
+interface Bin {
+    /** How many files are in the bins, and their size. */
+    fun count(): Pair<Int, Long>
+
+    fun empty()
+
+    /** Removes bin batches (named by the time they were binned) older than [maxAgeMillis]. */
+    fun purgeOlderThan(maxAgeMillis: Long, nowMillis: Long)
+}
+
+class PlacesBin(private val graph: AppGraph) : Bin {
+    private fun forEachBin(block: (RootBackend) -> Unit) = graph.loadPlaces().forEach { p ->
+        runCatching {
+            val b = graph.backendFor(p)
+            if (b.exists(BIN_FOLDER)) block(b)
+        }
+    }
+
+    override fun count(): Pair<Int, Long> {
+        var files = 0
+        var bytes = 0L
+        fun walk(b: RootBackend, path: String) {
+            b.list(path).forEach { e ->
+                if (e.isDir) {
+                    walk(b, e.path)
+                } else {
+                    files++
+                    bytes += e.sizeBytes
+                }
+            }
+        }
+        forEachBin { walk(it, BIN_FOLDER) }
+        return files to bytes
+    }
+
+    override fun empty() = forEachBin { it.delete(BIN_FOLDER) }
+
+    override fun purgeOlderThan(maxAgeMillis: Long, nowMillis: Long) {
+        val cutoff = nowMillis - maxAgeMillis
+        forEachBin { b ->
+            b.list(BIN_FOLDER).filter { it.isDir && (it.name.toLongOrNull() ?: Long.MAX_VALUE) < cutoff }
+                .forEach { runCatching { b.delete(it.path) } }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 package dev.fileagent.app.viewer
 
+import dev.fileagent.app.MediaKind
 import android.media.MediaDataSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -56,25 +57,27 @@ class ViewerViewModelTest {
     fun aPhoneFileOpensStraightAway() {
         repo.local["Phone/a.jpg"] = File("/sdcard/a.jpg")
         vm.onIntent(ViewerIntent.Open("Phone/a.jpg"))
-        assertEquals(Viewing("Phone/a.jpg", "a.jpg", "image", File("/sdcard/a.jpg")), viewing)
+        assertEquals(Viewing("Phone/a.jpg", "a.jpg", MediaKind.Image, File("/sdcard/a.jpg")), viewing)
     }
 
     @Test
     fun nasVideoStreamsWithoutLoading() {
         vm.onIntent(ViewerIntent.Open("NAS/clip.mp4"))
-        assertEquals(Viewing("NAS/clip.mp4", "clip.mp4", "video"), viewing)
+        assertEquals(Viewing("NAS/clip.mp4", "clip.mp4", MediaKind.Video), viewing)
     }
 
     @Test
     fun aNasFileLoadsWithProgressThenShows() = runTest(dispatcher) {
         repo.gate = CompletableDeferred()
         vm.onIntent(ViewerIntent.Open("NAS/doc.pdf"))
-        assertEquals("Loading", viewing?.loading)
+        assertEquals(true, viewing?.loading)
+        assertNull(viewing?.percent)
         advanceUntilIdle()
-        assertEquals("Loading 50%", viewing?.loading)
+        assertEquals(50, viewing?.percent)
         repo.gate!!.complete(Unit)
         advanceUntilIdle()
-        assertNull(viewing?.loading)
+        assertEquals(false, viewing?.loading)
+        assertNull(viewing?.percent)
         assertEquals(File("/cache/doc.pdf"), viewing?.file)
     }
 
@@ -83,6 +86,7 @@ class ViewerViewModelTest {
         repo.fail = "Too big to show here"
         vm.onIntent(ViewerIntent.Open("NAS/big.pdf"))
         advanceUntilIdle()
+        assertEquals(true, viewing?.failed)
         assertEquals("Too big to show here", viewing?.error)
         assertNull(viewing?.file)
     }

@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.HostedPlan
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -435,7 +436,7 @@ private fun HostedPanel(account: AccountUi) {
                     stringResource(R.string.ai_left),
                     size = 34,
                 )
-                if (h.plan == "plus") {
+                if (h.plan == HostedPlan.Plus) {
                     val until = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(h.planUntil * 1000))
                     Text(stringResource(R.string.ai_plus_renews, until), style = SuiType.labelSm, color = c.successDark)
                 }
@@ -449,7 +450,7 @@ private fun HostedPanel(account: AccountUi) {
             // Always tappable: a tap opens sign-in, the payment, or says why it can't (never nothing).
             val canPlus = activity != null
             val canTop = activity != null
-            if (h.plan != "plus") {
+            if (h.plan != HostedPlan.Plus) {
                 OrangePanel {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(

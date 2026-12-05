@@ -23,17 +23,17 @@ class MediaLook(private val fs: () -> PlacesFileSystem, private val localFile: (
 
     override suspend fun details(path: String): String? = withContext(Dispatchers.IO) {
         when (fileKind(path)) {
-            "video", "audio" -> withRetriever(path) { r -> mediaDetails(r, fileKind(path) == "video") }
-            "image" -> imageDetails(path)
+            MediaKind.Video, MediaKind.Audio -> withRetriever(path) { r -> mediaDetails(r, fileKind(path) == MediaKind.Video) }
+            MediaKind.Image -> imageDetails(path)
             else -> null
         }
     }
 
     override suspend fun look(path: String): List<FileAgent.ImageInput> = withContext(Dispatchers.IO) {
         when (fileKind(path)) {
-            "image" -> listOfNotNull(photo(path))
-            "video" -> withRetriever(path) { r -> frames(r) }.orEmpty()
-            "audio" -> withRetriever(path) { r -> listOfNotNull(r.embeddedPicture?.let { decodeScaled(it) }?.let(::jpeg)) }.orEmpty()
+            MediaKind.Image -> listOfNotNull(photo(path))
+            MediaKind.Video -> withRetriever(path) { r -> frames(r) }.orEmpty()
+            MediaKind.Audio -> withRetriever(path) { r -> listOfNotNull(r.embeddedPicture?.let { decodeScaled(it) }?.let(::jpeg)) }.orEmpty()
             else -> emptyList()
         }
     }

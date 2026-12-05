@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.PlaceType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,7 +69,7 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var page by remember { mutableStateOf("list") } // list, phone, nas
     var connect by remember { mutableStateOf<FoundNas?>(null) }
-    val nas = nasUi.state.found.filter { f -> s.places.none { it.type == "smb" && it.host == f.host } }
+    val nas = nasUi.state.found.filter { f -> s.places.none { it.type == PlaceType.Smb && it.host == f.host } }
 
     LaunchedEffect(Unit) { nasUi.onIntent(NasIntent.StartScan) }
     DisposableEffect(Unit) { onDispose { nasUi.onIntent(NasIntent.StopScan) } }
@@ -112,7 +113,7 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
                         )
                     }
                     // A NAS that is off, or on another network, is hidden unless this chat uses it.
-                    fun offline(p: PlaceConfig) = p.type == "smb" && p.host in nasUi.state.offline
+                    fun offline(p: PlaceConfig) = p.type == PlaceType.Smb && p.host in nasUi.state.offline
                     val shownPlaces = s.places.filter { !offline(it) || it.name in s.chatPlaces }
                     val hidden = s.places.size - shownPlaces.size
                     if (shownPlaces.isNotEmpty()) {
@@ -124,7 +125,7 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
                                 PlainRow(
                                     p.name,
                                     if (offline(p)) stringResource(R.string.folders_offline_not_on_this_network) else p.description,
-                                    leading = { IconTile(if (p.type == "smb") Icons.Outlined.Dns else Icons.Outlined.PhoneAndroid) },
+                                    leading = { IconTile(if (p.type == PlaceType.Smb) Icons.Outlined.Dns else Icons.Outlined.PhoneAndroid) },
                                     onClick = { chat.onIntent(ChatIntent.ToggleChatPlace(p.name)) },
                                     trailing = { RoundTick(on) },
                                 )
@@ -300,7 +301,7 @@ internal fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: 
         val server = nas.state.serverName ?: name.trim().takeIf { !isAddress && it != "NAS" }.orEmpty()
         chosen.forEach { share ->
             // Folders are called by their share name. Add the NAS name only if that name is taken.
-            val clash = s.places.any { it.name == share && !(it.type == "smb" && it.host == host.trim() && it.share == share) }
+            val clash = s.places.any { it.name == share && !(it.type == PlaceType.Smb && it.host == host.trim() && it.share == share) }
             val placeName = if (clash) "${server.ifBlank { host.trim() }} $share" else share
             error = ChatViewModel.placeProblem(placeName)
             if (error != null) return
@@ -308,7 +309,7 @@ internal fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: 
                 ChatIntent.AddPlace(
                     PlaceConfig(
                         name = placeName,
-                        type = "smb",
+                        type = PlaceType.Smb,
                         host = host.trim(),
                         share = share,
                         user = user.trim(),
@@ -467,7 +468,7 @@ private fun PhoneFolderPicker(chat: ChatUi, onAdded: () -> Unit) {
             stringResource(R.string.folders_all_folders_app_data_stays),
             leading = { IconTile(Icons.Outlined.PhoneAndroid) },
             onClick = {
-                chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = "Phone", type = "local", localPath = "")))
+                chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = "Phone", type = PlaceType.Local, localPath = "")))
                 onAdded()
             },
             trailing = { Icon(Icons.Outlined.Add, null, tint = c.textSoft) },
@@ -477,7 +478,7 @@ private fun PhoneFolderPicker(chat: ChatUi, onAdded: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             PillButton(stringResource(R.string.settings_add), {
                 val path = custom.trim().trim('/')
-                chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = path.substringAfterLast('/'), type = "local", localPath = path)))
+                chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = path.substringAfterLast('/'), type = PlaceType.Local, localPath = path)))
                 onAdded()
             }, small = true, enabled = custom.isNotBlank())
         }
@@ -487,7 +488,7 @@ private fun PhoneFolderPicker(chat: ChatUi, onAdded: () -> Unit) {
                 null,
                 leading = { IconTile(Icons.Outlined.Folder) },
                 onClick = {
-                    chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = folder, type = "local", localPath = folder)))
+                    chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = folder, type = PlaceType.Local, localPath = folder)))
                     onAdded()
                 },
                 trailing = { Icon(Icons.Outlined.Add, null, tint = c.textSoft) },

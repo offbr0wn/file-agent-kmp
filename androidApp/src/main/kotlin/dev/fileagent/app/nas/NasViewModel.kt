@@ -1,5 +1,6 @@
 package dev.fileagent.app.nas
 
+import dev.fileagent.app.PlaceType
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -54,20 +55,20 @@ class NasViewModel(
      * network can be hidden. Also learns a NAS's name the first time it is reachable.
      */
     private fun checkOnline() {
-        val hosts = places.places.value.filter { it.type == "smb" && it.host.isNotBlank() }.map { it.host }.distinct()
+        val hosts = places.places.value.filter { it.type == PlaceType.Smb && it.host.isNotBlank() }.map { it.host }.distinct()
         if (hosts.isEmpty()) return
         viewModelScope.launch {
             val up = withContext(io) { hosts.associateWith { repo.reachable(it) } }
             setState { copy(offline = up.filterValues { ok -> !ok }.keys) }
             val unnamed = places.places.value.filter {
-                it.type == "smb" && it.server.isBlank() && up[it.host] == true
+                it.type == PlaceType.Smb && it.server.isBlank() && up[it.host] == true
             }.map { it.host }.distinct()
             if (unnamed.isEmpty()) return@launch
             val names = withContext(io) { unnamed.associateWith { repo.nameOf(it) } }
             if (names.values.any { it != null }) {
                 places.set(
                     places.places.value.map { p ->
-                        names[p.host]?.takeIf { p.type == "smb" && p.server.isBlank() }?.let { p.copy(server = it) } ?: p
+                        names[p.host]?.takeIf { p.type == PlaceType.Smb && p.server.isBlank() }?.let { p.copy(server = it) } ?: p
                     },
                 )
             }

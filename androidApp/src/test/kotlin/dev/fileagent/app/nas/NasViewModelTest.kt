@@ -1,5 +1,6 @@
 package dev.fileagent.app.nas
 
+import dev.fileagent.app.PlaceType
 import dev.fileagent.app.FoundNas
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.ShareLookup
@@ -52,9 +53,9 @@ class NasViewModelTest {
     private val nas = FakeNas()
     private var saved: List<PlaceConfig>? = null
     private val start = listOf(
-        PlaceConfig(name = "Phone", type = "local"),
-        PlaceConfig(name = "Photos", type = "smb", host = "10.0.0.2"),
-        PlaceConfig(name = "Backup", type = "smb", host = "10.0.0.3", server = "OLD"),
+        PlaceConfig(name = "Phone", type = PlaceType.Local),
+        PlaceConfig(name = "Photos", type = PlaceType.Smb, host = "10.0.0.2"),
+        PlaceConfig(name = "Backup", type = PlaceType.Smb, host = "10.0.0.3", server = "OLD"),
     )
     private val places = PlacesRepository({ start }, { saved = it })
     private lateinit var vm: NasViewModel
@@ -113,5 +114,12 @@ class NasViewModelTest {
         scope.advanceUntilIdle()
         assertEquals("Wrong password", state.error)
         assertNull(state.shares)
+    }
+
+    @Test
+    fun placeTypeKeysDontChange() {
+        // places.json from older builds saved these strings.
+        assertEquals(listOf("local", "smb"), PlaceType.entries.map { it.key })
+        assertEquals(PlaceType.Local, PlaceType.from("something new"))
     }
 }
