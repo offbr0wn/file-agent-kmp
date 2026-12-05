@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import dev.fileagent.app.AppFont
 import dev.fileagent.app.ChatItem
 import dev.fileagent.app.ChatKind
 import dev.fileagent.app.ChatStatus
@@ -47,14 +48,25 @@ class ComponentSnapshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun snap(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
+    private fun snap(name: String, dark: Boolean = false, font: AppFont = AppFont.Original, content: @Composable () -> Unit) {
         compose.setContent {
-            SuiTheme(if (dark) ThemeMode.Dark else ThemeMode.Light) {
+            SuiTheme(if (dark) ThemeMode.Dark else ThemeMode.Light, font) {
                 Surface { Column { content() } }
             }
         }
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
+
+    @Test
+    fun fontPicker() = snap("font_picker") { FontPicker(AppFont.Original, onPick = {}) }
+
+    @Test
+    fun fontPickerNunitoDark() = snap("font_picker_nunito_dark", dark = true, font = AppFont.Nunito) {
+        FontPicker(AppFont.Nunito, onPick = {})
+    }
+
+    @Test
+    fun chatBubblesManrope() = snap("chat_bubbles_manrope", font = AppFont.Manrope) { BubblePair() }
 
     @Test
     fun onboardingAccess() = snap("onboarding_access") {

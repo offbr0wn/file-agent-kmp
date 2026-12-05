@@ -591,6 +591,11 @@ class AppGraph(context: Context) {
         get() = ThemeMode.from(prefs.getString("theme", null))
         set(v) = prefs.edit().putString("theme", v.key).apply()
 
+    /** The app's font. Nothing saved means Original, the phone's own font. */
+    var font: AppFont
+        get() = AppFont.from(prefs.getString("font", null))
+        set(v) = prefs.edit().putString("font", v.key).apply()
+
     /** False until the first-run guide is finished. People who used the app before it existed skip it. */
     var onboarded: Boolean
         get() = prefs.getBoolean("onboarded", prefs.contains("places") || prefs.contains("last_chat_places"))

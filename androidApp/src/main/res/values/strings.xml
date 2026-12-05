@@ -9,6 +9,24 @@
     <string name="theme_dark">Dark</string>
     <string name="text_size">Text size</string>
     <string name="ai_replies">AI replies</string>
+    <string name="font">Font</string>
+    <string name="font_sheet_note">Changes the text everywhere in the app</string>
+    <string name="font_preview_ask">Tidy my downloads</string>
+    <string name="font_preview_reply">Moved 24 files into 4 folders. Photos, PDFs, Music and Apps.</string>
+    <string name="font_default_tag">Default</string>
+    <string name="font_easy_tag">Easy to read</string>
+    <string name="font_original">Original</string>
+    <string name="font_original_note">The app\'s first look</string>
+    <string name="font_manrope">Manrope</string>
+    <string name="font_manrope_note">Modern and crisp</string>
+    <string name="font_inter">Inter</string>
+    <string name="font_inter_note">Clean and neutral</string>
+    <string name="font_nunito">Nunito</string>
+    <string name="font_nunito_note">Round and friendly</string>
+    <string name="font_space_grotesk">Space Grotesk</string>
+    <string name="font_space_grotesk_note">Bold, a bit techy</string>
+    <string name="font_atkinson">Atkinson Hyperlegible</string>
+    <string name="font_atkinson_note">Big, clear letters</string>
     <string name="reply_short">Short and simple</string>
     <string name="reply_detailed">More detail</string>
 

@@ -507,7 +507,7 @@ private fun FooterButton(
 private val UserBubbleShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp)
 
 /** File Agent's reply: a card bubble with its top-left corner tucked in, under the logo. */
-private val ReplyBubbleShape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
+internal val ReplyBubbleShape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
 
 /** The reply as plain words (no ** marks or block lines), for reading aloud and copying. */
 private fun plainText(text: String) = ReplyBlocks.plain(text)
@@ -821,7 +821,7 @@ internal fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> 
         OrangePanel {
             Text(
                 stringResource(R.string.chat_out_of_messages),
-                style = TextStyle(fontFamily = Manrope, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
+                style = TextStyle(fontFamily = SuiType.family, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
                 color = Ink,
             )
             Text(stringResource(R.string.chat_get_plus_or_a_top), style = SuiType.body, color = Ink)

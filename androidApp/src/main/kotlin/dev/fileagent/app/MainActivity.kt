@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
             // Ask after the first-run guide, not over its first screen, and only once per app open
             // (turning the phone used to ask again).
             LaunchedEffect(prefs.onboarded) { if (prefs.onboarded) askNotificationsOnce() }
-            SuiTheme(prefs.theme) {
+            SuiTheme(prefs.theme, prefs.font) {
                 AgentScreen(chatVm = chat, hasAccess = hasAccess, onGrantAccess = ::requestAllFilesAccess, settingsVm = settings)
             }
         }

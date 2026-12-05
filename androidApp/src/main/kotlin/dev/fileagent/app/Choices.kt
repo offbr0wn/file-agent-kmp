@@ -25,5 +25,20 @@ enum class ReplyStyle(val key: String, @StringRes val label: Int) {
     }
 }
 
+/** The app's font, picked in Settings. [key] is what's saved. Original is the phone's own font. */
+enum class AppFont(val key: String, @StringRes val label: Int, @StringRes val note: Int) {
+    Original("original", R.string.font_original, R.string.font_original_note),
+    Manrope("manrope", R.string.font_manrope, R.string.font_manrope_note),
+    Inter("inter", R.string.font_inter, R.string.font_inter_note),
+    Nunito("nunito", R.string.font_nunito, R.string.font_nunito_note),
+    SpaceGrotesk("space_grotesk", R.string.font_space_grotesk, R.string.font_space_grotesk_note),
+    Atkinson("atkinson", R.string.font_atkinson, R.string.font_atkinson_note),
+    ;
+
+    companion object {
+        fun from(key: String?) = entries.firstOrNull { it.key == key } ?: Original
+    }
+}
+
 /** Where the on-phone model download stands. */
 enum class ModelStatus { None, Downloading, Ready, Failed }
