@@ -1,5 +1,7 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,7 +90,8 @@ internal fun PlanCard(
     }
 
     val places = rows.mapNotNull { it.value.destination() }.distinct().size
-    Column(Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card)) {
+    // Show more / fewer opens and closes smoothly instead of jumping.
+    Column(Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).animateContentSize(tween(SuiMotion.MOVE, easing = SuiMotion.Ease))) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionLabel(stringResource(R.string.plan_the_plan))
             BoldHeadline(

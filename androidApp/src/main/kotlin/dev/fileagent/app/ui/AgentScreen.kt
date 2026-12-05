@@ -62,11 +62,14 @@ private const val FADE_OUT_MS = 80
 
 /**
  * Chat and Files slide a short way towards the tab you tapped (Files sits to the right of Chat)
- * while they cross-fade. Every other change is an instant cut, as before.
- * With the phone's "Remove animations" setting on, Compose skips straight to the end.
+ * while they cross-fade. Settings pushes in from the right over either tab and slides back out.
+ * The first-run screens still cut. With the phone's "Remove animations" setting on, Compose
+ * skips straight to the end.
  */
 private fun pageTransition(from: Screen, to: Screen): ContentTransform {
     val tabs = setOf(Screen.Chat, Screen.Files)
+    if (to == Screen.Settings && from in tabs) return pushTransition(forward = true)
+    if (from == Screen.Settings && to in tabs) return pushTransition(forward = false)
     if (from !in tabs || to !in tabs) return EnterTransition.None togetherWith ExitTransition.None
     val dir = if (to == Screen.Files) 1 else -1
     val nudge = { width: Int -> (width * 0.08f).toInt().coerceAtMost(96) }

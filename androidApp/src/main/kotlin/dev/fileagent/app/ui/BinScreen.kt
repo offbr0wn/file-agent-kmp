@@ -102,7 +102,7 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
                         Text(stringResource(R.string.bin_intro), style = SuiType.bodySm, color = c.textSub)
                     }
                 }
-                items(groups, key = { it.deletedAtMillis }) { g -> BinGroupCard(g, s, bin, localFileFor) }
+                items(groups, key = { it.deletedAtMillis }) { g -> Box(softItemModifier()) { BinGroupCard(g, s, bin, localFileFor) } }
             }
         }
         s.note?.let { BinNoteBar(it) { bin.onIntent(BinIntent.HideNote) } }

@@ -1,6 +1,18 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -41,6 +53,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
 /**
@@ -143,3 +156,39 @@ fun SkeletonRows(count: Int = 6, modifier: Modifier = Modifier, inset: Dp = 14.d
         }
     }
 }
+
+/**
+ * Going deeper (Settings, a folder, the Bin): the new screen slides in from the right while the
+ * one behind drifts a little left and dims. Going back plays it in reverse, with the leaving
+ * screen on top.
+ */
+fun pushTransition(forward: Boolean): ContentTransform {
+    val slide = tween<IntOffset>(SuiMotion.PAGE, easing = SuiMotion.Ease)
+    val fade = tween<Float>(SuiMotion.PAGE, easing = SuiMotion.Ease)
+    return if (forward) {
+        slideInHorizontally(slide) { it } togetherWith
+            (slideOutHorizontally(slide) { -it / 4 } + fadeOut(fade, targetAlpha = 0.5f))
+    } else {
+        (slideInHorizontally(slide) { -it / 4 } + fadeIn(fade, initialAlpha = 0.5f)) togetherWith
+            slideOutHorizontally(slide) { it }
+    }.apply { targetContentZIndex = if (forward) 1f else -1f }
+}
+
+/** A screen laid over another (the Bin over Settings) slides in from the right and back out. */
+val PushEnter: EnterTransition = slideInHorizontally(tween(SuiMotion.PAGE, easing = SuiMotion.Ease)) { it }
+val PushExit: ExitTransition = slideOutHorizontally(tween(SuiMotion.PAGE, easing = SuiMotion.Ease)) { it }
+
+/** Something opening inside a screen (steps, details): grows open and fades in. */
+val OpenEnter: EnterTransition = expandVertically(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)) + fadeIn(tween(SuiMotion.FADE))
+val OpenExit: ExitTransition = shrinkVertically(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)) + fadeOut(tween(SuiMotion.FADE))
+
+/** List rows fade in when added, fold away when removed, and the rest slide into place. */
+fun LazyItemScope.softItemModifier(): Modifier = Modifier.animateItem(
+    fadeInSpec = tween(SuiMotion.MOVE, easing = LinearEasing),
+    placementSpec = tween(SuiMotion.MOVE, easing = SuiMotion.Ease),
+    fadeOutSpec = tween(SuiMotion.FADE, easing = LinearEasing),
+)
+
+/** [LazyListScope.item] whose row animates in and out with [softItemModifier]. */
+fun LazyListScope.softItem(key: Any, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) =
+    item(key = key, contentType = contentType) { Box(softItemModifier()) { content() } }
