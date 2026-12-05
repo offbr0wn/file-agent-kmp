@@ -1,5 +1,6 @@
 package dev.fileagent.app.chat
 
+import dev.fileagent.app.ChatStatus
 import dev.fileagent.app.PlaceType
 import dev.fileagent.agent.ExecutionResult
 import dev.fileagent.agent.Plan
@@ -47,7 +48,7 @@ class ChatViewModelTest {
         val sent = mutableListOf<String>()
         val quickPlans = mutableListOf<Plan>()
         val notes = mutableListOf<String>()
-        var done: Pair<String, String>? = null
+        var done: Pair<ChatStatus, String>? = null
 
         override fun newChat() = state.update { RunState(places = it.places) }
 
@@ -61,11 +62,11 @@ class ChatViewModelTest {
             sent += text
         }
 
-        var noteStatus = ""
+        var undoAt: Long? = null
 
-        override fun planDone(outcome: String, note: String, noteStatus: String) {
+        override fun planDone(outcome: ChatStatus, note: String, undoAt: Long?) {
             done = outcome to note
-            this.noteStatus = noteStatus
+            this.undoAt = undoAt
             state.update { it.copy(plan = null) }
         }
 
@@ -296,7 +297,7 @@ class ChatViewModelTest {
         vm.send(ChatIntent.Toggle(0)) // the folder is kept anyway
         vm.send(ChatIntent.ApplyPlan)
         assertEquals(listOf(plan.actions[0], plan.actions[1]), files.applied?.actions)
-        assertEquals("applied" to "Moved 1", session.done)
+        assertEquals(ChatStatus.Applied to "Moved 1", session.done)
         assertNull(vm.state.value.applying)
         assertEquals(1, vm.state.value.undo.size)
 
@@ -327,13 +328,13 @@ class ChatViewModelTest {
         session.showQuickPlan("tidy", Plan("tidy", "Tidy", listOf(PlannedAction.Move("Downloads/a", "Downloads/A/a", "x"))))
         scope.advanceUntilIdle()
         vm.send(ChatIntent.ApplyPlan)
-        assertEquals(undoTag(1), session.noteStatus)
-        assertEquals(1L, undoableChange(session.noteStatus, vm.state.value.undo))
+        assertEquals(1L, session.undoAt)
+        assertEquals(1L, undoableChange(session.undoAt, vm.state.value.undo))
 
         // Something newer (e.g. a change in Files) hides it, and a stale tap does nothing.
         undo.add(UndoBatch("files", 2, listOf(PlannedAction.Move("Downloads/b", "Downloads/c", "x"))))
         scope.advanceUntilIdle()
-        assertNull(undoableChange(session.noteStatus, vm.state.value.undo))
+        assertNull(undoableChange(session.undoAt, vm.state.value.undo))
         vm.send(ChatIntent.UndoChange(1))
         assertNull(files.undone)
 
@@ -342,7 +343,7 @@ class ChatViewModelTest {
         vm.send(ChatIntent.UndoChange(1))
         assertEquals(1L, files.undone?.appliedAtMillis)
         assertTrue(vm.state.value.undo.isEmpty())
-        assertNull(undoableChange(session.noteStatus, vm.state.value.undo))
+        assertNull(undoableChange(session.undoAt, vm.state.value.undo))
     }
 
     @Test fun `a plan that changed nothing is not offered for undo`() {

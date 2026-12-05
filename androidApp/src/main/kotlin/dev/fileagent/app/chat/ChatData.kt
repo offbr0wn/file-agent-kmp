@@ -1,5 +1,6 @@
 package dev.fileagent.app.chat
 
+import dev.fileagent.app.ChatStatus
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -31,8 +32,8 @@ interface ChatSession {
 
     fun send(text: String, images: List<String>)
 
-    /** [noteStatus] is saved on the result note, e.g. [undoTag] so its change can be undone from it. */
-    fun planDone(outcome: String, note: String, noteStatus: String = "")
+    /** [outcome] is [ChatStatus.Applied] or [ChatStatus.Discarded]. [undoAt] goes on the result note, so its change can be undone from it. */
+    fun planDone(outcome: ChatStatus, note: String, undoAt: Long? = null)
 
     fun setPicked(index: Int, picked: List<String>)
 
@@ -56,7 +57,7 @@ class RunnerSession(private val runner: AgentRunner) : ChatSession {
         runner.send(text, images)
     }
 
-    override fun planDone(outcome: String, note: String, noteStatus: String) = runner.planDone(outcome, note, noteStatus)
+    override fun planDone(outcome: ChatStatus, note: String, undoAt: Long?) = runner.planDone(outcome, note, undoAt)
 
     override fun setPicked(index: Int, picked: List<String>) = runner.setPicked(index, picked)
 

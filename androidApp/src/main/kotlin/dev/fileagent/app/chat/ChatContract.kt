@@ -109,11 +109,5 @@ sealed interface ChatIntent {
     data class TestPlace(val place: PlaceConfig) : ChatIntent
 }
 
-/** The status saved on a result note, so the chat can offer Undo on it while it's the newest change. */
-fun undoTag(appliedAtMillis: Long) = "undo:$appliedAtMillis"
-
-/** The change a result note can undo: its tag matches the newest change in [undo]. Null if none. */
-fun undoableChange(noteStatus: String, undo: List<UndoBatch>): Long? {
-    val at = noteStatus.removePrefix("undo:").takeIf { noteStatus.startsWith("undo:") }?.toLongOrNull() ?: return null
-    return at.takeIf { undo.lastOrNull()?.appliedAtMillis == it }
-}
+/** The change a result note can undo: its [undoAt] is the newest change in [undo]. Null if none. */
+fun undoableChange(undoAt: Long?, undo: List<UndoBatch>): Long? = undoAt?.takeIf { undo.lastOrNull()?.appliedAtMillis == it }
