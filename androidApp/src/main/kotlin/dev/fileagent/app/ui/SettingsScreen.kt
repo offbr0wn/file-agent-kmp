@@ -104,318 +104,320 @@ internal fun SettingsScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     val activity = LocalContext.current.findActivity()
     val (files, bytes) = settings.state.bin ?: (0 to 0L)
-    if (showBin) {
-        BinRoute(chat.localFileFor) {
-            showBin = false
-            settings.onIntent(SettingsIntent.CountBin)
-        }
-        return
-    }
     BackHandler { chat.onIntent(ChatIntent.ShowSettings(false)) }
 
-    Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(Icons.Outlined.ArrowBack, stringResource(R.string.settings_back)) { chat.onIntent(ChatIntent.ShowSettings(false)) }
-        }
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = SuiSpace.page, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(SuiSpace.section),
-        ) {
-            BoldHeadline(stringResource(R.string.chat_settings), "", size = 40)
-            // Your plan, front and centre.
-            if (s.provider == Provider.Hosted && account.state.hosted.signedUp) {
-                OrangePanel {
-                    Text(
-                        stringResource(R.string.settings_your_plan),
-                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
-                        color = Ink.copy(alpha = 0.7f),
-                    )
-                    Text(
-                        if (account.state.hosted.plan ==
-                            HostedPlan.Plus
-                        ) {
-                            stringResource(R.string.chat_plus_left, account.state.hosted.left)
-                        } else {
-                            stringResource(R.string.settings_messages_left, account.state.hosted.left)
-                        },
-                        style = TextStyle(
-                            fontSize = 26.sp,
-                            lineHeight = 30.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.5).sp,
-                        ),
-                        color = Ink,
-                    )
-                    InkButton(
-                        if (account.state.hosted.plan ==
-                            HostedPlan.Plus
-                        ) {
-                            stringResource(R.string.settings_manage)
-                        } else {
-                            stringResource(R.string.chat_get_plus_or_top_up)
-                        },
-                        {
-                            if (account.state.hosted.plan == HostedPlan.Plus &&
-                                account.state.hosted.canManage &&
-                                activity != null
-                            ) {
-                                account.onIntent(AccountIntent.ManageSubscription)
-                            } else {
-                                account.onIntent(AccountIntent.OpenUsage)
-                            }
-                        },
-                        arrow = account.state.hosted.plan != HostedPlan.Plus,
-                    )
-                }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
+            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(Icons.Outlined.ArrowBack, stringResource(R.string.settings_back)) { chat.onIntent(ChatIntent.ShowSettings(false)) }
             }
-            Column {
-                SectionLabel(stringResource(R.string.settings_ai_optional))
-                ListCard {
-                    SettingRow(stringResource(R.string.settings_ai), s.provider.label) { showKey = true }
-                    ListDivider(inset = SuiSpace.pad)
-                    if (s.provider != Provider.Hosted) SettingRow(stringResource(R.string.settings_model), s.modelName) { showKey = true }
-                    ListDivider(inset = SuiSpace.pad)
-                    if (s.provider == Provider.Hosted) {
-                        SettingRow(
-                            stringResource(R.string.settings_messages_left_label),
-                            if (account.state.hosted.signedUp) "${account.state.hosted.left}" else "",
-                        ) {
-                            showKey =
-                                true
-                        }
-                    } else if (s.provider == Provider.Local) {
-                        SettingRow(
-                            stringResource(R.string.model_file),
-                            when (ai.state.localModel.status) {
-                                ModelStatus.Ready -> stringResource(R.string.model_ready)
-                                ModelStatus.Downloading -> stringResource(R.string.model_percent, ai.state.localModel.percent)
-                                else -> stringResource(R.string.model_not_downloaded)
-                            },
-                        ) {
-                            showKey =
-                                true
-                        }
-                    } else {
-                        SettingRow(
-                            stringResource(R.string.settings_api_key),
-                            if (s.hasApiKey) stringResource(R.string.settings_saved) else stringResource(R.string.settings_not_set),
-                        ) {
-                            showKey =
-                                true
-                        }
-                    }
-                }
-                Text(
-                    stringResource(R.string.settings_needed_for_chat_quick_sort),
-                    style = SuiType.bodySm,
-                    color = c.textSoft,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-                )
-            }
-            Column {
-                SectionLabel(stringResource(R.string.look_and_feel))
-                ListCard {
-                    Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                        Text(stringResource(R.string.theme), style = SuiType.body, color = c.text)
-                        Segmented(ThemeMode.entries, settings.state.theme, {
-                            stringResource(it.label)
-                        }) { settings.onIntent(SettingsIntent.SetTheme(it)) }
-                    }
-                    ListDivider(inset = SuiSpace.pad)
-                    Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                        Text(stringResource(R.string.text_size), style = SuiType.body, color = c.text)
-                        Segmented(listOf(1f, 1.15f, 1.3f), settings.state.textScale, {
-                            if (it <
-                                1.1f
-                            ) {
-                                stringResource(R.string.text_size_a)
-                            } else if (it < 1.2f) {
-                                stringResource(R.string.text_size_a_plus)
-                            } else {
-                                stringResource(R.string.text_size_a_plus_plus)
-                            }
-                        }) { settings.onIntent(SettingsIntent.SetTextScale(it)) }
-                    }
-                    ListDivider(inset = SuiSpace.pad)
-                    Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                        Text(stringResource(R.string.ai_replies), style = SuiType.body, color = c.text)
-                        Segmented(ReplyStyle.entries, settings.state.replyStyle, {
-                            stringResource(it.label)
-                        }) { settings.onIntent(SettingsIntent.SetReplyStyle(it)) }
-                    }
-                }
-            }
-            Column {
-                SectionLabel(stringResource(R.string.settings_storage))
-                ListCard {
-                    SettingRow(stringResource(R.string.settings_folders), "${s.places.size}") { showFolders = true }
-                    ListDivider(inset = SuiSpace.pad)
-                    SettingRow(
-                        stringResource(R.string.settings_bin),
-                        if (settings.state.bin ==
-                            null
-                        ) {
-                            ""
-                        } else if (files == 0) {
-                            stringResource(R.string.settings_empty)
-                        } else {
-                            stringResource(R.string.settings_files, files, sizeLabel(bytes))
-                        },
-                    ) { showBin = true }
-                    ListDivider(inset = SuiSpace.pad)
-                    SettingRow(stringResource(R.string.settings_clear_bin_after), stringResource(R.string.settings_7_days), chevron = false)
-                    ListDivider(inset = SuiSpace.pad)
-                    SettingRow(
-                        stringResource(R.string.settings_empty_bin_now),
-                        "",
-                        chevron = false,
-                        color = c.errorDark,
-                        enabled =
-                        files > 0,
-                    ) { confirmBin = true }
-                }
-            }
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionLabel(stringResource(R.string.settings_account))
-                    // Plan and messages are being fetched: a small spinner rather than stale numbers in silence.
-                    if (account.state.hosted.loading) {
-                        Spacer(Modifier.width(8.dp))
-                        Box(Modifier.padding(bottom = SuiSpace.inner)) { Spinner(c.textSoft, 12.dp) }
-                    }
-                }
-                ListCard {
-                    if (account.state.hosted.signedIn) {
-                        SettingRow(
-                            stringResource(R.string.settings_signed_in),
-                            account.state.hosted.email.ifBlank {
-                                if (account.state.usesEmailSignIn) {
-                                    stringResource(
-                                        R.string.settings_email,
-                                    )
-                                } else {
-                                    stringResource(R.string.settings_google)
-                                }
-                            },
-                            chevron = false,
-                            oneLine = true,
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = SuiSpace.page, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(SuiSpace.section),
+            ) {
+                BoldHeadline(stringResource(R.string.chat_settings), "", size = 40)
+                // Your plan, front and centre.
+                if (s.provider == Provider.Hosted && account.state.hosted.signedUp) {
+                    OrangePanel {
+                        Text(
+                            stringResource(R.string.settings_your_plan),
+                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+                            color = Ink.copy(alpha = 0.7f),
                         )
-                        ListDivider(inset = SuiSpace.pad)
-                        if (account.state.hosted.plan == HostedPlan.Plus) {
-                            SettingRow(
-                                stringResource(R.string.plan_plan),
-                                stringResource(R.string.settings_plus_messages_left, account.state.hosted.left),
-                                chevron = false,
-                            )
-                            if (account.state.hosted.canManage) {
-                                ListDivider(inset = SuiSpace.pad)
-                                SettingRow(
-                                    stringResource(R.string.settings_manage_plus),
-                                    stringResource(R.string.settings_change_card_or_cancel),
+                        Text(
+                            if (account.state.hosted.plan ==
+                                HostedPlan.Plus
+                            ) {
+                                stringResource(R.string.chat_plus_left, account.state.hosted.left)
+                            } else {
+                                stringResource(R.string.settings_messages_left, account.state.hosted.left)
+                            },
+                            style = TextStyle(
+                                fontSize = 26.sp,
+                                lineHeight = 30.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.5).sp,
+                            ),
+                            color = Ink,
+                        )
+                        InkButton(
+                            if (account.state.hosted.plan ==
+                                HostedPlan.Plus
+                            ) {
+                                stringResource(R.string.settings_manage)
+                            } else {
+                                stringResource(R.string.chat_get_plus_or_top_up)
+                            },
+                            {
+                                if (account.state.hosted.plan == HostedPlan.Plus &&
+                                    account.state.hosted.canManage &&
+                                    activity != null
                                 ) {
                                     account.onIntent(AccountIntent.ManageSubscription)
+                                } else {
+                                    account.onIntent(AccountIntent.OpenUsage)
                                 }
-                            }
-                        } else {
-                            SettingRow(
-                                stringResource(R.string.settings_get_plus),
-                                stringResource(R.string.settings_plus_price),
-                                color = c.primary,
-                            ) {
-                                account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus))
-                            }
-                        }
-                        ListDivider(inset = SuiSpace.pad)
-                        SettingRow(stringResource(R.string.settings_sign_out), "", chevron = false) {
-                            account.onIntent(AccountIntent.SignOut)
-                        }
-                    } else {
-                        SettingRow(
-                            if (account.state.usesEmailSignIn) {
-                                stringResource(
-                                    R.string.settings_sign_in_with_email,
-                                )
-                            } else {
-                                stringResource(R.string.settings_sign_in_with_google)
                             },
-                            stringResource(R.string.settings_for_plus_and_backup),
-                        ) {
-                            account.onIntent(AccountIntent.AskSignIn())
-                        }
-                    }
-                }
-                account.state.payNote?.let {
-                    Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
-                }
-            }
-            Column {
-                SectionLabel(stringResource(R.string.settings_backup))
-                BackupCard(account) { confirmBackupOff = true }
-            }
-            Column {
-                SectionLabel(stringResource(R.string.settings_privacy))
-                ListCard {
-                    SettingRow(stringResource(R.string.settings_delete_my_data), "", chevron = false, color = c.errorDark) {
-                        confirmDelete =
-                            true
-                    }
-                }
-                Text(
-                    stringResource(R.string.settings_delete_my_data_note),
-                    style = SuiType.bodySm,
-                    color = c.textSoft,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-                )
-                account.state.deleteNote?.let {
-                    Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-                }
-            }
-            Column {
-                SectionLabel(stringResource(R.string.settings_automation))
-                ListCard {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.settings_daily_auto_sort), style = SuiType.body, color = c.text)
-                            Text(stringResource(R.string.settings_sorts_new_downloads_once_a), style = SuiType.bodySm, color = c.textSoft)
-                        }
-                        Switch(
-                            checked = settings.state.autoSort,
-                            onCheckedChange = { settings.onIntent(SettingsIntent.SetAutoSort(it)) },
-                            colors = SwitchDefaults.colors(
-                                checkedTrackColor = c.brand,
-                                checkedThumbColor = Color.White,
-                                checkedBorderColor = c.brand,
-                                uncheckedTrackColor = c.tile,
-                                uncheckedThumbColor = c.textSoft,
-                                uncheckedBorderColor = c.stroke,
-                            ),
+                            arrow = account.state.hosted.plan != HostedPlan.Plus,
                         )
                     }
                 }
-            }
-            Column {
-                SectionLabel(stringResource(R.string.settings_app))
-                AppUpdateSection(
-                    version = updates.state.appVersion,
-                    step = updates.state.step,
-                    autoCheck = updates.state.autoCheck,
-                    restartsToInstall = updates.state.restartsToInstall,
-                    onIntent = updates.onIntent,
-                )
-            }
-            Column {
-                SectionLabel(stringResource(R.string.settings_memory))
-                ListCard {
-                    SettingRow(stringResource(R.string.settings_things_file_agent_remembers), "${s.memory.size}") { showMemory = true }
+                Column {
+                    SectionLabel(stringResource(R.string.settings_ai_optional))
+                    ListCard {
+                        SettingRow(stringResource(R.string.settings_ai), s.provider.label) { showKey = true }
+                        ListDivider(inset = SuiSpace.pad)
+                        if (s.provider != Provider.Hosted) SettingRow(stringResource(R.string.settings_model), s.modelName) { showKey = true }
+                        ListDivider(inset = SuiSpace.pad)
+                        if (s.provider == Provider.Hosted) {
+                            SettingRow(
+                                stringResource(R.string.settings_messages_left_label),
+                                if (account.state.hosted.signedUp) "${account.state.hosted.left}" else "",
+                            ) {
+                                showKey =
+                                    true
+                            }
+                        } else if (s.provider == Provider.Local) {
+                            SettingRow(
+                                stringResource(R.string.model_file),
+                                when (ai.state.localModel.status) {
+                                    ModelStatus.Ready -> stringResource(R.string.model_ready)
+                                    ModelStatus.Downloading -> stringResource(R.string.model_percent, ai.state.localModel.percent)
+                                    else -> stringResource(R.string.model_not_downloaded)
+                                },
+                            ) {
+                                showKey =
+                                    true
+                            }
+                        } else {
+                            SettingRow(
+                                stringResource(R.string.settings_api_key),
+                                if (s.hasApiKey) stringResource(R.string.settings_saved) else stringResource(R.string.settings_not_set),
+                            ) {
+                                showKey =
+                                    true
+                            }
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.settings_needed_for_chat_quick_sort),
+                        style = SuiType.bodySm,
+                        color = c.textSoft,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                    )
+                }
+                Column {
+                    SectionLabel(stringResource(R.string.look_and_feel))
+                    ListCard {
+                        Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                            Text(stringResource(R.string.theme), style = SuiType.body, color = c.text)
+                            Segmented(ThemeMode.entries, settings.state.theme, {
+                                stringResource(it.label)
+                            }) { settings.onIntent(SettingsIntent.SetTheme(it)) }
+                        }
+                        ListDivider(inset = SuiSpace.pad)
+                        Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                            Text(stringResource(R.string.text_size), style = SuiType.body, color = c.text)
+                            Segmented(listOf(1f, 1.15f, 1.3f), settings.state.textScale, {
+                                if (it <
+                                    1.1f
+                                ) {
+                                    stringResource(R.string.text_size_a)
+                                } else if (it < 1.2f) {
+                                    stringResource(R.string.text_size_a_plus)
+                                } else {
+                                    stringResource(R.string.text_size_a_plus_plus)
+                                }
+                            }) { settings.onIntent(SettingsIntent.SetTextScale(it)) }
+                        }
+                        ListDivider(inset = SuiSpace.pad)
+                        Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                            Text(stringResource(R.string.ai_replies), style = SuiType.body, color = c.text)
+                            Segmented(ReplyStyle.entries, settings.state.replyStyle, {
+                                stringResource(it.label)
+                            }) { settings.onIntent(SettingsIntent.SetReplyStyle(it)) }
+                        }
+                    }
+                }
+                Column {
+                    SectionLabel(stringResource(R.string.settings_storage))
+                    ListCard {
+                        SettingRow(stringResource(R.string.settings_folders), "${s.places.size}") { showFolders = true }
+                        ListDivider(inset = SuiSpace.pad)
+                        SettingRow(
+                            stringResource(R.string.settings_bin),
+                            if (settings.state.bin ==
+                                null
+                            ) {
+                                ""
+                            } else if (files == 0) {
+                                stringResource(R.string.settings_empty)
+                            } else {
+                                stringResource(R.string.settings_files, files, sizeLabel(bytes))
+                            },
+                        ) { showBin = true }
+                        ListDivider(inset = SuiSpace.pad)
+                        SettingRow(stringResource(R.string.settings_clear_bin_after), stringResource(R.string.settings_7_days), chevron = false)
+                        ListDivider(inset = SuiSpace.pad)
+                        SettingRow(
+                            stringResource(R.string.settings_empty_bin_now),
+                            "",
+                            chevron = false,
+                            color = c.errorDark,
+                            enabled =
+                            files > 0,
+                        ) { confirmBin = true }
+                    }
+                }
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionLabel(stringResource(R.string.settings_account))
+                        // Plan and messages are being fetched: a small spinner rather than stale numbers in silence.
+                        if (account.state.hosted.loading) {
+                            Spacer(Modifier.width(8.dp))
+                            Box(Modifier.padding(bottom = SuiSpace.inner)) { Spinner(c.textSoft, 12.dp) }
+                        }
+                    }
+                    ListCard {
+                        if (account.state.hosted.signedIn) {
+                            SettingRow(
+                                stringResource(R.string.settings_signed_in),
+                                account.state.hosted.email.ifBlank {
+                                    if (account.state.usesEmailSignIn) {
+                                        stringResource(
+                                            R.string.settings_email,
+                                        )
+                                    } else {
+                                        stringResource(R.string.settings_google)
+                                    }
+                                },
+                                chevron = false,
+                                oneLine = true,
+                            )
+                            ListDivider(inset = SuiSpace.pad)
+                            if (account.state.hosted.plan == HostedPlan.Plus) {
+                                SettingRow(
+                                    stringResource(R.string.plan_plan),
+                                    stringResource(R.string.settings_plus_messages_left, account.state.hosted.left),
+                                    chevron = false,
+                                )
+                                if (account.state.hosted.canManage) {
+                                    ListDivider(inset = SuiSpace.pad)
+                                    SettingRow(
+                                        stringResource(R.string.settings_manage_plus),
+                                        stringResource(R.string.settings_change_card_or_cancel),
+                                    ) {
+                                        account.onIntent(AccountIntent.ManageSubscription)
+                                    }
+                                }
+                            } else {
+                                SettingRow(
+                                    stringResource(R.string.settings_get_plus),
+                                    stringResource(R.string.settings_plus_price),
+                                    color = c.primary,
+                                ) {
+                                    account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus))
+                                }
+                            }
+                            ListDivider(inset = SuiSpace.pad)
+                            SettingRow(stringResource(R.string.settings_sign_out), "", chevron = false) {
+                                account.onIntent(AccountIntent.SignOut)
+                            }
+                        } else {
+                            SettingRow(
+                                if (account.state.usesEmailSignIn) {
+                                    stringResource(
+                                        R.string.settings_sign_in_with_email,
+                                    )
+                                } else {
+                                    stringResource(R.string.settings_sign_in_with_google)
+                                },
+                                stringResource(R.string.settings_for_plus_and_backup),
+                            ) {
+                                account.onIntent(AccountIntent.AskSignIn())
+                            }
+                        }
+                    }
+                    account.state.payNote?.let {
+                        Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+                    }
+                }
+                Column {
+                    SectionLabel(stringResource(R.string.settings_backup))
+                    BackupCard(account) { confirmBackupOff = true }
+                }
+                Column {
+                    SectionLabel(stringResource(R.string.settings_privacy))
+                    ListCard {
+                        SettingRow(stringResource(R.string.settings_delete_my_data), "", chevron = false, color = c.errorDark) {
+                            confirmDelete =
+                                true
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.settings_delete_my_data_note),
+                        style = SuiType.bodySm,
+                        color = c.textSoft,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                    )
+                    account.state.deleteNote?.let {
+                        Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+                    }
+                }
+                Column {
+                    SectionLabel(stringResource(R.string.settings_automation))
+                    ListCard {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.settings_daily_auto_sort), style = SuiType.body, color = c.text)
+                                Text(stringResource(R.string.settings_sorts_new_downloads_once_a), style = SuiType.bodySm, color = c.textSoft)
+                            }
+                            Switch(
+                                checked = settings.state.autoSort,
+                                onCheckedChange = { settings.onIntent(SettingsIntent.SetAutoSort(it)) },
+                                colors = SwitchDefaults.colors(
+                                    checkedTrackColor = c.brand,
+                                    checkedThumbColor = Color.White,
+                                    checkedBorderColor = c.brand,
+                                    uncheckedTrackColor = c.tile,
+                                    uncheckedThumbColor = c.textSoft,
+                                    uncheckedBorderColor = c.stroke,
+                                ),
+                            )
+                        }
+                    }
+                }
+                Column {
+                    SectionLabel(stringResource(R.string.settings_app))
+                    AppUpdateSection(
+                        version = updates.state.appVersion,
+                        step = updates.state.step,
+                        autoCheck = updates.state.autoCheck,
+                        restartsToInstall = updates.state.restartsToInstall,
+                        onIntent = updates.onIntent,
+                    )
+                }
+                Column {
+                    SectionLabel(stringResource(R.string.settings_memory))
+                    ListCard {
+                        SettingRow(stringResource(R.string.settings_things_file_agent_remembers), "${s.memory.size}") { showMemory = true }
+                    }
+                }
+                if (s.undo.isNotEmpty()) {
+                    PillButton(stringResource(R.string.settings_undo_last_change), {
+                        chat.onIntent(ChatIntent.UndoLast)
+                    }, icon = Icons.Outlined.Undo)
                 }
             }
-            if (s.undo.isNotEmpty()) {
-                PillButton(stringResource(R.string.settings_undo_last_change), {
-                    chat.onIntent(ChatIntent.UndoLast)
-                }, icon = Icons.Outlined.Undo)
+        }
+        // The Bin slides in over Settings from the right, and back out.
+        AnimatedVisibility(showBin, enter = PushEnter, exit = PushExit) {
+            BinRoute(chat.localFileFor) {
+                showBin = false
+                settings.onIntent(SettingsIntent.CountBin)
             }
         }
     }

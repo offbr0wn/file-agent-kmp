@@ -1,5 +1,11 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.tween
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -100,7 +106,16 @@ fun ViewerRoute(vm: ViewerViewModel) {
             }
         }
     }
-    s.viewing?.let { v -> ViewerScreen(v, vm::onIntent, vm::mediaSource) }
+    // Opens with a quick zoom and fade, and closes the same way. The last file stays drawn while it fades.
+    var last by remember { mutableStateOf(s.viewing) }
+    if (s.viewing != null) last = s.viewing
+    AnimatedVisibility(
+        s.viewing != null,
+        enter = fadeIn(tween(SuiMotion.FADE)) + scaleIn(tween(SuiMotion.MOVE, easing = SuiMotion.Ease), initialScale = 0.92f),
+        exit = fadeOut(tween(SuiMotion.FADE)) + scaleOut(tween(SuiMotion.MOVE, easing = SuiMotion.Ease), targetScale = 0.96f),
+    ) {
+        last?.let { v -> ViewerScreen(v, vm::onIntent, vm::mediaSource) }
+    }
 }
 
 /** Hands a file to another app (gallery, player, PDF reader). */
