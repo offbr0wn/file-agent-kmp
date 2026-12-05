@@ -22,7 +22,9 @@ class AccountViewModel(
     /** Chats came back from the cloud: reload the list. */
     private val onChatsRestored: () -> Unit,
     usesEmailSignIn: Boolean,
-) : MviViewModel<AccountState, AccountIntent, AccountEffect>(AccountState(usesEmailSignIn = usesEmailSignIn)) {
+) : MviViewModel<AccountState, AccountIntent, AccountEffect>(
+    AccountState(usesEmailSignIn = usesEmailSignIn, storeManagesPlus = store.manageUrl() != null),
+) {
     private val api get() = repo.api
 
     /** What the person tapped before sign-in got in the way, so the payment carries on after. */
@@ -187,6 +189,11 @@ class AccountViewModel(
     }
 
     private fun manageSubscription() {
+        // Plus bought in Google Play is changed or cancelled there, not on Stripe's page.
+        if (!current.hosted.canManage) {
+            store.manageUrl()?.let { sendEffect(AccountEffect.OpenUrl(it)) } ?: repo.openUsage()
+            return
+        }
         viewModelScope.launch {
             runCatching { api.stripePortal() }
                 .onSuccess { url -> sendEffect(AccountEffect.OpenUrl(url)) }

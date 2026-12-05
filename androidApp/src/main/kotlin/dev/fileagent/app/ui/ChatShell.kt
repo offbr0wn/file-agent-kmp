@@ -128,8 +128,6 @@ internal fun ChatShell(
     var renaming by remember { mutableStateOf(false) }
     val speak = rememberSpeaker()
     fun close() = scope.launch { drawer.close() }
-    // Plan and messages left: opened by the usage pill, "Get messages", or sending with none left.
-    if (account.state.usageSheet) KeySheet(ai, account) { account.onIntent(AccountIntent.CloseUsage) }
     // Back from Stripe checkout (or anywhere): reload messages left.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         if (s.provider == dev.fileagent.app.Provider.Hosted) account.onIntent(AccountIntent.Refresh())

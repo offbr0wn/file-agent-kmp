@@ -26,6 +26,8 @@ data class AccountState(
     val codeSentTo: String? = null,
     /** The GitHub version signs in by email code; the Play version by Google. */
     val usesEmailSignIn: Boolean = false,
+    /** The store has its own page to change or cancel Plus (Google Play). */
+    val storeManagesPlus: Boolean = false,
 )
 
 sealed interface AccountIntent {
