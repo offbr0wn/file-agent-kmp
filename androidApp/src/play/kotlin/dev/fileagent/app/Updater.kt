@@ -91,6 +91,8 @@ class Updater(private val context: Context) {
         // Not installed from Play, or no official Play Store (sideloaded, or a test device): Play
         // can't update it, which is expected, so it isn't a crash report.
         if (PlayUpdateErrors.isNotFromPlay(e.errorCode)) error("Updates only work when File Agent is installed from Google Play")
+        // The phone's state blocks installs right now (low battery or storage, or a test device).
+        if (PlayUpdateErrors.isDeviceNotReady(e.errorCode)) error("Google Play can't update right now. Charge your phone or free up some space, then try again")
         // Anything else is sent to crash reports so a failing check can be traced (error code only, nothing personal).
         Sentry.captureException(e)
         error("Can't reach Google Play right now")

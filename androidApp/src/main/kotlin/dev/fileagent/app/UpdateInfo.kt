@@ -18,6 +18,13 @@ data class UpdateInfo(val build: Int, val notes: String = "", val url: String = 
 object PlayUpdateErrors {
     const val PLAY_STORE_NOT_FOUND = -9
     const val APP_NOT_OWNED = -10
+    const val INSTALL_NOT_ALLOWED = -6
 
     fun isNotFromPlay(errorCode: Int) = errorCode == APP_NOT_OWNED || errorCode == PLAY_STORE_NOT_FOUND
+
+    /**
+     * Play won't update right now because of the phone's state (low battery, low storage, or a
+     * test device that blocks installs, like Play's pre-launch devices) (-6). Expected, not a crash.
+     */
+    fun isDeviceNotReady(errorCode: Int) = errorCode == INSTALL_NOT_ALLOWED
 }
