@@ -1,8 +1,9 @@
 # Sends the newest build (the latest build-<n> GitHub release) to Alpha testers through Google's
 # review, with a plain-language "What's new" (needs GOOGLE_PLAY_SA). build-apk.yml tries this
-# after every merge; when Google was still reviewing an earlier build, that build waited, and
-# this hourly run sends the newest one once the review is done. Does nothing if Play already
-# has the newest build or a review is still going.
+# after every merge; when Google is still reviewing an earlier build, that build waits and
+# build-apk.yml starts this run, which checks every 5 minutes (up to 2 hours) and sends the
+# newest build once the review is done. The hourly schedule is only a backup: GitHub fires it
+# just every few hours on this repo. Does nothing if Play already has the newest build.
 name: Send to testers
 on:
   schedule:
@@ -20,7 +21,7 @@ concurrency:
 jobs:
   send:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 135
     steps:
       - uses: actions/checkout@v5
         with:
@@ -33,4 +34,5 @@ jobs:
         env:
           GOOGLE_PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WAIT_MINUTES: '120'
         run: python .github/scripts/send_to_testers.py
