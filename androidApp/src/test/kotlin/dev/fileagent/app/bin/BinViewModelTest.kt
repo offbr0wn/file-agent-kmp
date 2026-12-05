@@ -96,6 +96,17 @@ class BinViewModelTest {
     }
 
     @Test
+    fun theRunningActionIsKnownUntilItFinishes() {
+        vm.onIntent(BinIntent.PutBackGroup(chatDelete))
+        assertTrue(state.busy)
+        assertEquals(BinIntent.PutBackGroup(chatDelete), state.running)
+
+        scope.advanceUntilIdle()
+        assertNull(state.running)
+        assertTrue(!state.busy)
+    }
+
+    @Test
     fun tickedFilesCanBePutBackAlone() {
         send(BinIntent.Toggle(dupes[0]))
         send(BinIntent.Toggle(dupes[1]))

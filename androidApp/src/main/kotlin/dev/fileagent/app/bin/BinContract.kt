@@ -19,6 +19,8 @@ data class BinState(
     val picked: Set<String> = emptySet(),
     /** Putting back or deleting: buttons are off. */
     val busy: Boolean = false,
+    /** The action that is running while [busy], so its button can show a spinner. */
+    val running: BinIntent? = null,
     /** Result of the last action, shown at the bottom. */
     val note: BinNote? = null,
 ) {

@@ -403,8 +403,8 @@ internal fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: 
                     Modifier.fillMaxWidth(),
                     primary = true,
                     enabled = host.isNotBlank() && !nas.state.signingIn,
+                    loading = nas.state.signingIn,
                 )
-                if (nas.state.signingIn) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.brand, trackColor = c.tile)
             } else {
                 val n = if (picked.isNotEmpty()) {
                     picked.size

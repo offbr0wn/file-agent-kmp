@@ -276,6 +276,9 @@
     <string name="settings_get_plus_to_turn_on">Get Plus to turn on</string>
     <string name="settings_not_yet">Not yet</string>
     <string name="settings_backing_up">Backing up…</string>
+    <string name="settings_restoring">Restoring…</string>
+    <string name="settings_bringing_back_chats">Bringing back your chats…</string>
+    <string name="settings_turning_off">Turning off…</string>
     <string name="settings_last_backup">Last backup: %1$s</string>
     <string name="settings_of"> · %1$s of %2$s</string>
     <string name="settings_back_up_now">Back up now</string>
@@ -340,7 +343,7 @@
     <string name="folders_type_the_share_name">Type the share name.</string>
     <string name="folders_share_name_e_g_photos">Share name, e.g. Photos</string>
     <string name="folders_pick_shares">Pick shares</string>
-    <string name="folders_signing_in">Signing in</string>
+    <string name="folders_signing_in">Signing in…</string>
     <string name="folders_sign_in">Sign in</string>
     <string name="folders_connect_shares">Connect %1$s shares</string>
     <string name="folders_whole_phone">Whole phone</string>
@@ -513,6 +516,8 @@
     <string name="bin_pick">Pick %1$s</string>
     <string name="bin_put_back">Put back</string>
     <string name="bin_put_back_all">Put back all</string>
+    <string name="bin_putting_back">Putting back…</string>
+    <string name="bin_deleting">Deleting…</string>
     <string name="bin_delete_for_good">Delete for good</string>
     <string name="bin_delete_all">Delete all for good</string>
     <string name="bin_delete_warning">They can\'t be put back after this.</string>
