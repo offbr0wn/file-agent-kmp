@@ -69,6 +69,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,6 +124,7 @@ internal fun ChatShell(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showFolders by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
     val speak = rememberSpeaker()
     fun close() = scope.launch { drawer.close() }
     // Plan and messages left: opened by the usage pill, "Get messages", or sending with none left.
@@ -182,8 +192,8 @@ internal fun ChatShell(
             TopBar(
                 title = if (s.items.isEmpty()) "" else s.title,
                 onMenu = { scope.launch { drawer.open() } },
-                onNew = { chat.onIntent(ChatIntent.NewChat) },
-                newEnabled = !s.busy && s.items.isNotEmpty(),
+                // Nothing to rename on the empty home screen.
+                onRename = { renaming = true }.takeIf { s.chatId != null && s.items.isNotEmpty() },
                 usage = if (s.provider == dev.fileagent.app.Provider.Hosted && account.state.hosted.signedUp) {
                     { UsagePill(account.state.hosted) { account.onIntent(AccountIntent.OpenUsage) } }
                 } else {
@@ -234,6 +244,45 @@ internal fun ChatShell(
     }
 
     if (showFolders) FoldersSheet(chat, s, nas, onClose = { showFolders = false })
+    if (renaming) {
+        RenameChatBox(
+            s.title,
+            onClose = { renaming = false },
+            onSave = {
+                chat.onIntent(ChatIntent.RenameChat(it))
+                renaming = false
+            },
+        )
+    }
+}
+
+/** Asks for a new name for the open chat, starting from the current one. */
+@Composable
+private fun RenameChatBox(start: String, onClose: () -> Unit, onSave: (String) -> Unit) {
+    val c = LocalSui.current
+    var name by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
+    val focus = remember { FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = c.card,
+        title = { Text(stringResource(R.string.chat_rename_chat), style = SuiType.title, color = c.text) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                shape = SuiShape.control,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (name.text.isNotBlank()) onSave(name.text) }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        },
+        confirmButton = {
+            PillButton(stringResource(R.string.chat_save), { onSave(name.text) }, primary = true, small = true, enabled = name.text.isNotBlank())
+        },
+        dismissButton = { PillButton(stringResource(R.string.model_cancel), onClose, small = true) },
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -336,7 +385,7 @@ internal fun IconButton(icon: ImageVector, label: String, enabled: Boolean = tru
 }
 
 @Composable
-private fun TopBar(title: String, onMenu: () -> Unit, onNew: () -> Unit, newEnabled: Boolean, usage: (@Composable () -> Unit)? = null) {
+private fun TopBar(title: String, onMenu: () -> Unit, onRename: (() -> Unit)?, usage: (@Composable () -> Unit)? = null) {
     val c = LocalSui.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(Icons.Outlined.Menu, stringResource(R.string.chat_open_chats), onClick = onMenu)
@@ -350,7 +399,12 @@ private fun TopBar(title: String, onMenu: () -> Unit, onNew: () -> Unit, newEnab
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
         usage?.invoke()
-        IconButton(Icons.Outlined.Edit, stringResource(R.string.chat_new_chat), enabled = newEnabled, onClick = onNew)
+        // The pen renames the open chat. New chat lives in the side menu.
+        if (onRename != null) {
+            IconButton(Icons.Outlined.Edit, stringResource(R.string.chat_rename_chat), onClick = onRename)
+        } else {
+            Spacer(Modifier.size(SuiSpace.tap))
+        }
     }
 }
 

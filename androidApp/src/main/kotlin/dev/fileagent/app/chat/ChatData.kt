@@ -28,6 +28,8 @@ interface ChatSession {
 
     fun deleteChat(id: String)
 
+    fun renameChat(title: String)
+
     fun setPlaces(names: List<String>)
 
     fun send(text: String, images: List<String>)
@@ -50,6 +52,8 @@ class RunnerSession(private val runner: AgentRunner) : ChatSession {
     override fun openChat(id: String) = runner.openChat(id)
 
     override fun deleteChat(id: String) = runner.deleteChat(id)
+
+    override fun renameChat(title: String) = runner.renameChat(title)
 
     override fun setPlaces(names: List<String>) = runner.setPlaces(names)
 

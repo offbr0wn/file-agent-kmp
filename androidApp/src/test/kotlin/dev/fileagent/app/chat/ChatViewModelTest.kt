@@ -56,6 +56,8 @@ class ChatViewModelTest {
 
         override fun deleteChat(id: String) = Unit
 
+        override fun renameChat(title: String) = state.update { it.copy(title = title) }
+
         override fun setPlaces(names: List<String>) = state.update { it.copy(places = names) }
 
         override fun send(text: String, images: List<String>) {

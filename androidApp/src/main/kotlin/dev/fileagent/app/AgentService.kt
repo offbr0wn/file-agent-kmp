@@ -102,6 +102,14 @@ class AgentRunner(
         onChatsChanged()
     }
 
+    /** Renames the open chat. Ignored for a blank name or before the chat has its first message. */
+    fun renameChat(title: String) {
+        val name = title.trim().take(MAX_TITLE)
+        if (name.isEmpty() || _state.value.chatId == null) return
+        _state.update { it.copy(title = name) }
+        scope.launch { persist() }
+    }
+
     /** Sends a message (and any pictures) in the open chat. The AI keeps the whole conversation as context. */
     fun send(text: String, images: List<String> = emptyList()): Boolean {
         if (_state.value.busy || (text.isBlank() && images.isEmpty())) return false
@@ -306,6 +314,11 @@ class AgentRunner(
 
     /** Re-reads saved chats, e.g. after a restore from the cloud. */
     fun reloadChats() = _state.update { it.copy(chats = store.list()) }
+
+    private companion object {
+        /** Longest chat name, so it still fits the top bar and the chat list. */
+        const val MAX_TITLE = 60
+    }
 }
 
 /**

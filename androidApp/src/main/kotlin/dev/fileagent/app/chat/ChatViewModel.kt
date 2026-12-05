@@ -94,6 +94,7 @@ class ChatViewModel(
             ChatIntent.NewChat -> session.newChat()
             is ChatIntent.OpenChat -> session.openChat(intent.id)
             is ChatIntent.DeleteChat -> session.deleteChat(intent.id)
+            is ChatIntent.RenameChat -> session.renameChat(intent.title)
             ChatIntent.QuickSort -> quickSort()
             ChatIntent.LoadHomeStats -> loadHomeStats()
             is ChatIntent.QuickSortFolder -> quickSort(intent.path)
