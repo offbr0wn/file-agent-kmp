@@ -85,8 +85,8 @@ h1{margin:0;font-size:clamp(34px,7vw,92px);line-height:1.16;letter-spacing:-.035
 .ask .a{align-self:flex-start;background:#fff;font-weight:600;padding:12px 16px;border-radius:18px 18px 18px 4px}
 h2.c{margin:0 0 56px;font-size:clamp(34px,3.6vw,48px);line-height:1.12;letter-spacing:-.03em;text-align:center}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.tile{background:#f3f3f3;border-radius:32px;height:520px;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding-top:36px;gap:32px}
-.tile h3{margin:0;font-size:22px;text-align:center;padding:0 20px;line-height:1.25}
+.tile{background:#f3f3f3;border-radius:32px;height:520px;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:36px 24px 0;gap:32px;box-sizing:border-box;min-width:0}
+.tile h3{margin:0;font-size:22px;text-align:center;line-height:1.25;width:100%;max-width:440px;flex:none}
 .tile.wide{grid-column:1/-1;flex-direction:row;justify-content:center;align-items:flex-start;gap:clamp(24px,6vw,96px);padding:56px 40px 0;height:460px}
 .wtxt{max-width:380px;padding-top:70px;text-align:left}
 .wtxt h3{font-family:'Space Grotesk',sans-serif;font-size:clamp(28px,3vw,40px);line-height:1.08;letter-spacing:-.03em}
@@ -125,7 +125,7 @@ footer{display:flex;justify-content:space-between;align-items:center;padding:28p
  .story .stick{grid-template-columns:minmax(0,1fr);grid-template-rows:45vh auto;gap:0;align-content:start;padding-top:70px}
  #stage{max-height:42vh;margin:0 auto;width:auto;height:42vh}
  .grid,.priv{grid-template-columns:1fr}
- .tile.wide{flex-direction:column;align-items:center;height:auto;max-height:640px;padding:36px 24px 0} .wtxt{padding-top:0;text-align:center}
+ .tile.wide{flex-direction:column;justify-content:flex-start;align-items:center;height:620px;padding:36px 24px 0} .wtxt{padding-top:0;text-align:center;flex:none;width:100%}
  .ask{width:300px}
 }
 @media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none} .chip{animation:none} html{scroll-behavior:auto}}
