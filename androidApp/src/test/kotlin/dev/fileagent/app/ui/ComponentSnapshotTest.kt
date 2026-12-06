@@ -249,6 +249,20 @@ class ComponentSnapshotTest {
     }
 
     @Test
+    fun chatErrorLimitDark() = snap("chat_error_limit_dark", dark = true) {
+        ErrorRow(
+            "AI error 429: Quota exceeded for metric: generate_content_free_tier_requests, limit: 20. Please retry in 10h2m15s.",
+            onNewChat = {},
+            providerName = "Gemini",
+        )
+    }
+
+    @Test
+    fun chatErrorKey() = snap("chat_error_key") {
+        ErrorRow("AI error 401: Incorrect API key provided", onNewChat = {}, providerName = "Gemini")
+    }
+
+    @Test
     fun chatNote() = snap("chat_note") {
         NoteRow("Moved 15 files. You can undo this from the bin.", onEmptyBin = {})
     }

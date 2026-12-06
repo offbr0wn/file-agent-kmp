@@ -147,6 +147,26 @@
     <string name="chat_get_plus_or_a_top">Get Plus or a top-up to keep chatting. Quick sort still works for free.</string>
     <string name="chat_get_plus_or_top_up">Get Plus or top up</string>
     <string name="chat_stopped">Stopped</string>
+    <string name="chat_err_no_free_quota_title">%1$s\'s free plan can\'t use this model</string>
+    <string name="chat_err_no_free_quota_body">Pick another model or AI, or turn on billing with %1$s to use this one.</string>
+    <string name="chat_err_limit_title">%1$s\'s free limit is used up</string>
+    <string name="chat_err_limit_body_wait">It resets in about %1$s. To keep going now, pick another AI or turn on billing.</string>
+    <string name="chat_err_limit_body">Wait a little and try again, or pick another AI or turn on billing to keep going now.</string>
+    <string name="chat_err_key_title">%1$s didn\'t accept your key</string>
+    <string name="chat_err_key_body">It may have been copied wrong or turned off. Paste it again in AI settings.</string>
+    <string name="chat_err_busy_title">%1$s is busy right now</string>
+    <string name="chat_err_busy_body">Send your message again in a minute.</string>
+    <string name="chat_err_change_ai">Change AI</string>
+    <string name="chat_err_ai_settings">AI settings</string>
+    <string name="chat_err_try_again">Try again</string>
+    <plurals name="chat_err_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="chat_err_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
     <string name="chat_switched_to_free_model">Switched to %1$s. Your Gemini key\'s free plan doesn\'t include the model you picked.</string>
     <string name="chat_local_ai_mixed_up">The on-phone AI got mixed up. Send your message again, or start a new chat.</string>
     <string name="chat_hide">Hide</string>

@@ -1,6 +1,8 @@
 package dev.fileagent.app.chat
 
 import dev.fileagent.app.ChatStatus
+import dev.fileagent.app.ChatKind
+import dev.fileagent.app.ChatItem
 import dev.fileagent.app.PlaceType
 import dev.fileagent.agent.ExecutionResult
 import dev.fileagent.agent.Plan
@@ -230,6 +232,18 @@ class ChatViewModelTest {
         vm.send(ChatIntent.RenameChat("Sorting my Downloads"))
         scope.advanceUntilIdle()
         assertEquals("Sorting my Downloads", vm.state.value.title)
+    }
+
+    @Test fun `try again sends the last message once more`() {
+        val vm = vm()
+        vm.send(ChatIntent.Retry)
+        assertEquals(emptyList<String>(), session.sent)
+        session.state.update {
+            it.copy(items = listOf(ChatItem(ChatKind.User, "find duplicates"), ChatItem(ChatKind.Error, "AI error 503: busy")))
+        }
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.Retry)
+        assertEquals(listOf("find duplicates"), session.sent)
     }
 
     @Test fun `sends a message, but not a blank one`() {
