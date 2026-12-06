@@ -13,3 +13,9 @@
 
 - [Website](https://fileagent.download/)
 - [Google Play](https://play.google.com/store/apps/details?id=dev.fileagent.app)
+
+## Guides
+
+- [How to organise your Downloads folder on Android](https://fileagent.download/guides/organise-downloads-android/): Sort a messy Android Downloads folder by type, clear out old installers, and keep it tidy. Step by step by hand, or in one message with File Agent.
+- [How to free up storage on Android](https://fileagent.download/guides/free-up-storage-android/): Phone storage full? Find the biggest files on your Android phone, clear old installers and duplicates, and get space back without deleting things you need.
+- [How to organise NAS files from your phone](https://fileagent.download/guides/organise-nas-from-android/): Connect your Android phone to a home NAS over Wi-Fi and move, rename and sort files on it. What you need, the manual steps, and the quick way with File Agent.

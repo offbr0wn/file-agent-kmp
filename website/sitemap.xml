@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://fileagent.download/</loc><lastmod>2026-12-06</lastmod></url>
+  <url><loc>https://fileagent.download/guides/</loc><lastmod>2026-12-06</lastmod></url>
+  <url><loc>https://fileagent.download/guides/organise-downloads-android/</loc><lastmod>2026-12-06</lastmod></url>
+  <url><loc>https://fileagent.download/guides/free-up-storage-android/</loc><lastmod>2026-12-06</lastmod></url>
+  <url><loc>https://fileagent.download/guides/organise-nas-from-android/</loc><lastmod>2026-12-06</lastmod></url>
 </urlset>
