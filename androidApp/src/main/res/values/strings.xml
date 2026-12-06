@@ -74,6 +74,9 @@
     <string name="files_clear_search">Clear search</string>
     <string name="files_find_big">Big files</string>
     <string name="files_your_places">Your places</string>
+    <string name="files_places_two">%1$s and %2$s</string>
+    <string name="files_places_show">Show</string>
+    <string name="files_places_hide">Hide</string>
     <string name="files_recently_added">Recently added</string>
     <string name="files_looking">Looking through your files…</string>
     <string name="files_matches_for">Matches for “%1$s”</string>
@@ -210,6 +213,22 @@
     <string name="composer_add_a_picture">Add a picture</string>
     <string name="composer_send">Send</string>
 
+    <plurals name="files_places_hidden_named">
+        <item quantity="one">%1$s is hidden in this chat</item>
+        <item quantity="other">%1$s are hidden in this chat</item>
+    </plurals>
+    <plurals name="files_places_hidden">
+        <item quantity="one">%1$d place is hidden in this chat</item>
+        <item quantity="other">%1$d places are hidden in this chat</item>
+    </plurals>
+    <plurals name="files_places_not_in_chat_named">
+        <item quantity="one">%1$s isn\'t in this chat</item>
+        <item quantity="other">%1$s aren\'t in this chat</item>
+    </plurals>
+    <plurals name="files_places_not_in_chat">
+        <item quantity="one">%1$d place isn\'t in this chat</item>
+        <item quantity="other">%1$d places aren\'t in this chat</item>
+    </plurals>
     <plurals name="files_look_everywhere">
         <item quantity="one">Look in %d place</item>
         <item quantity="other">Look in all %d places</item>

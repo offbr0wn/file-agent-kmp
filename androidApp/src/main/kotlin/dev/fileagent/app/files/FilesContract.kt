@@ -41,6 +41,8 @@ data class FilesState(
     val scope: List<String> = emptyList(),
     /** True after "Look in all places": this search looks everywhere, ticks or not. */
     val everywhere: Boolean = false,
+    /** Files home: true after "Show", so places not ticked for the chat are listed too. */
+    val showUnticked: Boolean = false,
 ) {
     val searching: Boolean get() = query.isNotBlank() || find != null
 
@@ -48,6 +50,12 @@ data class FilesState(
     val lookingIn: List<String> get() {
         val ticked = placeNames.filter { it in scope }
         return if (everywhere || ticked.isEmpty()) placeNames else ticked
+    }
+
+    /** Places not ticked for the chat. Empty when nothing is ticked, as then every place is in use. */
+    val untickedPlaces: List<String> get() {
+        if (placeNames.none { it in scope }) return emptyList()
+        return placeNames.filter { it !in scope }
     }
 
     /** True when some places are left out of search. */
@@ -177,6 +185,9 @@ sealed interface FilesIntent {
 
     /** Files home: look in every place for this search, without changing the ticks. */
     data object LookEverywhere : FilesIntent
+
+    /** Files home: list the places not ticked for the chat too (true), or hide them again (false). */
+    data class ShowUnticked(val show: Boolean) : FilesIntent
 }
 
 /** One-off things the screen does. */

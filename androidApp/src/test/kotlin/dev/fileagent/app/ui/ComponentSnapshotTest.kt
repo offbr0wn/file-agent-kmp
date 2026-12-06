@@ -2,7 +2,9 @@ package dev.fileagent.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -17,6 +19,10 @@ import dev.fileagent.app.AppFont
 import dev.fileagent.app.ChatItem
 import dev.fileagent.app.ChatKind
 import dev.fileagent.app.ChatStatus
+import dev.fileagent.app.PlaceConfig
+import dev.fileagent.app.PlaceType
+import dev.fileagent.app.files.FilesState
+import dev.fileagent.fs.FileEntry
 import dev.fileagent.app.Provider
 import dev.fileagent.app.chat.ChatState
 import dev.fileagent.app.ThemeMode
@@ -140,6 +146,35 @@ class ComponentSnapshotTest {
                 "::choices Bin them | Keep them",
             speak = null,
             onChoice = {},
+        )
+    }
+
+    @Test
+    fun filesPlacesHidden() = snap("files_places_hidden") { PlacesHome(show = false) }
+
+    @Test
+    fun filesPlacesHiddenDark() = snap("files_places_hidden_dark", dark = true) { PlacesHome(show = false) }
+
+    @Test
+    fun filesPlacesShown() = snap("files_places_shown") { PlacesHome(show = true) }
+
+    /** Files home in a chat with Download and Documents ticked: DCIM and the NAS are hidden until Show. */
+    @Composable
+    private fun PlacesHome(show: Boolean) = Box(Modifier.height(640.dp).background(LocalSui.current.canvas)) {
+        val names = listOf("Download", "DCIM", "Documents", "HDD 1")
+        FilesHome(
+            FilesState(
+                entries = names.map { FileEntry(it, it, isDir = true, sizeBytes = 0, modifiedMillis = 0) },
+                placeNames = names,
+                scope = listOf("Download", "Documents"),
+                counts = mapOf("Download" to 1204, "DCIM" to 3880, "Documents" to 312, "HDD 1" to 18402),
+                showUnticked = show,
+            ),
+            places = names.map { PlaceConfig(it, if (it == "HDD 1") PlaceType.Smb else PlaceType.Local, host = "nas") },
+            nasOffline = emptySet(),
+            onIntent = {},
+            onView = {},
+            localFile = { null },
         )
     }
 

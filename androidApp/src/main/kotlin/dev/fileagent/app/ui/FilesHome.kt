@@ -123,10 +123,12 @@ internal fun FilesHome(
                 if (entries != null && entries.isEmpty()) {
                     item { Text(stringResource(R.string.files_no_folders_yet_add_one), style = SuiType.body, color = c.textSoft) }
                 } else if (entries != null) {
+                    val unticked = s.untickedPlaces
+                    val listed = if (s.showUnticked) entries else entries.filter { it.name !in unticked }
                     item { SectionLabel(stringResource(R.string.files_your_places)) }
                     item {
                         ListCard {
-                            entries.forEachIndexed { i, e ->
+                            listed.forEachIndexed { i, e ->
                                 if (i > 0) ListDivider(SuiSpace.pad + 44.dp + SuiSpace.inner)
                                 val nas = places.firstOrNull { it.name == e.name }?.type == PlaceType.Smb
                                 val count = s.counts[e.name]
@@ -159,6 +161,8 @@ internal fun FilesHome(
                             }
                         }
                     }
+                    val hidden = unticked.filter { name -> entries.any { it.name == name } }
+                    if (hidden.isNotEmpty()) item { HiddenPlacesRow(hidden, s.showUnticked, onIntent) }
                 }
                 if (s.recent.isNotEmpty()) {
                     item { Spacer(Modifier.height(SuiSpace.section)) }
@@ -166,6 +170,38 @@ internal fun FilesHome(
                     item { FileCard(s.recent, onView, localFile) }
                 }
             }
+        }
+    }
+}
+
+/** "DCIM and HDD 1 are hidden in this chat · Show": the places not ticked for the chat, and a way to list them. */
+@Composable
+private fun HiddenPlacesRow(hidden: List<String>, shown: Boolean, onIntent: (FilesIntent) -> Unit) {
+    val c = LocalSui.current
+    val names = when (hidden.size) {
+        1 -> hidden[0]
+        2 -> stringResource(R.string.files_places_two, hidden[0], hidden[1])
+        else -> null
+    }
+    val text = when {
+        shown && names != null -> pluralStringResource(R.plurals.files_places_not_in_chat_named, hidden.size, names)
+        shown -> pluralStringResource(R.plurals.files_places_not_in_chat, hidden.size, hidden.size)
+        names != null -> pluralStringResource(R.plurals.files_places_hidden_named, hidden.size, names)
+        else -> pluralStringResource(R.plurals.files_places_hidden, hidden.size, hidden.size)
+    }
+    val action = stringResource(if (shown) R.string.files_places_hide else R.string.files_places_show)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.weight(1f, fill = false))
+        Box(
+            Modifier.height(SuiSpace.tap).clip(SuiShape.pill)
+                .clickable(role = Role.Button) { onIntent(FilesIntent.ShowUnticked(!shown)) }
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(action, style = SuiType.labelSm, color = c.brand)
         }
     }
 }
