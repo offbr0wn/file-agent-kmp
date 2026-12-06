@@ -95,6 +95,13 @@ class FileAgent(
     private val modelName: () -> String = { "" },
     /** Undoes the last applied change. Null: undo only from the app's button. */
     private val undo: UndoAccess? = null,
+    /**
+     * Where a place lives, for the AI, e.g. "phone folder DCIM/Screenshots, inside DCIM". Null if unknown.
+     * Lets the AI tell the user when the folder they mean is outside this chat's folders.
+     */
+    private val placeWhere: (String) -> String? = { null },
+    /** True for places that are slow to read (a NAS), so the overview doesn't open them on every message. */
+    private val slowPlace: (String) -> Boolean = { false },
 ) {
 
     /** A picture the user attached. [base64] is the image bytes; [mediaType] e.g. image/jpeg. */
@@ -112,6 +119,9 @@ class FileAgent(
 
         /** The last thing the AI said between steps, used as the reply if it ends without one. */
         internal var lastNote = ""
+
+        /** The allowed folders and what's in them, read fresh for each message. */
+        internal var overview = ""
     }
 
     fun newSession(request: String, images: List<ImageInput> = emptyList()): Session =
@@ -147,10 +157,12 @@ class FileAgent(
         val messages = session.messages
         val actions = session.actions
         val request = session.request
+        // Read fresh for every message: files change after a plan is applied or in the Files tab.
+        session.overview = placesOverview()
 
         repeat(maxSteps) {
             val turn = try {
-                completeWithRetry(messages)
+                completeWithRetry(messages, session.overview)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -255,10 +267,11 @@ class FileAgent(
     internal fun isReply(text: String, toolNames: List<String>): Boolean =
         toolNames.all { it == "finish" } || text.lines().any { it.trimStart().startsWith("::") }
 
-    private fun systemPrompt(): String {
+    private fun systemPrompt(overview: String = ""): String {
         val facts = memory()
         var prompt = SYSTEM_PROMPT.replace("{{STYLE}}", styleRules(replyStyle()))
         modelName().takeIf { it.isNotBlank() }?.let { prompt += "\nIf asked which AI model you are, say: $it." }
+        if (overview.isNotBlank()) prompt += "\n\n$overview"
         if (facts.isEmpty()) return prompt
         return prompt + "\n\nThings the user asked you to remember:\n" + facts.joinToString("\n") { "- $it" }
     }
@@ -271,15 +284,67 @@ class FileAgent(
     }
 
     /** One automatic retry for timeouts and flaky connections. */
-    private suspend fun completeWithRetry(messages: List<JsonObject>): AssistantTurn {
+    private suspend fun completeWithRetry(messages: List<JsonObject>, overview: String): AssistantTurn {
         try {
-            return llm.complete(systemPrompt(), messages, TOOLS)
+            return llm.complete(systemPrompt(overview), messages, TOOLS)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             delay(2_000)
-            return llm.complete(systemPrompt(), messages, TOOLS)
+            return llm.complete(systemPrompt(overview), messages, TOOLS)
         }
+    }
+
+    /**
+     * The folders this chat may use, where each one is, and a short count of what's in it,
+     * so the AI never has to guess what it can see.
+     */
+    internal fun placesOverview(): String {
+        val places = try {
+            fs.list("").filter { it.isDir }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return ""
+        }
+        if (places.isEmpty()) {
+            return "No folders are allowed in this chat yet. Tell the user to pick some with the folder button under the message box."
+        }
+        val lines = places.take(MAX_OVERVIEW_PLACES).joinToString("\n") { "- ${placeLine(it.path)}" }
+        val more = places.size - MAX_OVERVIEW_PLACES
+        return "Folders allowed in this chat, read just now (call list_dir for full listings):\n$lines" +
+            (if (more > 0) "\n- and $more more places" else "") +
+            "\nThese are the only folders you can see. A folder that holds one of them (its parent) is NOT allowed " +
+            "unless it is listed itself."
+    }
+
+    private fun placeLine(name: String): String {
+        val where = placeWhere(name)?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+        if (slowPlace(name)) return "$name$where: call list_dir to see what's in it"
+        val entries = try {
+            fs.list(name).filter { !it.name.startsWith(".") }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return "$name$where: couldn't open it just now"
+        }
+        val dirs = entries.filter { it.isDir }.sortedBy { it.name.lowercase() }
+        val files = entries.filter { !it.isDir }
+        val dirText = when {
+            dirs.isEmpty() -> "no folders"
+            else -> "${dirs.size} ${if (dirs.size == 1) "folder" else "folders"} (" +
+                dirs.take(MAX_OVERVIEW_FOLDERS).joinToString { it.name } +
+                (if (dirs.size > MAX_OVERVIEW_FOLDERS) ", ..." else "") + ")"
+        }
+        val fileText = if (files.isEmpty()) {
+            "no files directly in it"
+        } else {
+            val kinds = files.groupingBy { it.extension.ifBlank { "no type" } }.eachCount().entries.sortedByDescending { it.value }
+            val shown = kinds.take(4).joinToString { "${it.value} ${it.key}" }
+            val rest = kinds.drop(4).sumOf { it.value }
+            "${countText(files.size)} directly in it ($shown${if (rest > 0) ", $rest other" else ""})"
+        }
+        return "$name$where: $dirText; $fileText"
     }
 
     // ---- tools -------------------------------------------------------------
@@ -445,16 +510,21 @@ class FileAgent(
             val path = call.str("path").orEmpty()
             onEvent(AgentEvent.ToolUsed("list_dir", path.ifBlank { "/" }))
             val entries = fs.list(path).sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
+            val atTop = path.trim('/').isEmpty()
             val shown = entries.take(maxListing).joinToString("\n") {
                 if (it.isDir) {
-                    "[dir]  ${it.path}"
+                    val where = if (atTop) placeWhere(it.path)?.takeIf { w -> w.isNotBlank() }?.let { w -> "  ($w)" }.orEmpty() else ""
+                    "[dir]  ${it.path}$where"
                 } else {
                     "[file] ${it.path}  ${readableSize(it.sizeBytes)}  modified ${readableTime(it.modifiedMillis)}"
                 }
             }
             val more = entries.size - maxListing
+            val loose = entries.count { !it.isDir }
             if (entries.isEmpty()) {
-                "(empty)"
+                if (atTop) "(empty) No folders are allowed in this chat yet." else "(empty) ${path.trim('/')} has no files or folders."
+            } else if (!atTop && loose == 0) {
+                "$shown\nNo files directly in ${path.trim('/')}, only folders."
             } else if (more > 0) {
                 "$shown\n...and $more more. propose_move_matching also plans moves for files not shown."
             } else {
@@ -822,7 +892,8 @@ class FileAgent(
             ::folders ...    folder sizes card: copy the line folder_sizes gives you exactly, never write one yourself
             ::file Download/boarding-pass.pdf | 2 Dec · 240 KB    one file the user can tap to open (up to 4)
             ::done 38 of 42 moved | 4 skipped: open in another app    a finished job
-            ::warn Can't reach the NAS | Last seen 2 hours ago    something went wrong
+            ::warn Can't reach the NAS | Last seen 2 hours ago    something actually failed; the second part says what the user can do
+                   (never for "I'm not sure" or "couldn't find it": say that in words and ask which folder they mean)
             ::tags Nothing deleted | Undo any time    small labels
             ::choices Back up to the phone | Remind me tonight    when you need the user to choose: 2 to 4 short answers they can tap
             Only use real numbers, names and paths from the tools. Never make them up.
@@ -835,8 +906,16 @@ class FileAgent(
             Work quietly: don't write text between tool calls. Give one reply when you're done.
             Start the reply with the answer itself. Never say what you did, checked or
             will do ("I'll start by...", "Let me check...", "I looked at..."). The app already shows the steps.
-            You can only use the "places" the user has allowed. Call list_dir with no path to see them.
-            If what they want could be in a place you can't see, say they can add it with the folder button under the message box.
+            You can only use the "places" the user has allowed. They are listed at the end of these instructions,
+            with where each one is on the phone and what is in it. A place can be a folder inside another folder,
+            like Screenshots inside DCIM: then the outer folder (DCIM) and its other files are NOT allowed.
+            If what they want could be in a folder you can't see, say so plainly, name that folder, and say they
+            can add it with the folder button under the message box.
+            When the user says files are there but you found none, don't argue: check the folder that holds the
+            one you looked in, its other folders, and any screenshot they attached, then answer.
+            Always name the folder you looked in, like "In DCIM/Screenshots there are no loose files".
+            Never tell the user to refresh, reopen, restart or close the app or a tab: the tools show files as
+            they are right now. If you still can't find them, say which folders you checked and ask which folder they mean.
             Every path starts with a place name, e.g. "Download/cv.pdf" or "NAS/Photos/2024".
             "Downloads" means the "Download" place. Moving between places is allowed when asked:
             the app copies the file, checks it, then removes the original.
@@ -890,6 +969,8 @@ class FileAgent(
         private const val MAX_FRAMES = 4
         private const val MAX_PICTURES = 16
         private const val MAX_BATCH = 500
+        private const val MAX_OVERVIEW_PLACES = 12
+        private const val MAX_OVERVIEW_FOLDERS = 10
 
         val TOOLS = listOf(
             ToolSpec(

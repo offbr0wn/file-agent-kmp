@@ -407,4 +407,50 @@ class FileAgentTest {
         assertEquals("Download/cv.pdf", FileAgent.cleanArg(" Download/cv.pdf "))
         assertTrue("\"\"" !in FileAgent.TOOLS.first { it.name == "list_dir" }.description)
     }
+
+    /** Records the system prompt the AI was given. */
+    private class PromptSpy : LlmClient {
+        var system = ""
+        override suspend fun complete(system: String, messages: List<JsonObject>, tools: List<ToolSpec>): AssistantTurn {
+            this.system = system
+            return AssistantTurn(
+                "",
+                listOf(ToolCall("f", "finish", JsonObject(mapOf("summary" to JsonPrimitive("ok"))))),
+                JsonArray(emptyList()),
+                "tool_use",
+            )
+        }
+    }
+
+    @Test
+    fun knowsWhichFoldersItHasAndWhatIsInThem() = runTest {
+        val fs = FakeFs(
+            listOf("Download/cv.pdf", "Download/a.jpg", "Download/b.jpg", "Screenshots/Instagram/1.jpg"),
+            dirs = listOf("Download", "Screenshots"),
+        )
+        val spy = PromptSpy()
+        val where = mapOf("Screenshots" to "phone folder DCIM/Screenshots, inside DCIM. Files directly in DCIM are not in this chat")
+        FileAgent(spy, fs, placeWhere = { where[it] }).plan("tidy my screenshots")
+        assertTrue("- Download: no folders; 3 files directly in it (2 jpg, 1 pdf)" in spy.system, spy.system)
+        assertTrue("Screenshots (phone folder DCIM/Screenshots, inside DCIM." in spy.system, spy.system)
+        assertTrue("1 folder (Instagram); no files directly in it" in spy.system, spy.system)
+        assertTrue("Never tell the user to refresh" in spy.system)
+    }
+
+    @Test
+    fun listingSaysWhereEachPlaceIs() = runTest {
+        val fs = FakeFs(listOf("Screenshots/Instagram/1.jpg"), dirs = listOf("Screenshots"))
+        val llm = ScriptedLlm(
+            listOf(
+                listOf("list_dir" to mapOf("path" to ""), "list_dir" to mapOf("path" to "Screenshots")),
+                listOf("finish" to mapOf("summary" to "ok")),
+            ),
+        )
+        val agent = FileAgent(llm, fs, placeWhere = { if (it == "Screenshots") "phone folder DCIM/Screenshots" else null })
+        val session = agent.newSession("where are my screenshots")
+        agent.run(session)
+        val results = session.messages.toString()
+        assertTrue("[dir]  Screenshots  (phone folder DCIM/Screenshots)" in results, results)
+        assertTrue("No files directly in Screenshots, only folders." in results, results)
+    }
 }
