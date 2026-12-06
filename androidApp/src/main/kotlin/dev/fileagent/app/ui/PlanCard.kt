@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,10 +24,15 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,6 +96,8 @@ internal fun PlanCard(
     }
 
     val places = rows.mapNotNull { it.value.destination() }.distinct().size
+    val fly = LocalFlyAway.current
+    var binAt by remember { mutableStateOf<Offset?>(null) }
     // Show more / fewer opens and closes smoothly instead of jumping.
     Column(Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).animateContentSize(tween(SuiMotion.MOVE, easing = SuiMotion.Ease))) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -152,15 +160,17 @@ internal fun PlanCard(
                     is PlannedAction.Move -> a.destination()?.let { stringResource(R.string.plan_to, it) } ?: ""
                     is PlannedAction.Mkdir -> stringResource(R.string.plan_new_folder_in, parentName(path))
                 }
-                ListRow(
-                    name,
-                    meta,
-                    leading = {
-                        if (a is PlannedAction.Mkdir) IconTile(Icons.Outlined.Folder) else FileTile(name, chat.localFileFor(path))
-                    },
-                    onClick = if (enabled) ({ chat.onIntent(ChatIntent.Toggle(i)) }) else null,
-                    trailing = { RoundTick(i in selected) },
-                )
+                Box(Modifier.flyAwaySource(PLAN_KEY + path)) {
+                    ListRow(
+                        name,
+                        meta,
+                        leading = {
+                            if (a is PlannedAction.Mkdir) IconTile(Icons.Outlined.Folder) else FileTile(name, chat.localFileFor(path))
+                        },
+                        onClick = if (enabled) ({ chat.onIntent(ChatIntent.Toggle(i)) }) else null,
+                        trailing = { RoundTick(i in selected) },
+                    )
+                }
             }
             if (rows.size > 4) {
                 ListDivider(inset = 0.dp)
@@ -192,7 +202,15 @@ internal fun PlanCard(
                     } else {
                         stringResource(R.string.plan_verb_count, verb, ticked)
                     },
-                    { chat.onIntent(ChatIntent.ApplyPlan) },
+                    {
+                        // Files going to the bin drop into the bin on this button.
+                        if (deletes > 0 && moves == 0) {
+                            val keys = rows.filter { it.index in selected }.map { PLAN_KEY + it.value.path() }
+                            fly.launch(keys, FlyTo.Bin, binAt) { it.substringAfterLast('/') }
+                        }
+                        chat.onIntent(ChatIntent.ApplyPlan)
+                    },
+                    Modifier.onGloballyPositioned { binAt = it.boundsInRoot().center },
                     enabled = enabled && ticked > 0,
                     icon = if (deletes > 0) Icons.Outlined.DeleteOutline else null,
                 )
@@ -232,3 +250,6 @@ internal fun PlanClosed(item: ChatItem) {
         Text(label, style = SuiType.labelSm, color = if (item.status == ChatStatus.Applied) c.successDark else c.textSoft)
     }
 }
+
+/** Plan rows fly to the bin under this prefix, so they never clash with Files rows. */
+private const val PLAN_KEY = "plan:"

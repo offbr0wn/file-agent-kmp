@@ -182,6 +182,7 @@ fun FilesScreen(
     val picking = s.picking
     val busy = s.busy != null
     val showTabs = !picking && s.clip.isEmpty()
+    val fly = LocalFlyAway.current
 
     fun back() = onIntent(FilesIntent.Back)
     BackHandler { back() }
@@ -300,7 +301,7 @@ fun FilesScreen(
                             }
                         }
                         Row(
-                            softItemModifier().fillMaxWidth().heightIn(min = 64.dp)
+                            softItemModifier().flyAwaySource(e.path).fillMaxWidth().heightIn(min = 64.dp)
                                 .combinedClickable(onClick = ::open, onLongClick = {
                                     if (!atRoot) onIntent(FilesIntent.TogglePick(e.path))
                                 })
@@ -395,6 +396,7 @@ fun FilesScreen(
                     }
                 }
                 PickAction(Icons.Outlined.DeleteOutline, stringResource(R.string.settings_bin), danger = true, enabled = !busy) {
+                    fly.launch(s.picked, FlyTo.Bin)
                     onIntent(FilesIntent.BinPicked)
                 }
             }
@@ -612,7 +614,7 @@ private fun FileGrid(
         gridItems(entries, key = { it.path }) { e ->
             val on = e.path in picked
             Column(
-                Modifier.combinedClickable(
+                Modifier.flyAwaySource(e.path).combinedClickable(
                     onClick = { if (e.isDir) onIntent(FilesIntent.Browse(e.path)) else onView(e.path) },
                     onLongClick = { onIntent(FilesIntent.TogglePick(e.path)) },
                 ),
