@@ -183,12 +183,16 @@ val OpenEnter: EnterTransition = expandVertically(tween(SuiMotion.MOVE, easing =
 val OpenExit: ExitTransition = shrinkVertically(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)) + fadeOut(tween(SuiMotion.FADE))
 
 /** List rows fade in when added, fold away when removed, and the rest slide into place. */
-fun LazyItemScope.softItemModifier(): Modifier = Modifier.animateItem(
+fun LazyItemScope.softItemModifier(fadeOut: Boolean = true): Modifier = Modifier.animateItem(
     fadeInSpec = tween(SuiMotion.MOVE, easing = LinearEasing),
     placementSpec = tween(SuiMotion.MOVE, easing = SuiMotion.Ease),
-    fadeOutSpec = tween(SuiMotion.FADE, easing = LinearEasing),
+    fadeOutSpec = if (fadeOut) tween(SuiMotion.FADE, easing = LinearEasing) else null,
 )
 
-/** [LazyListScope.item] whose row animates in and out with [softItemModifier]. */
-fun LazyListScope.softItem(key: Any, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) =
-    item(key = key, contentType = contentType) { Box(softItemModifier()) { content() } }
+/**
+ * [LazyListScope.item] whose row animates in and out with [softItemModifier].
+ * [fadeOut] false for rows that leave while the list scrolls (an applied plan, a finished steps line):
+ * a big row fading out over a moving list could stay half drawn over the messages.
+ */
+fun LazyListScope.softItem(key: Any, contentType: Any?, fadeOut: Boolean = true, content: @Composable LazyItemScope.() -> Unit) =
+    item(key = key, contentType = contentType) { Box(softItemModifier(fadeOut)) { content() } }

@@ -203,7 +203,7 @@ internal fun Thread(
                         )
                     }
                 }
-                ChatKind.Activity -> softItem(key = index, contentType = item.kind) { Steps(item) }
+                ChatKind.Activity -> softItem(key = index, contentType = item.kind, fadeOut = false) { Steps(item) }
                 ChatKind.Error -> softItem(key = index, contentType = item.kind) {
                     ErrorRow(item.text, onNewChat = {
                         chat.onIntent(ChatIntent.NewChat)
@@ -225,7 +225,7 @@ internal fun Thread(
                 }
                 // A plan that came with a reply opens from that reply's Review button.
                 ChatKind.Plan -> if (index == pendingIndex && openPlan != null) {
-                    softItem(key = index, contentType = "planOpen") {
+                    softItem(key = index, contentType = "planOpen", fadeOut = false) {
                         PlanCard(
                             chat,
                             openPlan,
@@ -237,7 +237,7 @@ internal fun Thread(
                         )
                     }
                 } else {
-                    softItem(key = index, contentType = item.kind) { PlanClosed(item) }
+                    softItem(key = index, contentType = item.kind, fadeOut = false) { PlanClosed(item) }
                 }
             }
         }
