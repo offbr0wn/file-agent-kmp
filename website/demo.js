@@ -47,7 +47,7 @@
     u.onclick=function(){add(el('div','me','undo'));add(who());add(el('div','card','All '+n+(n===1?' file is':' files are')+' back in Downloads, exactly where '+(n===1?'it was':'they were')+'.'));u.disabled=true;restart();};
     setHint('Changed your mind? Tap Undo.');
   }
-  function restart(){state='end';var b=add(el('button','sugg','Start again'));b.type='button';b.onclick=home;setHint('That’s the whole app. Tap “Start again” to replay.');}
+  function restart(){state='end';var b=add(el('button','sugg','Start again'));b.type='button';b.onclick=home;setHint('That’s it. Tap “Start again” to replay.');}
   send.onclick=function(){if(state==='home')ask();};
   home();
 })();
