@@ -2,6 +2,7 @@ package dev.fileagent.app
 
 import android.content.Context
 import android.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -113,6 +114,9 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
             _state.update { it.copy(note = e.message, noteGood = false) }
         } catch (e: java.io.IOException) {
             _state.update { it.copy(note = "Backup paused: no connection. It will try again.", noteGood = false) }
+        } catch (e: CancellationException) {
+            // Stopped because the screen or app moved on, not a failure: no note, no crash report.
+            throw e
         } catch (e: Exception) {
             report(e)
             _state.update { it.copy(note = "Backup hit a problem. It will try again.", noteGood = false) }
@@ -145,6 +149,8 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
             prefs.edit().putBoolean(ON, true).apply()
             _state.update { it.copy(on = true, note = if (n == 0) "Up to date." else "Restored $n files.", noteGood = true) }
             n
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             val text = when (e) {
                 is BackupError -> e.message
@@ -316,6 +322,7 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
 
     /** Sends an unexpected backup failure to crash reports, so it can be fixed. Never the file names. */
     private fun report(e: Exception) {
+        if (e is CancellationException) return
         runCatching { io.sentry.Sentry.captureException(e) }
     }
 
