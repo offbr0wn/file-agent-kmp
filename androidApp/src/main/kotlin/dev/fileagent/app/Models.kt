@@ -49,6 +49,26 @@ fun prettyModelName(id: String): String {
     return out.joinToString(" ").ifBlank { id }
 }
 
+/**
+ * The model to move to when the saved pick isn't offered any more. For Gemini that's a Flash model:
+ * Google's free plan gives Pro models no quota at all, so a free key could never use them.
+ */
+fun startingModel(p: Provider, list: List<ModelInfo>): ModelInfo? {
+    if (p == Provider.Gemini) {
+        list.firstOrNull { "flash" in it.id && "lite" !in it.id }?.let { return it }
+        list.firstOrNull { "flash" in it.id }?.let { return it }
+    }
+    return list.firstOrNull()
+}
+
+/**
+ * True when Google says the key's free plan has no quota at all for this model ("free_tier ... limit: 0"),
+ * as it does for Gemini Pro. Waiting won't help; only another model or billing will.
+ */
+fun noFreeQuota(err: Throwable): Boolean =
+    err is dev.fileagent.llm.AiApiException && err.status == 429 && "free_tier" in err.reason &&
+        Regex("""limit:\s*0\b""").containsMatchIn(err.reason)
+
 /** Asks each provider which models it has, and remembers the answer. [baseUrlFor] gives Other's typed address. */
 class ModelCatalog(
     private val http: HttpClient,
