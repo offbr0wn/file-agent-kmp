@@ -555,6 +555,30 @@ private fun BackupCard(account: AccountUi, onTurnOff: () -> Unit) {
                 }
                 val idleLine = stringResource(R.string.settings_last_backup, last) +
                     (if (b.quota > 0) stringResource(R.string.settings_of, sizeLabel(b.used), sizeLabel(b.quota)) else "")
+                // The cloud fills while a backup or restore runs, then turns green with a tick.
+                val filling = b.task == BackupTask.Sync || b.task == BackupTask.Restore
+                var wasFilling by remember { mutableStateOf(false) }
+                var cloudDone by remember { mutableStateOf(false) }
+                LaunchedEffect(b.task) {
+                    if (filling) {
+                        wasFilling = true
+                        cloudDone = false
+                    } else if (wasFilling) {
+                        wasFilling = false
+                        if (b.noteGood) {
+                            cloudDone = true
+                            kotlinx.coroutines.delay(CLOUD_DONE_SHOW_MS)
+                            cloudDone = false
+                        }
+                    }
+                }
+                AnimatedVisibility(
+                    filling || cloudDone,
+                    enter = fadeIn(tween(SuiMotion.FADE)) + expandVertically(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)),
+                    exit = fadeOut(tween(SuiMotion.FADE)) + shrinkVertically(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)),
+                ) {
+                    BackupCloud(filling = filling, done = cloudDone)
+                }
                 // Fades between "Last backup…" and what it is doing now, with a spinner.
                 AnimatedContent(
                     b.task,
@@ -806,3 +830,6 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
         dismissButton = { PillButton(stringResource(R.string.settings_close), onClose, small = true) },
     )
 }
+
+/** How long the green cloud stays after a backup worked. */
+private const val CLOUD_DONE_SHOW_MS = 1800L

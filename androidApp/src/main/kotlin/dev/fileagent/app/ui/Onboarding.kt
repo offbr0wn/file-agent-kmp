@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -287,6 +288,7 @@ internal fun Welcome(
     androidx.compose.runtime.LaunchedEffect(hasAccess) { if (!hasAccess && step > 1) step = 1 }
     val back: () -> Unit = { step-- }
 
+    val welcomeLogo = stringResource(R.string.welcome_file_agent_logo)
     when (step) {
         0 -> BoldStep(
             stringResource(R.string.welcome_your_files),
@@ -297,11 +299,7 @@ internal fun Welcome(
             step = 1,
             note = stringResource(R.string.welcome_takes_about_a_minute),
         ) {
-            Image(
-                painterResource(R.drawable.ic_logo),
-                contentDescription = stringResource(R.string.welcome_file_agent_logo),
-                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF161616)),
-            )
+            WelcomeFolder(Modifier.semantics { contentDescription = welcomeLogo })
             androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

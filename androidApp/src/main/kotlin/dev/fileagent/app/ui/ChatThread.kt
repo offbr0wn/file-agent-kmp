@@ -55,6 +55,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -124,6 +126,10 @@ internal fun Thread(
         if (total > 0 && atEnd && !list.isScrollInProgress) list.scrollToItem(total - 1)
     }
 
+    // Messages sent from now on lift from the box into place; ones already here when the chat opened don't.
+    var liftFrom by remember { mutableIntStateOf(s.items.size) }
+    SideEffect { if (s.items.size < liftFrom) liftFrom = s.items.size }
+
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxSize(),
@@ -184,7 +190,9 @@ internal fun Thread(
         s.items.forEachIndexed { index, item ->
             if (index in hidden) return@forEachIndexed
             when (item.kind) {
-                ChatKind.User -> softItem(key = index, contentType = item.kind) { UserBubble(item.text, item.images) }
+                ChatKind.User -> softItem(key = index, contentType = item.kind) {
+                    Box(Modifier.liftIn(index >= liftFrom)) { UserBubble(item.text, item.images) }
+                }
                 ChatKind.Assistant -> replyAt[index]?.let { text ->
                     val canChoose = index == lastReply && index > lastUser && !s.busy
                     softItem(key = index, contentType = item.kind) {

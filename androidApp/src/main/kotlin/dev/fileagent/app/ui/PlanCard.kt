@@ -98,6 +98,7 @@ internal fun PlanCard(
     val places = rows.mapNotNull { it.value.destination() }.distinct().size
     val fly = LocalFlyAway.current
     var binAt by remember { mutableStateOf<Offset?>(null) }
+    val binLabel = stringResource(R.string.settings_bin)
     // Show more / fewer opens and closes smoothly instead of jumping.
     Column(Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).animateContentSize(tween(SuiMotion.MOVE, easing = SuiMotion.Ease))) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -204,9 +205,14 @@ internal fun PlanCard(
                     },
                     {
                         // Files going to the bin drop into the bin on this button.
+                        val picked = rows.filter { it.index in selected }
                         if (deletes > 0 && moves == 0) {
-                            val keys = rows.filter { it.index in selected }.map { PLAN_KEY + it.value.path() }
+                            val keys = picked.map { PLAN_KEY + it.value.path() }
                             fly.launch(keys, FlyTo.Bin, binAt) { it.substringAfterLast('/') }
+                        } else if (moves > 0 && !foldersOnly) {
+                            // Tidying: each file flies into a tile for the folder it goes to.
+                            val dest = picked.associate { PLAN_KEY + it.value.path() to (it.value.destination() ?: binLabel) }
+                            fly.launch(dest.keys, FlyTo.Folders, dest = dest) { it.substringAfterLast('/') }
                         }
                         chat.onIntent(ChatIntent.ApplyPlan)
                     },

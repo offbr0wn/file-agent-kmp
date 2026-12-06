@@ -658,7 +658,7 @@ fun IconTile(icon: ImageVector, tint: Color? = null, bg: Color? = null, size: Dp
 fun RoundTick(on: Boolean, some: Boolean = false) {
     val c = LocalSui.current
     Box(
-        Modifier.size(28.dp).clip(CircleShape)
+        Modifier.tickPop(on).size(28.dp).clip(CircleShape)
             .background(if (on) c.primary else Color.Transparent)
             // Unticked ring uses textSoft, not stroke: stroke is under 1.5:1 on cards (WCAG 1.4.11 wants 3:1).
             .border(1.5.dp, if (on || some) c.primary else c.textSoft, CircleShape),
