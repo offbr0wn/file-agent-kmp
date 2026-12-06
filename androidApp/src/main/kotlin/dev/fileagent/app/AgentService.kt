@@ -273,6 +273,13 @@ class AgentRunner(
         }
     }
 
+    /** A note in the open chat while the AI works, shown above its live steps. */
+    fun note(text: String) = _state.update { st ->
+        val i = st.items.indexOfLast { it.kind == ChatKind.Activity && it.status == ChatStatus.Running }
+        val note = ChatItem(ChatKind.Note, text)
+        st.copy(items = if (i < 0) st.items + note else st.items.toMutableList().also { it.add(i, note) })
+    }
+
     /** After Apply or Discard: close the card, tell the AI, add a note. */
     fun planDone(outcome: ChatStatus, note: String, undoAt: Long? = null) {
         session?.let { FileAgent.planDone(it, outcome.key) }

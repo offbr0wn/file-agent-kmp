@@ -253,15 +253,21 @@ class AppGraph(context: Context) {
                 ).complete(system, messages, tools)
             }
             if (p.format == AiFormat.OpenAi) {
-                return OpenAiClient(
-                    http,
-                    apiKey = { keyFor(p) },
-                    model = modelFor(p),
-                    baseUrl = baseUrlFor(p),
-                    // OpenAI's newer models refuse max_tokens.
-                    maxTokensField = if (p == Provider.OpenAI) "max_completion_tokens" else "max_tokens",
-                    extraHeaders = { if (p == Provider.OpenRouter) mapOf("X-Title" to "File Agent") else emptyMap() },
-                ).complete(system, messages, tools)
+                val model = modelFor(p)
+                return try {
+                    openAi(p, model).complete(system, messages, tools)
+                } catch (err: dev.fileagent.llm.AiApiException) {
+                    // A free Gemini key gets no quota at all for Pro models: move to Flash and answer with that.
+                    val flash = if (p == Provider.Gemini && noFreeQuota(err)) {
+                        (startingModel(p, models.list(p))?.id ?: p.model).takeIf { it != model }
+                    } else {
+                        null
+                    }
+                    if (flash == null) throw err
+                    setModel(p, flash)
+                    runner.note(context.getString(R.string.chat_switched_to_free_model, models.info(p, flash).name))
+                    openAi(p, flash).complete(system, messages, tools)
+                }
             }
             return AnthropicClient(
                 http,
@@ -272,6 +278,16 @@ class AppGraph(context: Context) {
             ).complete(system, messages, tools)
         }
     }
+
+    private fun openAi(p: Provider, model: String) = OpenAiClient(
+        http,
+        apiKey = { keyFor(p) },
+        model = model,
+        baseUrl = baseUrlFor(p),
+        // OpenAI's newer models refuse max_tokens.
+        maxTokensField = if (p == Provider.OpenAI) "max_completion_tokens" else "max_tokens",
+        extraHeaders = { if (p == Provider.OpenRouter) mapOf("X-Title" to "File Agent") else emptyMap() },
+    )
 
     /** Which models each provider has, fetched live. */
     val models = ModelCatalog(http, prefs) { baseUrlFor(it) }

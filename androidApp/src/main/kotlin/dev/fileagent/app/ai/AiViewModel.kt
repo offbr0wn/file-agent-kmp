@@ -8,6 +8,7 @@ import dev.fileagent.app.AppGraph
 import dev.fileagent.app.LocalModelState
 import dev.fileagent.app.ModelStatus
 import dev.fileagent.app.Provider
+import dev.fileagent.app.startingModel
 import dev.fileagent.app.mvi.MviViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -101,12 +102,13 @@ class AiViewModel(
         setState { copy(modelsLoading = true, modelsFailed = false) }
         viewModelScope.launch {
             val fresh = settings.refreshModels(provider, k)
-            // A built-in pick the AI doesn't list (renamed or retired): move to its newest model.
-            // A model the user typed themselves is left alone.
+            // A built-in pick the AI doesn't list (renamed or retired): move to its newest model
+            // (for Gemini, its newest Flash, which free keys can use). A model the user typed is left alone.
             val current = settings.modelFor(provider)
             val builtIn = current.isBlank() || provider.defaults.any { it.id == current }
-            if (fresh != null && fresh.none { it.id == current } && builtIn) {
-                settings.setModel(provider, fresh.first().id)
+            val next = fresh?.let { startingModel(provider, it) }
+            if (next != null && fresh.none { it.id == current } && builtIn) {
+                settings.setModel(provider, next.id)
             }
             setState { copy(modelsLoading = false, modelsFailed = fresh == null) }
             synced()

@@ -143,6 +143,18 @@ class AiViewModelTest {
         assertEquals(Provider.DeepSeek, vm.state.value.ownKeyProvider)
     }
 
+    @Test fun `a Gemini key starts on Flash, not the newest Pro`() {
+        val (vm, repo) = vm()
+        settings.live = listOf(
+            ModelInfo("gemini-3.1-pro-preview", "Gemini 3.1 Pro", true),
+            ModelInfo("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite", true),
+            ModelInfo("gemini-3.8-flash", "Gemini 3.8 Flash", true),
+        )
+        vm.send(AiIntent.SaveKey(Provider.Gemini, "AIza-key-1234567890"))
+        // Google's free plan has no quota for Pro, so the pick moves to the full Flash model.
+        assertEquals("gemini-3.8-flash", repo.active.value.model)
+    }
+
     @Test fun `a model the user typed is kept when the list changes`() {
         settings.keys[Provider.OpenRouter] = "or-1234567890"
         settings.picked[Provider.OpenRouter] = "my/own-model"

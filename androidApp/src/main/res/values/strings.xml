@@ -147,6 +147,7 @@
     <string name="chat_get_plus_or_a_top">Get Plus or a top-up to keep chatting. Quick sort still works for free.</string>
     <string name="chat_get_plus_or_top_up">Get Plus or top up</string>
     <string name="chat_stopped">Stopped</string>
+    <string name="chat_switched_to_free_model">Switched to %1$s. Your Gemini key\'s free plan doesn\'t include the model you picked.</string>
     <string name="chat_local_ai_mixed_up">The on-phone AI got mixed up. Send your message again, or start a new chat.</string>
     <string name="chat_hide">Hide</string>
     <string name="chat_details">Details</string>
