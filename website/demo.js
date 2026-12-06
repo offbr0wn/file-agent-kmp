@@ -12,8 +12,11 @@
   function home(){
     state='home';chat.innerHTML='';top.textContent='File Agent';comp.textContent=ASK;picked=FILES.map(function(){return true;});
     add(el('div','home','<b>Hi there,</b><b>let’s tidy.</b>'));
-    var s=add(el('button','sugg',ASK));s.type='button';s.onclick=ask;
-    setHint('Try: tap the arrow to send the message.');
+    var q=add(el('button','quick','<small>Free, no AI needed</small><b>Sort Downloads<br>in one tap.</b><span>Quick sort</span>'));q.type='button';q.onclick=ask;
+    add(el('div','lbl','IN DOWNLOADS'));
+    add(el('div','qrow','<i></i><span>Old installers<small>3 files, 412 MB</small></span>'));
+    add(el('div','qrow','<i></i><span>Screenshots<small>214 files</small></span>'));
+    setHint('Try: tap the orange arrow to send the message.');
   }
   function ask(){
     if(state!=='home')return;state='thinking';chat.innerHTML='';top.textContent='Sort my Downloads';comp.textContent='Ask about this plan';
