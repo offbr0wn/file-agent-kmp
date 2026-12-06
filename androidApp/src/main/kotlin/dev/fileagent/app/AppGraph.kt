@@ -349,6 +349,8 @@ class AppGraph(context: Context) {
                 modelName = { if (provider == Provider.Hosted) "File Agent AI, powered by Claude Haiku" else modelFor(provider) },
                 // All places, not just this chat's: the last change may be from Files or another chat.
                 undo = HistoryUndo(undoHistory) { PlanExecutor(placesFs()).undo(it) },
+                placeWhere = { name -> loadPlaces().firstOrNull { it.name == name }?.let(::whereForAi) },
+                slowPlace = { name -> loadPlaces().firstOrNull { it.name == name }?.type == PlaceType.Smb },
             )
         },
         store = chatStore,
@@ -493,6 +495,20 @@ class AppGraph(context: Context) {
         places.forEach { arr.put(it.toJson()) }
         prefs.edit().putString("places", arr.toString()).apply()
         cached = null
+    }
+
+    /**
+     * Where a place is, in words for the AI. A nested phone folder says which folder holds it,
+     * so the AI knows that outer folder is not in the chat.
+     */
+    private fun whereForAi(p: PlaceConfig): String = when {
+        p.type == PlaceType.Smb -> "NAS share ${p.share}${if (p.folder.isBlank()) "" else "/${p.folder.trim('/')}"}"
+        p.localPath.isBlank() -> "the whole phone"
+        p.localPath.contains('/') -> {
+            val outer = p.localPath.trim('/').substringBeforeLast('/')
+            "phone folder ${p.localPath.trim('/')}, inside $outer. Files directly in $outer are not in this chat"
+        }
+        else -> "phone folder ${p.localPath}"
     }
 
     /** Top-level folders on the phone, to offer as places. */
