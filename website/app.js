@@ -33,7 +33,8 @@ addEventListener('scroll',onScroll,{passive:true}); addEventListener('resize',on
 let renderer;
 try{renderer=new THREE.WebGLRenderer({canvas:$('#gl'),antialias:true,alpha:true});}catch(e){console.warn('No WebGL');}
 if(renderer){
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const small=innerWidth<800;
+renderer.setPixelRatio(Math.min(devicePixelRatio,small?1.5:2));
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
 const scene=new THREE.Scene();
 scene.environment=new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.45;
@@ -71,6 +72,7 @@ for(let i=0;i<N;i++){
 }
 const mouse={x:0,y:0,tx:0,ty:0};
 addEventListener('pointermove',e=>{mouse.tx=e.clientX/innerWidth*2-1;mouse.ty=e.clientY/innerHeight*2-1;});
+const storyEl=document.querySelector('.story');
 const anchors=[$('#slot1'),$('#stage'),$('#slot2')];
 const cur={x:0,y:0,s:.1,init:false};
 function target(){
@@ -79,15 +81,23 @@ function target(){
   const info=anchors.map(el=>{const r=el.getBoundingClientRect();return{cx:r.left+r.width/2,cy:r.top+r.height/2,w:Math.min(r.width,r.height*1.15)};});
   let i=0;while(i<info.length-2&&info[i+1].cy<mid)i++;
   const A=info[i],B=info[i+1];
+  if(i===1){
+    // After the story the folder would fly over the text below, so it tucks away
+    // and pops back in when the last section arrives.
+    const sr=storyEl.getBoundingClientRect();
+    if(sr.bottom>vh*.35)return{x:A.cx,y:A.cy,w:A.w*.6,k:ss(vh*.35,vh*.75,sr.bottom)};
+    return{x:B.cx,y:B.cy,w:B.w*.85,k:ss(vh*1.05,vh*.6,B.cy)};
+  }
   const t=ss(.55,.97,clamp((mid-A.cy)/Math.max(1,(B.cy-A.cy))));
-  return{x:lerp(A.cx,B.cx,t),y:lerp(A.cy,B.cy,t),w:lerp(A.w*(i===0?1:.6),B.w*(i===0?.6:.85),t)};
+  return{x:lerp(A.cx,B.cx,t),y:lerp(A.cy,B.cy,t),w:lerp(A.w,B.w*.6,t),k:1};
 }
 const clock=new THREE.Clock();
+let wasVis=true;
 function frame(){
   const t=clock.getElapsedTime(), tg=target();
-  const wx=tg.x-innerWidth/2, wy=innerHeight/2-tg.y, sc=tg.w/560;
+  const wx=tg.x-innerWidth/2, wy=innerHeight/2-tg.y, sc=tg.w/560*tg.k;
   const e=cur.init&&!reduce?.14:1; cur.x=lerp(cur.x,wx,e);cur.y=lerp(cur.y,wy,e);cur.s=lerp(cur.s,sc,e);cur.init=true;
-  rig.position.set(cur.x,cur.y+(reduce?0:Math.sin(t*1.4)*6*cur.s*3),0);rig.scale.setScalar(cur.s);
+  rig.position.set(cur.x,cur.y+(reduce?0:Math.sin(t*1.4)*6*cur.s*3),0);rig.scale.setScalar(Math.max(cur.s,.0001));
   mouse.x=lerp(mouse.x,mouse.tx,.06);mouse.y=lerp(mouse.y,mouse.ty,.06);
   // story phases
   const appear=ss(.02,.3,storyP), suck=ss(.4,.74,storyP), done=ss(.74,.84,storyP);
@@ -106,7 +116,10 @@ function frame(){
     c.rotation.set(lerp(u.rx+t*.3,0,ti),lerp(u.ry+t*.25,0,ti),lerp(u.rz,0,ti));
     const s=u.s*ap*(1-ss(.75,1,ti)); c.scale.setScalar(Math.max(s,.0001)); c.visible=s>.01;
   });
-  renderer.render(scene,cam);
+  // Draw only while the folder is on screen and not tucked away (saves battery on phones).
+  const vis=cur.s>.004&&Math.abs(cur.y)<innerHeight/2+600*cur.s;
+  if(vis)renderer.render(scene,cam);else if(wasVis)renderer.clear();
+  wasVis=vis;
   requestAnimationFrame(frame);
 }
 frame();
