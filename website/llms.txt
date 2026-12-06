@@ -1,0 +1,15 @@
+# File Agent
+
+> File Agent is an AI file organiser for Android. You tell it in plain words how to tidy a folder, it shows the plan, and nothing moves until you approve. Every move can be undone.
+
+- Works on any folder on the phone, and on NAS folders.
+- You can untick any file in the plan before it runs.
+- Shows which files and folders take the most storage.
+- AI choices: the built-in File Agent AI, your own API key, or an AI that runs on the phone and works offline.
+- Chat history is stored on the device. The AI only sees the folders you tick.
+- Android 10 or later. Free to install, with an optional paid plan for the built-in AI.
+
+## Links
+
+- [Website](https://fileagent.download/)
+- [Google Play](https://play.google.com/store/apps/details?id=dev.fileagent.app)
