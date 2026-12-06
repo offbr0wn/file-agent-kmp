@@ -49,6 +49,9 @@ sealed interface ChatIntent {
 
     data object NewChat : ChatIntent
 
+    /** Send the last message again, after it failed. */
+    data object Retry : ChatIntent
+
     data class OpenChat(val id: String) : ChatIntent
 
     data class DeleteChat(val id: String) : ChatIntent

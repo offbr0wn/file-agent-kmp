@@ -11,6 +11,7 @@ import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.PlaceConfig
+import dev.fileagent.app.ChatKind
 import dev.fileagent.app.Provider
 import dev.fileagent.app.account.AccountRepository
 import dev.fileagent.app.ai.AiRepository
@@ -96,6 +97,7 @@ class ChatViewModel(
         when (intent) {
             is ChatIntent.Send -> send(intent.text, intent.images)
             ChatIntent.NewChat -> session.newChat()
+            ChatIntent.Retry -> current.items.lastOrNull { it.kind == ChatKind.User }?.let { send(it.text, emptyList()) }
             is ChatIntent.OpenChat -> session.openChat(intent.id)
             is ChatIntent.DeleteChat -> session.deleteChat(intent.id)
             is ChatIntent.RenameChat -> session.renameChat(intent.title)

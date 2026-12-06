@@ -30,6 +30,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Key
+import dev.fileagent.app.chat.ChatErrors
+import dev.fileagent.app.chat.ChatErrorKind
+import dev.fileagent.app.chat.ChatError
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -205,9 +210,14 @@ internal fun Thread(
                 }
                 ChatKind.Activity -> softItem(key = index, contentType = item.kind, fadeOut = false) { Steps(item) }
                 ChatKind.Error -> softItem(key = index, contentType = item.kind) {
-                    ErrorRow(item.text, onNewChat = {
-                        chat.onIntent(ChatIntent.NewChat)
-                    }, onGetMessages = { account.onIntent(AccountIntent.OpenUsage) })
+                    ErrorRow(
+                        item.text,
+                        onNewChat = { chat.onIntent(ChatIntent.NewChat) },
+                        onGetMessages = { account.onIntent(AccountIntent.OpenUsage) },
+                        providerName = s.provider.label,
+                        ownKey = s.provider.ownKey,
+                        onRetry = { chat.onIntent(ChatIntent.Retry) },
+                    )
                 }
                 ChatKind.Files -> softItem(key = index, contentType = item.kind) {
                     FilesGrid(chat, item.text, item.images, item.picked.toSet(), enabled = !s.busy) {
@@ -818,7 +828,15 @@ private fun FileCell(chat: ChatUi, path: String, on: Boolean, modifier: Modifier
 }
 
 @Composable
-internal fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> Unit = {}) {
+internal fun ErrorRow(
+    text: String,
+    onNewChat: () -> Unit,
+    onGetMessages: () -> Unit = {},
+    /** Who answered: names the AI in the plain line. Null shows the old card. */
+    providerName: String? = null,
+    ownKey: Boolean = true,
+    onRetry: () -> Unit = {},
+) {
     val c = LocalSui.current
     // Out of messages: the orange panel, not an error.
     if ("no AI messages left" in text) {
@@ -833,6 +851,24 @@ internal fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> 
         }
         return
     }
+    val err = if (providerName == null) ChatError(ChatErrorKind.Other) else ChatErrors.read(text, ownKey)
+    val name = providerName.orEmpty()
+    val wait = err.retryMinutes?.let { m ->
+        if (m >= 90) {
+            pluralStringResource(R.plurals.chat_err_hours, (m + 30) / 60, (m + 30) / 60)
+        } else {
+            pluralStringResource(R.plurals.chat_err_minutes, m, m)
+        }
+    }
+    val (title, body) = when (err.kind) {
+        ChatErrorKind.NoFreeQuota -> stringResource(R.string.chat_err_no_free_quota_title, name) to
+            stringResource(R.string.chat_err_no_free_quota_body, name)
+        ChatErrorKind.LimitReached -> stringResource(R.string.chat_err_limit_title, name) to
+            (wait?.let { stringResource(R.string.chat_err_limit_body_wait, it) } ?: stringResource(R.string.chat_err_limit_body))
+        ChatErrorKind.KeyRefused -> stringResource(R.string.chat_err_key_title, name) to stringResource(R.string.chat_err_key_body)
+        ChatErrorKind.Busy -> stringResource(R.string.chat_err_busy_title, name) to stringResource(R.string.chat_err_busy_body)
+        ChatErrorKind.Other -> stringResource(R.string.chat_stopped) to null
+    }
     var open by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().clip(SuiShape.card).background(c.errorLighter).padding(SuiSpace.pad),
@@ -841,7 +877,7 @@ internal fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Close, null, tint = c.errorDark, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(SuiSpace.inner))
-            Text(stringResource(R.string.chat_stopped), style = SuiType.label, color = c.errorDark, modifier = Modifier.weight(1f))
+            Text(title, style = SuiType.label, color = c.errorDark, modifier = Modifier.weight(1f))
             Text(
                 if (open) stringResource(R.string.chat_hide) else stringResource(R.string.chat_details),
                 style = SuiType.labelSm,
@@ -849,21 +885,54 @@ internal fun ErrorRow(text: String, onNewChat: () -> Unit, onGetMessages: () -> 
                 modifier = Modifier.clip(SuiShape.pill).clickable { open = !open }.padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
+        if (body != null) Text(body, style = SuiType.body, color = c.text)
         // Full message, selectable so it can be copied.
         if (open) {
             androidx.compose.foundation.text.selection.SelectionContainer {
                 Text(text, style = SuiType.bodySm, color = c.errorDark)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-            Text(
-                stringResource(R.string.chat_send_again_to_retry_or),
-                style = SuiType.bodySm,
-                color = c.errorDark,
-                modifier = Modifier.align(Alignment.CenterVertically),
-            )
-            PillButton(stringResource(R.string.chat_new_chat), onNewChat, small = true, icon = Icons.Outlined.Edit)
+        when (err.kind) {
+            ChatErrorKind.NoFreeQuota -> Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                ErrorButton(stringResource(R.string.chat_err_change_ai), onGetMessages, filled = true, icon = Icons.Outlined.SwapHoriz)
+            }
+            ChatErrorKind.LimitReached -> Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                ErrorButton(stringResource(R.string.chat_err_change_ai), onGetMessages, filled = true, icon = Icons.Outlined.SwapHoriz)
+                ErrorButton(stringResource(R.string.chat_err_try_again), onRetry)
+            }
+            ChatErrorKind.KeyRefused -> Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                ErrorButton(stringResource(R.string.chat_err_ai_settings), onGetMessages, filled = true, icon = Icons.Outlined.Key)
+            }
+            ChatErrorKind.Busy -> Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                ErrorButton(stringResource(R.string.chat_err_try_again), onRetry, filled = true)
+            }
+            ChatErrorKind.Other -> Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                Text(
+                    stringResource(R.string.chat_send_again_to_retry_or),
+                    style = SuiType.bodySm,
+                    color = c.errorDark,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+                PillButton(stringResource(R.string.chat_new_chat), onNewChat, small = true, icon = Icons.Outlined.Edit)
+            }
         }
+    }
+}
+
+/** A button on the red error card: filled red for the fix, outlined red for the other choice. */
+@Composable
+private fun ErrorButton(label: String, onClick: () -> Unit, filled: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+    val c = LocalSui.current
+    val fg = if (filled) c.page else c.errorDark
+    var m = Modifier.height(SuiSpace.tapSm).clip(SuiShape.pill)
+    m = if (filled) m.background(c.errorDark) else m.border(1.dp, c.errorDark, SuiShape.pill)
+    Row(
+        m.clickable(onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
+        Text(label, style = SuiType.labelSm, color = fg)
     }
 }
 
