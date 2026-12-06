@@ -286,6 +286,25 @@ class FilesViewModelTest {
     }
 
     @Test
+    fun placesNotTickedAreHiddenUntilShown() {
+        repo.tree[""] = listOf(dir("Download"), dir("DCIM"), dir("NAS"))
+        send(FilesIntent.Opened)
+        // Nothing ticked: every place is in use, none hidden.
+        assertEquals(emptyList<String>(), state.untickedPlaces)
+
+        send(FilesIntent.SetScope(listOf("Download")))
+        assertEquals(listOf("DCIM", "NAS"), state.untickedPlaces)
+        assertTrue(!state.showUnticked)
+
+        send(FilesIntent.ShowUnticked(true))
+        assertTrue(state.showUnticked)
+        // New ticks hide them again.
+        send(FilesIntent.SetScope(listOf("Download", "DCIM")))
+        assertEquals(listOf("NAS"), state.untickedPlaces)
+        assertTrue(!state.showUnticked)
+    }
+
+    @Test
     fun backAtTheTopClearsTheSearchFirst() = runTest(dispatcher) {
         send(FilesIntent.Opened, FilesIntent.Search("a"), FilesIntent.Back)
         assertEquals("", state.query)

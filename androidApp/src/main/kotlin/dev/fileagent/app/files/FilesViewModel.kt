@@ -84,9 +84,10 @@ class FilesViewModel(
                 walkScope()
             }
             is FilesIntent.SetScope -> if (intent.names != current.scope) {
-                setState { copy(scope = intent.names, everywhere = false) }
+                setState { copy(scope = intent.names, everywhere = false, showUnticked = false) }
                 walkScope()
             }
+            is FilesIntent.ShowUnticked -> setState { copy(showUnticked = intent.show) }
             FilesIntent.LookEverywhere -> {
                 setState { copy(everywhere = true) }
                 walkScope()
