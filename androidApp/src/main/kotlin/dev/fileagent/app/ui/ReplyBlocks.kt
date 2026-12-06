@@ -260,7 +260,7 @@ internal fun ReplyContent(text: String, onChoice: ((String) -> Unit)? = null) {
                 is ReplyPart.Text -> RichText(part.text)
                 is ReplyPart.Card -> BlockCard(part.blocks)
                 is ReplyPart.File -> FileBlock(part.block)
-                is ReplyPart.Choices -> ChoiceButtons(part.options, onChoice)
+                is ReplyPart.Choices -> ChoiceButtons(part.options, onChoice, closed = part == parts.last())
             }
         }
     }
@@ -554,9 +554,11 @@ private fun FileBlock(b: ReplyBlock.File) {
 }
 
 @Composable
-private fun ChoiceButtons(options: List<String>, onChoice: ((String) -> Unit)?) {
+private fun ChoiceButtons(options: List<String>, onChoice: ((String) -> Unit)?, closed: Boolean = false) {
     val c = LocalSui.current
     // Answers as plain rows split by thin lines, each with an orange arrow, inside the reply card.
+    // [closed]: the choices end the reply, so a line sits right under the last row too (the reply
+    // card leaves out its own line then); otherwise the gap below the last row looked doubled.
     Column(Modifier.fillMaxWidth()) {
         options.forEach { option ->
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.stroke))
@@ -580,5 +582,6 @@ private fun ChoiceButtons(options: List<String>, onChoice: ((String) -> Unit)?) 
                 )
             }
         }
+        if (closed) Box(Modifier.fillMaxWidth().height(1.dp).background(c.stroke))
     }
 }

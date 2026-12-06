@@ -390,11 +390,15 @@ internal fun AssistantText(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ReplyContent(text, onChoice)
+            // Choices at the end already close with their own line, so it isn't drawn twice.
+            val endsWithChoices = remember(text) { ReplyBlocks.parse(text).lastOrNull() is ReplyPart.Choices }
             if (plan != null) {
-                ReplyDivider()
+                if (!endsWithChoices) ReplyDivider()
                 ReplyPlanLine(plan)
+                ReplyDivider()
+            } else if (!endsWithChoices) {
+                ReplyDivider()
             }
-            ReplyDivider()
             Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (steps != null && stepLines.isNotEmpty()) {
                     Row(
