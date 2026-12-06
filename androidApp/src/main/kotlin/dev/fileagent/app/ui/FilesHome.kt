@@ -85,7 +85,10 @@ internal fun FilesHome(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = 8.dp, bottom = MainTabsClearance),
         ) {
-            if (s.indexing && (found != null || s.recent.isEmpty())) {
+            if (s.indexing && s.searching && found.isNullOrEmpty()) {
+                // A search taking a moment: the glass drifts over placeholder rows.
+                item { SearchingPlaceholder() }
+            } else if (s.indexing && (found != null || s.recent.isEmpty())) {
                 item {
                     Row(Modifier.padding(4.dp, 0.dp, 4.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
@@ -108,12 +111,15 @@ internal fun FilesHome(
                         if (s.narrowed) {
                             NothingInScope(s, onIntent)
                         } else {
-                            Text(
-                                stringResource(R.string.files_no_results),
-                                style = SuiType.body,
-                                color = c.textSoft,
-                                modifier = Modifier.padding(4.dp),
-                            )
+                            Column {
+                                NoMatchGlass(Modifier.padding(4.dp, 8.dp))
+                                Text(
+                                    stringResource(R.string.files_no_results),
+                                    style = SuiType.body,
+                                    color = c.textSoft,
+                                    modifier = Modifier.padding(4.dp),
+                                )
+                            }
                         }
                     }
                 }

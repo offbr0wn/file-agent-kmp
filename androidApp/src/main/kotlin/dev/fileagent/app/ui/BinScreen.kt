@@ -149,6 +149,7 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
         }
     }
 
+    val fly = LocalFlyAway.current
     confirm?.let { intent ->
         val n = if (intent == BinIntent.DeleteAll) s.groups.orEmpty().sumOf { it.items.size } else s.picked.size
         AlertDialog(
@@ -158,6 +159,8 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
             text = { Text(stringResource(R.string.bin_delete_warning), style = SuiType.body, color = c.textSub) },
             confirmButton = {
                 PillButton(stringResource(R.string.bin_delete_for_good), {
+                    val keys = if (intent == BinIntent.DeleteAll) s.groups.orEmpty().flatMap { g -> g.items.map { it.placePath } } else s.picked
+                    fly.launch(keys.map { BIN_KEY + it }, FlyTo.Shredder) { it.removePrefix(BIN_KEY).substringAfterLast('/') }
                     bin.onIntent(intent)
                     confirm = null
                 }, danger = true, small = true)
@@ -225,7 +228,7 @@ private fun BinFileRow(item: BinItem, picked: Boolean, localFileFor: (String) ->
     val file = remember(item.placePath) { localFileFor(item.placePath) }
     val tickLabel = stringResource(R.string.bin_pick, item.name)
     Row(
-        Modifier.fillMaxWidth().background(if (picked) c.brandLighter else c.card)
+        Modifier.flyAwaySource(BIN_KEY + item.placePath).fillMaxWidth().background(if (picked) c.brandLighter else c.card)
             .clickable(onClickLabel = tickLabel, onClick = onTick)
             .heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -291,3 +294,6 @@ private fun BinNoteBar(note: BinNote, onHide: () -> Unit) {
         Text(text, style = SuiType.labelSm, color = c.onStrong)
     }
 }
+
+/** Bin rows fly to the shredder under this prefix, so they never clash with Files rows. */
+private const val BIN_KEY = "bin:"

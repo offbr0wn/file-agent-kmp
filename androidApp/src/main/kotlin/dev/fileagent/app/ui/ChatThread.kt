@@ -627,7 +627,8 @@ internal fun Steps(item: ChatItem) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when (item.status) {
-                ChatStatus.Running -> CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
+                // The AI is looking through files: a small glass sweeps over them.
+                ChatStatus.Running -> MiniSearchGlass()
                 ChatStatus.Failed -> Icon(Icons.Outlined.Close, null, tint = c.errorDark, modifier = Modifier.size(16.dp))
                 else -> Icon(Icons.Outlined.Check, null, tint = c.textSoft, modifier = Modifier.size(16.dp))
             }

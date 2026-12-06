@@ -55,7 +55,9 @@ class MainActivity : ComponentActivity() {
             // (turning the phone used to ask again).
             LaunchedEffect(prefs.onboarded) { if (prefs.onboarded) askNotificationsOnce() }
             SuiTheme(prefs.theme, prefs.font) {
-                AgentScreen(chatVm = chat, hasAccess = hasAccess, onGrantAccess = ::requestAllFilesAccess, settingsVm = settings)
+                dev.fileagent.app.ui.FlyAwayHost {
+                    AgentScreen(chatVm = chat, hasAccess = hasAccess, onGrantAccess = ::requestAllFilesAccess, settingsVm = settings)
+                }
             }
         }
     }
