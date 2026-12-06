@@ -1,6 +1,12 @@
 package dev.fileagent.app.ui
 
 import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -9,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,10 +71,14 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Where deleted files fly to: the bin (they can come back) or the shredder (gone for good). */
-enum class FlyTo { Bin, Shredder }
+/**
+ * Where the cards fly: the bin (they can come back), the shredder (gone for good), folder tiles
+ * (tidying, each card to its [Ghost.dest]), [Home] (put back from the bin, up and away), or
+ * [Back] (undo: out of the bin and back into their rows).
+ */
+enum class FlyTo { Bin, Shredder, Folders, Home, Back }
 
-internal data class Ghost(val key: String, val name: String, val rect: Rect)
+internal data class Ghost(val key: String, val name: String, val rect: Rect, val dest: String? = null)
 
 internal data class Flight(val id: Long, val ghosts: List<Ghost>, val to: FlyTo, val target: Offset?)
 
@@ -91,11 +102,27 @@ class FlyAway internal constructor(private val motionOn: () -> Boolean) {
      * Sends the rows for [keys] that are on screen to [to]. [target] is where they land, in root
      * coordinates (the bin on a button); null puts the bin or shredder near the bottom middle.
      */
-    fun launch(keys: Collection<String>, to: FlyTo, target: Offset? = null, name: (String) -> String = { it.substringAfterLast('/') }) {
+    fun launch(
+        keys: Collection<String>,
+        to: FlyTo,
+        target: Offset? = null,
+        dest: Map<String, String> = emptyMap(),
+        name: (String) -> String = { it.substringAfterLast('/') },
+    ) {
         if (!motionOn()) return
-        val ghosts = keys.mapNotNull { k -> bounds[k]?.takeIf { it.height > 0f }?.let { Ghost(k, name(k), it) } }.take(MAX_GHOSTS)
+        val ghosts = keys.mapNotNull { k -> bounds[k]?.takeIf { it.height > 0f }?.let { Ghost(k, name(k), it, dest[k]) } }.take(MAX_GHOSTS)
         if (ghosts.isEmpty()) return
-        flight = Flight(++next, ghosts, to, target)
+        flight = Flight(++next, ghosts, to, target).also { lastBin = if (to == FlyTo.Bin) it else null }
+    }
+
+    private var lastBin: Flight? = null
+
+    /** Undo of the last trip to the bin: the same cards pop out of the bin and drop back into their rows. */
+    fun bringBack() {
+        val f = lastBin ?: return
+        lastBin = null
+        if (!motionOn()) return
+        flight = Flight(++next, f.ghosts, FlyTo.Back, f.target)
     }
 
     internal fun done(id: Long) {
@@ -143,7 +170,13 @@ private fun span(t: Float, from: Float, to: Float) = clamp01((t - from) / (to - 
 
 @Composable
 private fun FlightLayer(f: Flight, origin: Offset, onDone: () -> Unit) {
-    val total = if (f.to == FlyTo.Bin) BIN_MS else SHRED_MS
+    val total = when (f.to) {
+        FlyTo.Bin -> BIN_MS
+        FlyTo.Shredder -> SHRED_MS
+        FlyTo.Folders -> TIDY_MS
+        FlyTo.Home -> HOME_MS
+        FlyTo.Back -> BACK_MS
+    }
     val clock = remember { Animatable(0f) }
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(Unit) {
@@ -158,17 +191,116 @@ private fun FlightLayer(f: Flight, origin: Offset, onDone: () -> Unit) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         val px = { d: Float -> with(density) { d.dp.toPx() } }
-        val target = f.target?.minus(origin) ?: Offset(w / 2f, h - px(if (f.to == FlyTo.Bin) 170f else 250f))
-        if (f.to == FlyTo.Bin) {
-            BinMark(target, clock.value)
-            f.ghosts.forEachIndexed { i, g -> GhostCard(g, origin) { from -> binPose(span(ms, i * 70f, i * 70f + 760f), from, target, px) } }
-        } else {
-            Strips(target, ms, px)
-            f.ghosts.forEachIndexed { i, g ->
-                val start = 180f + i * 200f
-                GhostCard(g, origin) { from -> shredPose(span(ms, start, start + 640f), from, target, px) }
+        val target = f.target?.minus(origin) ?: Offset(w / 2f, h - px(if (f.to == FlyTo.Shredder) 250f else 170f))
+        when (f.to) {
+            FlyTo.Bin -> {
+                BinMark(target, clock.value)
+                f.ghosts.forEachIndexed { i, g -> GhostCard(g, origin) { from -> binPose(span(ms, i * 70f, i * 70f + 760f), from, target, px) } }
             }
-            Shredder(target, clock.value, px)
+            FlyTo.Shredder -> {
+                Strips(target, ms, px)
+                f.ghosts.forEachIndexed { i, g ->
+                    val start = 180f + i * 200f
+                    GhostCard(g, origin) { from -> shredPose(span(ms, start, start + 640f), from, target, px) }
+                }
+                Shredder(target, clock.value, px)
+            }
+            FlyTo.Folders -> {
+                val names = f.ghosts.mapNotNull { it.dest }.distinct().take(3).ifEmpty { listOf("") }
+                val gap = min(px(108f), w / (names.size + 1))
+                val tiles = names.mapIndexed { i, n -> n to Offset(w / 2f + (i - (names.size - 1) / 2f) * gap, h - px(190f)) }.toMap()
+                fun tileFor(g: Ghost) = tiles[g.dest] ?: tiles.values.last()
+                val landAt = f.ghosts.indices.map { i -> i * 90f + 720f * 0.92f }
+                names.forEach { n ->
+                    val landed = f.ghosts.indices.filter { tileFor(f.ghosts[it]) == tiles[n] && ms >= landAt[it] }
+                    val gulp = landed.maxOfOrNull { 1f - span(ms, landAt[it], landAt[it] + 180f) } ?: 0f
+                    FolderMark(tiles.getValue(n), n, landed.size, clock.value, gulp)
+                }
+                f.ghosts.forEachIndexed { i, g ->
+                    val to = tileFor(g) - Offset(0f, px(14f))
+                    GhostCard(g, origin) { from -> binPose(span(ms, i * 90f, i * 90f + 720f), from, to, px) }
+                }
+            }
+            FlyTo.Home -> f.ghosts.forEachIndexed { i, g ->
+                GhostCard(g, origin) { from -> homePose(span(ms, i * 60f, i * 60f + 560f), from, px) }
+            }
+            FlyTo.Back -> {
+                BinMark(target, clock.value)
+                f.ghosts.forEachIndexed { i, g ->
+                    val start = 240f + i * 70f
+                    GhostCard(g, origin) { from -> backPose(span(ms, start, start + 560f), from, target) }
+                }
+            }
+        }
+    }
+}
+
+/** Put back: the card lifts a little, then flies up and off the top, home to its folder. */
+private fun homePose(p: Float, from: Offset, px: (Float) -> Float): Pose {
+    val lift = ease(p / 0.25f)
+    val go = ease(span(p, 0.25f, 1f))
+    return Pose(
+        Offset(0f, lerp(-px(12f) * lift, -from.y - px(60f), go)),
+        lerp(1f - 0.04f * lift, 0.8f, go),
+        lerp(-3f * lift, 4f, go),
+        if (p <= 0f) 0f else 1f - span(p, 0.6f, 1f),
+    )
+}
+
+/** Undo: the card pops out of the bin, grows and drops back into its row, where it stays until the row shows. */
+private fun backPose(p: Float, from: Offset, bin: Offset): Pose {
+    val go = ease(p)
+    val d = bin - from
+    return Pose(
+        Offset(d.x * (1f - go), d.y * (1f - go)),
+        lerp(0.14f, 1f, go),
+        lerp(14f, 0f, go),
+        clamp01(p / 0.12f),
+    )
+}
+
+/** A folder tile that the tidied files drop into; its count goes up as each one lands. */
+@Composable
+private fun FolderMark(centre: Offset, name: String, count: Int, t: Float, gulp: Float) {
+    val c = LocalSui.current
+    val density = LocalDensity.current
+    val wide = 96.dp
+    val half = with(density) { wide.toPx() / 2f }
+    val top = with(density) { 22.dp.toPx() }
+    val show = ease(t / 0.15f)
+    val gone = span(t, 0.88f, 1f)
+    Column(
+        Modifier.offset { IntOffset((centre.x - half).roundToInt(), (centre.y - top).roundToInt()) }
+            .width(wide)
+            .graphicsLayer {
+                val s = lerp(0.6f, 1f, show) * (1f - 0.25f * gone)
+                scaleX = s * (1f + 0.08f * gulp)
+                scaleY = s * (1f - 0.1f * gulp)
+                translationY = (1f - show) * 16.dp.toPx() + gone * 10.dp.toPx()
+                alpha = clamp01(show) * (1f - gone)
+                transformOrigin = TransformOrigin(0.5f, 0.6f)
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box {
+            Canvas(Modifier.size(56.dp, 44.dp).shadow(6.dp, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(c.card)) {
+                drawFolder(Offset(size.width * 0.18f, size.height * 0.2f), Size(size.width * 0.64f, size.height * 0.6f), c.brandDark, c.brand, 0.3f * gulp)
+            }
+            if (count > 0) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).size(22.dp).clip(CircleShape).background(c.strong),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AnimatedContent(
+                        count,
+                        transitionSpec = { (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut()) },
+                        label = "tidyCount",
+                    ) { n -> Text("$n", style = SuiType.labelSm, color = c.onStrong) }
+                }
+            }
+        }
+        if (name.isNotEmpty()) {
+            Text(name, style = SuiType.bodySm, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
@@ -234,8 +366,8 @@ private fun GhostCard(g: Ghost, origin: Offset, pose: (Offset) -> Pose) {
     }
 }
 
-private val BinBody = PathParser().parsePathString("M6 9h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM10 13v5M14 13v5").toPath()
-private val BinLid = PathParser().parsePathString("M4 6.5h16M9.5 6.5V4.5h5v2").toPath()
+internal val BinBody = PathParser().parsePathString("M6 9h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM10 13v5M14 13v5").toPath()
+internal val BinLid = PathParser().parsePathString("M4 6.5h16M9.5 6.5V4.5h5v2").toPath()
 
 /** A round bin that pops up, opens its lid for the files, shuts and gulps, then goes. */
 @Composable
@@ -349,6 +481,9 @@ private fun Strips(slot: Offset, ms: Float, px: (Float) -> Float) {
 
 private const val BIN_MS = 1000
 private const val SHRED_MS = 1300
+private const val TIDY_MS = 1200
+private const val HOME_MS = 800
+private const val BACK_MS = 1100
 
 /** When the files have landed: a light buzz. */
 private const val LANDED = 0.72f

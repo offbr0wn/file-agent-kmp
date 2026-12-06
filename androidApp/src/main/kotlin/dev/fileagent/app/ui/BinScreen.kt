@@ -79,6 +79,7 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
     val c = LocalSui.current
     val s = bin.state
     var confirm by remember { mutableStateOf<BinIntent?>(null) }
+    val fly = LocalFlyAway.current
     BackHandler { if (s.picked.isNotEmpty()) bin.onIntent(BinIntent.ClearPicked) else onClose() }
 
     Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
@@ -127,7 +128,10 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PillButton(
                             stringResource(if (s.running == BinIntent.PutBackPicked) R.string.bin_putting_back else R.string.bin_put_back),
-                            { bin.onIntent(BinIntent.PutBackPicked) },
+                            {
+                                fly.launch(s.picked.map { BIN_KEY + it }, FlyTo.Home) { it.removePrefix(BIN_KEY).substringAfterLast('/') }
+                                bin.onIntent(BinIntent.PutBackPicked)
+                            },
                             Modifier.weight(1f),
                             icon = Icons.Outlined.Undo,
                             primary = true,
@@ -149,7 +153,6 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
         }
     }
 
-    val fly = LocalFlyAway.current
     confirm?.let { intent ->
         val n = if (intent == BinIntent.DeleteAll) s.groups.orEmpty().sumOf { it.items.size } else s.picked.size
         AlertDialog(
@@ -175,6 +178,7 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
 private fun BinGroupCard(g: BinGroup, s: BinState, bin: BinUi, localFileFor: (String) -> File?) {
     val c = LocalSui.current
     val ctx = LocalContext.current
+    val fly = LocalFlyAway.current
     val whenText = remember(g.deletedAtMillis) {
         val day = if (DateUtils.isToday(g.deletedAtMillis)) {
             ctx.getString(R.string.bin_today)
@@ -207,7 +211,10 @@ private fun BinGroupCard(g: BinGroup, s: BinState, bin: BinUi, localFileFor: (St
                 val puttingBack = s.running == BinIntent.PutBackGroup(g.deletedAtMillis)
                 PillButton(
                     stringResource(if (puttingBack) R.string.bin_putting_back else R.string.bin_put_back_all),
-                    { bin.onIntent(BinIntent.PutBackGroup(g.deletedAtMillis)) },
+                    {
+                        fly.launch(g.items.map { BIN_KEY + it.placePath }, FlyTo.Home) { it.removePrefix(BIN_KEY).substringAfterLast('/') }
+                        bin.onIntent(BinIntent.PutBackGroup(g.deletedAtMillis))
+                    },
                     icon = Icons.Outlined.Undo,
                     small = true,
                     enabled = !s.busy,
@@ -258,9 +265,7 @@ private fun BinEmpty(modifier: Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(72.dp).clip(CircleShape).background(c.tile), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.DeleteOutline, null, tint = c.textSub, modifier = Modifier.size(32.dp))
-        }
+        EmptyBinArt()
         Text(stringResource(R.string.bin_empty_title), style = SuiType.title, color = c.text, textAlign = TextAlign.Center)
         Text(stringResource(R.string.bin_empty_body), style = SuiType.body, color = c.textSub, textAlign = TextAlign.Center)
     }

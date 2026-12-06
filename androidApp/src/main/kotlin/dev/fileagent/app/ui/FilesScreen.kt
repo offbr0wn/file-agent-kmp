@@ -1,6 +1,12 @@
 package dev.fileagent.app.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import dev.fileagent.app.PlaceType
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
@@ -183,6 +189,15 @@ fun FilesScreen(
     val busy = s.busy != null
     val showTabs = !picking && s.clip.isEmpty()
     val fly = LocalFlyAway.current
+    // The note that came after the last move to the bin, so Undo on it can bring the files back.
+    var binning by remember { mutableStateOf(false) }
+    var binnedNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(s.note) {
+        if (binning && s.note != null) {
+            binnedNote = s.note
+            binning = false
+        }
+    }
 
     fun back() = onIntent(FilesIntent.Back)
     BackHandler { back() }
@@ -200,17 +215,28 @@ fun FilesScreen(
                 }
             }
             Column(Modifier.weight(1f).padding(horizontal = if (picking || !atRoot) 4.dp else 12.dp)) {
-                Text(
-                    when {
-                        picking -> stringResource(R.string.chat_picked, s.picked.size)
-                        atRoot -> stringResource(R.string.chat_files)
-                        else -> s.path.substringAfterLast('/')
-                    },
-                    style = SuiType.title,
-                    color = c.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (picking) {
+                    // The count rolls up or down as files are ticked.
+                    AnimatedContent(
+                        s.picked.size,
+                        transitionSpec = {
+                            val up = targetState > initialState
+                            (slideInVertically(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)) { if (up) it else -it } + fadeIn(tween(SuiMotion.FADE))) togetherWith
+                                (slideOutVertically(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)) { if (up) -it else it } + fadeOut(tween(SuiMotion.FADE)))
+                        },
+                        label = "pickedCount",
+                    ) { n ->
+                        Text(stringResource(R.string.chat_picked, n), style = SuiType.title, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                } else {
+                    Text(
+                        if (atRoot) stringResource(R.string.chat_files) else s.path.substringAfterLast('/'),
+                        style = SuiType.title,
+                        color = c.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (!atRoot && !picking && s.path.contains('/')) {
                     Text(
                         s.path.substringBeforeLast('/').replace("/", " › "),
@@ -268,6 +294,8 @@ fun FilesScreen(
             ) {
                 Text(note, style = SuiType.labelSm, color = c.text, modifier = Modifier.weight(1f))
                 PillButton(stringResource(R.string.files_undo), {
+                    // Undoing a move to the bin: the files pop back out of the bin into their rows.
+                    if (note == binnedNote) fly.bringBack()
                     onIntent(FilesIntent.Undo)
                 }, icon = Icons.Outlined.Undo, small = true, enabled = !busy)
             }
@@ -279,16 +307,23 @@ fun FilesScreen(
             when {
                 atRoot && !picking -> FilesHome(s, places, nasOffline, onIntent, onView, localFile, onChooseFolders)
                 entries == null -> SkeletonRows(6, Modifier.padding(top = 8.dp), inset = SuiSpace.page)
-                entries.isEmpty() -> Text(
-                    when {
-                        atRoot -> stringResource(R.string.files_no_folders_yet_add_one)
-                        s.kind != null && s.entries.orEmpty().isNotEmpty() -> stringResource(R.string.files_no_matches)
-                        else -> stringResource(R.string.files_empty_folder)
-                    },
-                    style = SuiType.body,
-                    color = c.textSoft,
-                    modifier = Modifier.align(Alignment.Center),
-                )
+                entries.isEmpty() -> Column(
+                    Modifier.align(Alignment.Center).padding(horizontal = 40.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val empty = !atRoot && !(s.kind != null && s.entries.orEmpty().isNotEmpty())
+                    if (empty) EmptyFolderArt()
+                    Text(
+                        when {
+                            atRoot -> stringResource(R.string.files_no_folders_yet_add_one)
+                            !empty -> stringResource(R.string.files_no_matches)
+                            else -> stringResource(R.string.files_empty_folder)
+                        },
+                        style = SuiType.body,
+                        color = c.textSoft,
+                    )
+                }
                 s.grid && !atRoot -> FileGrid(entries, s.picked, onIntent, onView, localFile)
                 else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = MainTabsClearance)) {
                     items(entries, key = { it.path }) { e ->
@@ -397,6 +432,7 @@ fun FilesScreen(
                 }
                 PickAction(Icons.Outlined.DeleteOutline, stringResource(R.string.settings_bin), danger = true, enabled = !busy) {
                     fly.launch(s.picked, FlyTo.Bin)
+                    binning = true
                     onIntent(FilesIntent.BinPicked)
                 }
             }

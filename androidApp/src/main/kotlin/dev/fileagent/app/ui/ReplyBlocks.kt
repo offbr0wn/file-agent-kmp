@@ -357,8 +357,9 @@ private fun SizesBlock(b: ReplyBlock.Sizes) {
     val c = LocalSui.current
     val max = b.items.maxOf { it.bytes }.coerceAtLeast(1.0)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        b.items.forEach { item ->
+        b.items.forEachIndexed { i, item ->
             val ext = item.name.substringAfterLast('.', "")
+            val grow = rememberGrowOnce(i * GROW_STAGGER_MS)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(36.dp).clip(SuiShape.control).background(c.tile), contentAlignment = Alignment.Center) {
                     Icon(iconForExtension(ext), null, tint = c.textSub, modifier = Modifier.size(20.dp))
@@ -382,7 +383,7 @@ private fun SizesBlock(b: ReplyBlock.Sizes) {
                     }
                     Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(c.tile)) {
                         Box(
-                            Modifier.fillMaxWidth((item.bytes / max).toFloat().coerceIn(0.02f, 1f)).height(6.dp)
+                            Modifier.fillMaxWidth((item.bytes / max).toFloat().coerceIn(0.02f, 1f) * grow).height(6.dp)
                                 .clip(CircleShape).background(c.primary),
                         )
                     }
@@ -403,7 +404,11 @@ private fun FoldersBlock(b: ReplyBlock.Folders) {
     val total = b.rows.sumOf { it.bytes }.coerceAtLeast(1.0)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Headline(b.total, b.small)
-        Row(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        val grow = rememberGrowOnce()
+        Row(
+            Modifier.fillMaxWidth().height(14.dp).revealFromStart(grow).clip(RoundedCornerShape(7.dp)),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
             b.rows.forEachIndexed { i, row ->
                 // A sliver for tiny folders, so every colour in the list shows up in the bar.
                 Box(Modifier.weight((row.bytes / total).toFloat().coerceAtLeast(0.012f)).fillMaxHeight().background(colors[i % colors.size]))
@@ -585,3 +590,6 @@ private fun ChoiceButtons(options: List<String>, onChoice: ((String) -> Unit)?, 
         if (closed) Box(Modifier.fillMaxWidth().height(1.dp).background(c.stroke))
     }
 }
+
+/** Size bars grow one after another, this far apart. */
+private const val GROW_STAGGER_MS = 90
