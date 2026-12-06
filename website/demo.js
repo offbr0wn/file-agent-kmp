@@ -12,8 +12,11 @@
   function home(){
     state='home';chat.innerHTML='';top.textContent='File Agent';comp.textContent=ASK;picked=FILES.map(function(){return true;});
     add(el('div','home','<b>Hi there,</b><b>let’s tidy.</b>'));
-    var s=add(el('button','sugg',ASK));s.type='button';s.onclick=ask;
-    setHint('Try: tap the arrow to send the message.');
+    var q=add(el('button','quick','<small>Free, no AI needed</small><b>Sort Downloads<br>in one tap.</b><span>Quick sort</span>'));q.type='button';q.onclick=ask;
+    add(el('div','lbl','IN DOWNLOADS'));
+    add(el('div','qrow','<i></i><span>Old installers<small>3 files, 412 MB</small></span>'));
+    add(el('div','qrow','<i></i><span>Screenshots<small>214 files</small></span>'));
+    setHint('Try: tap the orange arrow to send the message.');
   }
   function ask(){
     if(state!=='home')return;state='thinking';chat.innerHTML='';top.textContent='Sort my Downloads';comp.textContent='Ask about this plan';
@@ -47,7 +50,7 @@
     u.onclick=function(){add(el('div','me','undo'));add(who());add(el('div','card','All '+n+(n===1?' file is':' files are')+' back in Downloads, exactly where '+(n===1?'it was':'they were')+'.'));u.disabled=true;restart();};
     setHint('Changed your mind? Tap Undo.');
   }
-  function restart(){state='end';var b=add(el('button','sugg','Start again'));b.type='button';b.onclick=home;setHint('That’s the whole app. Tap “Start again” to replay.');}
+  function restart(){state='end';var b=add(el('button','sugg','Start again'));b.type='button';b.onclick=home;setHint('That’s it. Tap “Start again” to replay.');}
   send.onclick=function(){if(state==='home')ask();};
   home();
 })();

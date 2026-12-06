@@ -40,6 +40,7 @@ jobs:
     outputs:
       app: ${{ steps.diff.outputs.app }}
       server: ${{ steps.diff.outputs.server }}
+      website: ${{ steps.diff.outputs.website }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -49,11 +50,12 @@ jobs:
           git fetch -q origin main
           FILES=$(git diff --name-only origin/main...HEAD)
           echo "Changed files:"; echo "$FILES"
-          app=false; server=false
-          # The app checks run unless only text, pictures or the server changed.
-          if echo "$FILES" | grep -qvE '^(server/|docs/|.*\.md$)'; then app=true; fi
+          app=false; server=false; website=false
+          # The app checks run unless only text, pictures, the server or the website changed.
+          if echo "$FILES" | grep -qvE '^(server/|website/|docs/|.*\.md$|\.github/workflows/deploy-website\.yml$)'; then app=true; fi
+          if echo "$FILES" | grep -qE '^(website/|\.github/workflows/deploy-website\.yml$)'; then website=true; fi
           if echo "$FILES" | grep -qE '^(server/|\.github/workflows/(deploy-server|pr-checks)\.yml)'; then server=true; fi
-          echo "app=$app" >> "$GITHUB_OUTPUT"; echo "server=$server" >> "$GITHUB_OUTPUT"
+          echo "app=$app" >> "$GITHUB_OUTPUT"; echo "server=$server" >> "$GITHUB_OUTPUT"; echo "website=$website" >> "$GITHUB_OUTPUT"
           echo "App checks: $app, server checks: $server"
 
   lint:
@@ -262,3 +264,6 @@ jobs:
       - name: Deploy the server
         if: steps.pr.outputs.go == 'true' && needs.changes.outputs.server == 'true'
         run: gh workflow run deploy-server.yml --repo "$REPO" --ref main
+      - name: Publish the website
+        if: steps.pr.outputs.go == 'true' && needs.changes.outputs.website == 'true'
+        run: gh workflow run deploy-website.yml --repo "$REPO" --ref main

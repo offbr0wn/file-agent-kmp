@@ -1,0 +1,13 @@
+# Same site, plus the real address. Kept apart so the site still publishes
+# to its workers.dev address if the domain can't be attached yet.
+name = "file-agent-site"
+compatibility_date = "2026-11-01"
+workers_dev = true
+routes = [
+  { pattern = "fileagent.download", custom_domain = true },
+  { pattern = "www.fileagent.download", custom_domain = true },
+]
+
+[assets]
+directory = "."
+not_found_handling = "404-page"

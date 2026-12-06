@@ -1,0 +1,8 @@
+# The marketing website, served by Cloudflare as plain files (no code runs).
+name = "file-agent-site"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[assets]
+directory = "."
+not_found_handling = "404-page"
