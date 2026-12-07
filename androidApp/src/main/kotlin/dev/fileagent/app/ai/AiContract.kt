@@ -28,6 +28,8 @@ data class AiState(
     val ramGb: Int = 0,
     /** Why the on-phone download couldn't start, e.g. not enough space. */
     val localProblem: String? = null,
+    /** The on-phone model is being deleted: Delete shows a spinner, Use on-phone AI waits. */
+    val removingLocal: Boolean = false,
 ) {
     fun hasKey(p: Provider) = p in keyed
 

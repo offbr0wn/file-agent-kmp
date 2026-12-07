@@ -58,10 +58,7 @@ class AiViewModel(
                 setState { copy(customBaseUrl = intent.url) }
             }
             AiIntent.DownloadLocalModel -> downloadLocalModel()
-            AiIntent.RemoveLocalModel -> viewModelScope.launch {
-                local.remove()
-                watchLocalModel()
-            }
+            AiIntent.RemoveLocalModel -> removeLocalModel()
         }
     }
 
@@ -134,6 +131,23 @@ class AiViewModel(
         }
     }
 
+    private fun removeLocalModel() {
+        if (current.removingLocal) return
+        localJob?.cancel()
+        setState { copy(removingLocal = true, localProblem = null) }
+        viewModelScope.launch {
+            val started = System.currentTimeMillis()
+            runCatching { local.remove() }
+            // A fast delete still shows "Deleting…" long enough to be seen.
+            delay((MIN_BUSY_MS - (System.currentTimeMillis() - started)).coerceAtLeast(0))
+            val st = withContext(io) { local.state() }
+            setState { copy(localModel = st, removingLocal = false) }
+            // If the on-phone AI was the one in use, the chat now asks to set up an AI again.
+            repo.setLocalReady(st.status == ModelStatus.Ready)
+            watchLocalModel()
+        }
+    }
+
     private fun downloadLocalModel() {
         val problem = when {
             !local.hasRoom -> "Not enough free space. It needs about 3 GB."
@@ -147,6 +161,8 @@ class AiViewModel(
     }
 
     companion object {
+        private const val MIN_BUSY_MS = 600L
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val graph = AppGraph.get(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]!!)
