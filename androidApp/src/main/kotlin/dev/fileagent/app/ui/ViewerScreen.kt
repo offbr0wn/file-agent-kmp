@@ -234,7 +234,12 @@ private fun PhotoView(file: File) {
                         offset = if (zoom == 1f) Offset.Zero else offset + pan
                     }
                 }
-                .graphicsLayer(scaleX = zoom, scaleY = zoom, translationX = offset.x, translationY = offset.y),
+                .graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                    translationX = offset.x
+                    translationY = offset.y
+                },
         )
     }
 }

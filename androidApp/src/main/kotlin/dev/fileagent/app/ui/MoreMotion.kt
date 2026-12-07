@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -209,8 +210,8 @@ fun BackupCloud(filling: Boolean, done: Boolean, modifier: Modifier = Modifier) 
 @Composable
 fun EmptyBinArt(modifier: Modifier = Modifier) {
     val c = LocalSui.current
-    val t = rememberGrowOnceLinear(EMPTY_MS)
-    val float = rememberFloat()
+    val t by rememberGrowOnceLinear(EMPTY_MS)
+    val float by rememberFloat()
     Canvas(modifier.size(96.dp)) {
         val k = size.width / 96f
         scale(k, k, pivot = Offset.Zero) {
@@ -247,8 +248,8 @@ fun EmptyBinArt(modifier: Modifier = Modifier) {
 @Composable
 fun EmptyFolderArt(modifier: Modifier = Modifier) {
     val c = LocalSui.current
-    val t = rememberGrowOnceLinear(EMPTY_MS)
-    val float = rememberFloat()
+    val t by rememberGrowOnceLinear(EMPTY_MS)
+    val float by rememberFloat()
     Canvas(modifier.size(96.dp)) {
         val k = size.width / 96f
         scale(k, k, pivot = Offset.Zero) {
@@ -268,7 +269,7 @@ fun EmptyFolderArt(modifier: Modifier = Modifier) {
 @Composable
 fun WelcomeFolder(modifier: Modifier = Modifier) {
     val c = LocalSui.current
-    val t = rememberGrowOnceLinear(WELCOME_MS)
+    val t by rememberGrowOnceLinear(WELCOME_MS)
     val loop = rememberInfiniteTransition(label = "sway")
     val sway by loop.animateFloat(-1f, 1f, infiniteRepeatable(tween(SWAY_MS, easing = SuiMotion.Ease), RepeatMode.Reverse), label = "sway")
     val tiles = listOf(c.infoDark, c.successDark, c.accent, c.errorDark)
@@ -326,7 +327,7 @@ private fun DrawScope.drawSpark(centre: Offset, r: Float, color: Color) {
 
 /** A linear 0 to 1 over [ms] that plays once per screen. */
 @Composable
-private fun rememberGrowOnceLinear(ms: Int): Float {
+private fun rememberGrowOnceLinear(ms: Int): State<Float> {
     var played by rememberSaveable { mutableStateOf(false) }
     val a = remember { Animatable(if (played) 1f else 0f) }
     LaunchedEffect(Unit) {
@@ -335,15 +336,16 @@ private fun rememberGrowOnceLinear(ms: Int): Float {
             played = true
         }
     }
-    return a.value
+    // A State, read with `by` inside the drawing, so the art redraws without recomposing.
+    return a.asState()
 }
 
 /** A slow -1..1 bob for idle art. */
 @Composable
-private fun rememberFloat(): Float {
+private fun rememberFloat(): State<Float> {
     val loop = rememberInfiniteTransition(label = "float")
-    val v by loop.animateFloat(-1f, 1f, infiniteRepeatable(tween(FLOAT_MS, easing = SuiMotion.Ease), RepeatMode.Reverse), label = "float")
-    return v
+    // A State, read with `by` inside the drawing: the idle bob then costs a redraw, not a recomposition.
+    return loop.animateFloat(-1f, 1f, infiniteRepeatable(tween(FLOAT_MS, easing = SuiMotion.Ease), RepeatMode.Reverse), label = "float")
 }
 
 private const val GROW_MS = 640

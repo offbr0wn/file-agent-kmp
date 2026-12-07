@@ -48,6 +48,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.State
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
@@ -124,21 +126,23 @@ fun ThinkingDots(color: Color) {
     }
 }
 
-/** A soft light sweeping across grey placeholder shapes while something loads. */
-@Composable
-fun shimmerBrush(): Brush {
-    val c = LocalSui.current
-    val t = rememberInfiniteTransition(label = "shimmer")
-    val x by t.animateFloat(-400f, 1200f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "shimmerX")
-    val base = c.tile
-    val glow = if (c.page.luminance() > 0.5f) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f)
-    return Brush.linearGradient(listOf(base, glow.compositeOver(base), base), start = Offset(x, 0f), end = Offset(x + 400f, 0f))
+/**
+ * A soft light sweeping across grey placeholder shapes while something loads. The sweep is read
+ * only while drawing, so a loading list redraws each frame without being rebuilt.
+ */
+private fun Modifier.shimmer(x: State<Float>, base: Color, glow: Color): Modifier = drawBehind {
+    val at = x.value
+    drawRect(Brush.linearGradient(listOf(base, glow, base), start = Offset(at, 0f), end = Offset(at + 400f, 0f)))
 }
 
 /** Grey placeholder file rows shown while a folder is read, in place of a blank list. */
 @Composable
 fun SkeletonRows(count: Int = 6, modifier: Modifier = Modifier, inset: Dp = 14.dp) {
-    val brush = shimmerBrush()
+    val c = LocalSui.current
+    val x = rememberInfiniteTransition(label = "shimmer")
+        .animateFloat(-400f, 1200f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "shimmerX")
+    val base = c.tile
+    val glow = (if (c.page.luminance() > 0.5f) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f)).compositeOver(base)
     val widths = listOf(0.62f, 0.48f, 0.7f, 0.55f, 0.4f, 0.64f)
     Column(modifier) {
         repeat(count) { i ->
@@ -146,11 +150,11 @@ fun SkeletonRows(count: Int = 6, modifier: Modifier = Modifier, inset: Dp = 14.d
                 Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = inset, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(brush))
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).shimmer(x, base, glow))
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.fillMaxWidth(widths[i % widths.size]).height(12.dp).clip(RoundedCornerShape(6.dp)).background(brush))
-                    Box(Modifier.fillMaxWidth(0.34f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(brush))
+                    Box(Modifier.fillMaxWidth(widths[i % widths.size]).height(12.dp).clip(RoundedCornerShape(6.dp)).shimmer(x, base, glow))
+                    Box(Modifier.fillMaxWidth(0.34f).height(10.dp).clip(RoundedCornerShape(5.dp)).shimmer(x, base, glow))
                 }
             }
         }

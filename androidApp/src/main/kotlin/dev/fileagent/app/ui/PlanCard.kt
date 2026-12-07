@@ -166,7 +166,7 @@ internal fun PlanCard(
                         name,
                         meta,
                         leading = {
-                            if (a is PlannedAction.Mkdir) IconTile(Icons.Outlined.Folder) else FileTile(name, chat.localFileFor(path))
+                            if (a is PlannedAction.Mkdir) IconTile(Icons.Outlined.Folder) else FileTile(name, remember(path) { chat.localFileFor(path) })
                         },
                         onClick = if (enabled) ({ chat.onIntent(ChatIntent.Toggle(i)) }) else null,
                         trailing = { RoundTick(i in selected) },

@@ -290,7 +290,7 @@ private fun PictureThumb(file: java.io.File, size: androidx.compose.ui.unit.Dp) 
     val c = LocalSui.current
     val ctx = LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }
-    val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, file) { value = loadFileThumb(ctx, file, px) }
+    val bmp by produceState(peekFileThumb(file, px), file) { value = loadFileThumb(ctx, file, px) }
     Box(Modifier.size(size).clip(SuiShape.row).background(c.tile), contentAlignment = Alignment.Center) {
         bmp?.let {
             Image(
@@ -541,7 +541,8 @@ private fun plainText(text: String) = ReplyBlocks.plain(text)
 @Composable
 internal fun RichText(text: String) {
     val c = LocalSui.current
-    val blocks = text.trim().split(Regex("\n\\s*\n"))
+    // Split once per text, not on every redraw (a streaming reply recomposes for each new word).
+    val blocks = remember(text) { text.trim().split(ParagraphGap) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         blocks.forEach { block ->
             val lines = block.lines().filter { it.isNotBlank() }
@@ -550,12 +551,12 @@ internal fun RichText(text: String) {
                     val line = raw.trim().removePrefix("#").removePrefix("#").removePrefix("#").trim().let {
                         if (raw.trim().startsWith("#")) "**$it**" else it
                     }
-                    val bullet = Regex("^[-*•]\\s+(.*)").find(line)
-                    val number = Regex("^(\\d+)[.)]\\s+(.*)").find(line)
+                    val bullet = BulletLine.find(line)
+                    val number = NumberLine.find(line)
                     when {
                         bullet != null -> ListLine("•", bullet.groupValues[1])
                         number != null -> ListLine(number.groupValues[1] + ".", number.groupValues[2])
-                        else -> Text(boldMarks(line, c.text), style = SuiType.body, color = c.text)
+                        else -> Text(remember(line, c.text) { boldMarks(line, c.text) }, style = SuiType.body, color = c.text)
                     }
                 }
             }
@@ -568,15 +569,20 @@ private fun ListLine(mark: String, body: String) {
     val c = LocalSui.current
     Row(Modifier.fillMaxWidth()) {
         Text(mark, style = SuiType.body.copy(fontWeight = FontWeight.ExtraBold), color = c.primary, modifier = Modifier.width(22.dp))
-        Text(boldMarks(body, c.text), style = SuiType.body, color = c.text, modifier = Modifier.weight(1f))
+        Text(remember(body, c.text) { boldMarks(body, c.text) }, style = SuiType.body, color = c.text, modifier = Modifier.weight(1f))
     }
 }
+
+// Compiled once: RichText runs them for every line of every reply on screen.
+private val ParagraphGap = Regex("\n\\s*\n")
+private val BulletLine = Regex("^[-*•]\\s+(.*)")
+private val NumberLine = Regex("^(\\d+)[.)]\\s+(.*)")
+private val InlineMarks = Regex("\\*\\*(.+?)\\*\\*|`([^`]+)`")
 
 /** Turns **this** into bold and `this` into a quiet code look. */
 private fun boldMarks(s: String, color: androidx.compose.ui.graphics.Color) = androidx.compose.ui.text.buildAnnotatedString {
     var i = 0
-    val re = Regex("\\*\\*(.+?)\\*\\*|`([^`]+)`")
-    re.findAll(s).forEach { m ->
+    InlineMarks.findAll(s).forEach { m ->
         append(s.substring(i, m.range.first))
         val bold = m.groups[1]?.value
         if (bold != null) {
@@ -793,7 +799,7 @@ private fun FileCell(chat: ChatUi, path: String, on: Boolean, modifier: Modifier
     val ext = name.substringAfterLast('.', "").lowercase()
     val file = remember(path) { chat.localFileFor(path) }
     val px = with(LocalDensity.current) { 160.dp.roundToPx() }
-    val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, path) {
+    val bmp by produceState(peekFileThumb(file, px), path) {
         value = file?.let { loadFileThumb(ctx, it, px) }
     }
     val video = ext in setOf("mp4", "mkv", "mov", "webm", "3gp", "avi", "m4v")

@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.media.ThumbnailUtils
+import android.util.LruCache
 import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -41,13 +42,27 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
-/** Small in-memory cache so a list does not re-read the same file on every scroll. */
-private val thumbCache = ConcurrentHashMap<String, Thumb>()
+/**
+ * In-memory thumbnails, so a list does not re-read the same file on every scroll. Sized by
+ * memory (an eighth of what the app may use, at most 48 MB) and dropping the least recently
+ * seen first, instead of throwing every picture away at once when it fills up.
+ * Keyed by path and size; [Thumb.modified] says which version of the file it shows.
+ */
+private val thumbCache = object : LruCache<String, Thumb>(
+    (minOf(Runtime.getRuntime().maxMemory() / 8, 48L * 1024 * 1024) / 1024).toInt(),
+) {
+    override fun sizeOf(key: String, value: Thumb): Int = ((value.image?.let { it.width * it.height * 4 } ?: 0) / 1024).coerceAtLeast(1)
+}
 
-/** A cached answer. [image] is null when the file has no picture (this map can't hold plain nulls). */
-private class Thumb(val image: ImageBitmap?)
+/** A cached answer. [image] is null when the file has no picture. */
+private class Thumb(val image: ImageBitmap?, val modified: Long)
+
+/**
+ * The picture last made for [file] at [px], straight from memory (no disk access), so a row
+ * scrolled back into view shows it at once instead of flashing the type icon first.
+ */
+fun peekFileThumb(file: File?, px: Int): ImageBitmap? = file?.let { thumbCache.get("${it.path}:$px")?.image }
 
 /** Only a few thumbnails are made at once, so big videos can't use up the memory. */
 private val thumbGate = kotlinx.coroutines.sync.Semaphore(3)
@@ -78,8 +93,9 @@ fun iconForExtension(ext: String): ImageVector = when (ext.lowercase()) {
  * or a thumbnail of a photo or video. Null when there is none (NAS files, documents).
  */
 suspend fun loadFileThumb(context: Context, file: File, px: Int): ImageBitmap? = withContext(Dispatchers.IO) {
-    val key = "${file.path}:${file.lastModified()}:$px"
-    thumbCache[key]?.let { return@withContext it.image }
+    val key = "${file.path}:$px"
+    val modified = file.lastModified()
+    thumbCache.get(key)?.takeIf { it.modified == modified }?.let { return@withContext it.image }
     val ext = file.extension.lowercase()
     if (ext != "apk" && ext !in IMAGE_EXT && ext !in VIDEO_EXT) return@withContext null
     thumbGate.acquire()
@@ -102,8 +118,7 @@ suspend fun loadFileThumb(context: Context, file: File, px: Int): ImageBitmap? =
     } finally {
         thumbGate.release()
     }
-    if (thumbCache.size > 400) thumbCache.clear()
-    thumbCache[key] = Thumb(img)
+    thumbCache.put(key, Thumb(img, modified))
     img
 }
 
@@ -126,7 +141,7 @@ fun FileTile(name: String, localPath: File?, size: Dp = 40.dp) {
     val ctx = LocalContext.current
     val ext = name.substringAfterLast('.', "")
     val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
-    val thumb by produceState<ImageBitmap?>(null, localPath?.path) {
+    val thumb by produceState(peekFileThumb(localPath, px), localPath?.path) {
         value = localPath?.let { loadFileThumb(ctx, it, px) }
     }
     Box(
