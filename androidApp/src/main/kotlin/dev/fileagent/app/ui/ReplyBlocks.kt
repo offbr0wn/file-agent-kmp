@@ -221,6 +221,34 @@ object ReplyBlocks {
         return out
     }
 
+    /** A label written while the plan was waiting, like "Nothing moved yet" or "Not applied". */
+    private val waitingTag = Regex("\\b(yet|not applied|waiting|pending|to review)\\b", RegexOption.IGNORE_CASE)
+
+    /** A sentence telling the user to tap the plan's buttons, like "Tap apply to make the move." */
+    private val tapSentence = Regex(
+        "[^.!?\\n]*\\b(tap|press|hit)\\b[^.!?\\n]*\\b(apply|review|move files|rename files|delete files)\\b[^.!?\\n]*[.!?]?",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * The reply once its plan is applied or discarded. The AI writes the reply while the plan
+     * still waits, so labels like "Nothing moved yet" and "Tap apply to make the move" go stale;
+     * they are dropped here. The plan line under the reply says what happened.
+     */
+    fun settled(text: String): String = text.lines().mapNotNull { raw ->
+        when (val b = block(raw)) {
+            is ReplyBlock.Tags -> b.tags.filterNot { waitingTag.containsMatchIn(it) }
+                .takeIf { it.isNotEmpty() }?.let { "::tags " + it.joinToString(" | ") }
+            null -> if (raw.trim().startsWith("::")) {
+                raw
+            } else {
+                val kept = tapSentence.replace(raw, "").replace(Regex(" {2,}"), " ").trimEnd()
+                if (kept.isBlank() && raw.isNotBlank()) null else kept
+            }
+            else -> raw
+        }
+    }.joinToString("\n")
+
     /** The reply as plain words, for copying and reading aloud. */
     fun plain(text: String): String = text.lines().joinToString("\n") { raw ->
         when (val b = block(raw)) {
