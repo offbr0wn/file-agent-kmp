@@ -241,6 +241,29 @@ class FilesViewModelTest {
     }
 
     @Test
+    fun openingFilesAgainKeepsTheHomeOnScreenWhileItReloads() {
+        repo.tree["Phone"] = listOf(FileEntry("Phone/old.txt", "old.txt", false, 1, 10))
+        send(FilesIntent.Opened)
+        repo.tree["Phone"] = listOf(FileEntry("Phone/old.txt", "old.txt", false, 1, 10), FileEntry("Phone/new.txt", "new.txt", false, 1, 20))
+        repo.walked.clear()
+
+        vm.onIntent(FilesIntent.Opened)
+        // Nothing empties while storage is read again, so the page sliding in doesn't flash.
+        assertEquals(listOf("Phone"), state.entries!!.map { it.name })
+        assertEquals(listOf("old.txt"), state.recent.map { it.name })
+        scope.advanceUntilIdle()
+        assertEquals(listOf("new.txt", "old.txt"), state.recent.map { it.name })
+        assertEquals(listOf("Phone"), repo.walked)
+    }
+
+    @Test
+    fun recentlyAddedKeepsTheNewestFiveInOrder() {
+        repo.tree["Phone"] = (1..9).map { FileEntry("Phone/f$it", "f$it", false, 1, listOf(5L, 9, 1, 7, 7, 3, 8, 2, 6)[it - 1]) }
+        send(FilesIntent.Opened)
+        assertEquals(listOf("f2", "f7", "f4", "f5", "f9"), state.recent.map { it.name })
+    }
+
+    @Test
     fun searchAndQuickFiltersLookInEveryFolder() {
         repo.tree["Phone"] = listOf(dir("Phone/A"), FileEntry("Phone/Big.mp4", "Big.mp4", false, 200L shl 20, 1))
         repo.tree["Phone/A"] = listOf(FileEntry("Phone/A/beach.jpg", "beach.jpg", false, 1, 2))
@@ -329,17 +352,6 @@ class FilesViewModelTest {
         val l = state.landing!!
         assertEquals(LandingWhy.Renamed, l.why)
         assertEquals(mapOf("Phone/c.txt" to "Phone/a.txt"), l.from)
-    }
-
-    @Test
-    fun lookingAgainAtTheSameFolderKeepsTheListOnScreen() {
-        send(FilesIntent.Browse("Phone"))
-        vm.onIntent(FilesIntent.Browse("Phone"))
-        // Before the folder is read again, the old rows are still there.
-        assertEquals(3, state.entries?.size)
-        scope.advanceUntilIdle()
-        vm.onIntent(FilesIntent.Browse("Phone/A"))
-        assertNull(state.entries)
     }
 
     @Test

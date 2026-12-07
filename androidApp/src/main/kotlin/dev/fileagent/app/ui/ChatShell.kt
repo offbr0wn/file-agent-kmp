@@ -463,9 +463,17 @@ private fun Home(
     val nas = nasUi.state.found.filter { f -> s.places.none { it.type == PlaceType.Smb && it.host == f.host } }
     var connect by remember { mutableStateOf<FoundNas?>(null) }
 
-    LaunchedEffect(Unit) { nasUi.onIntent(NasIntent.StartScan) }
+    // Both start once the page has slid in, so the network scan and the folder count don't take
+    // frames from the switch back from Files.
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(PAGE_MS.toLong())
+        nasUi.onIntent(NasIntent.StartScan)
+    }
     // Counts for the orange panel and Quick tidy. Again after an undo, since files moved back.
-    LaunchedEffect(place, s.undo.size) { chat.onIntent(ChatIntent.LoadHomeStats) }
+    LaunchedEffect(place, s.undo.size) {
+        if (s.homeStats != null) kotlinx.coroutines.delay(PAGE_MS.toLong())
+        chat.onIntent(ChatIntent.LoadHomeStats)
+    }
     val stats = s.homeStats?.takeIf { place != null }
     DisposableEffect(Unit) { onDispose { nasUi.onIntent(NasIntent.StopScan) } }
 

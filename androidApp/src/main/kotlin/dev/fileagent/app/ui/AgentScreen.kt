@@ -57,7 +57,7 @@ private enum class Screen { Welcome, Gate, Settings, Files, Chat }
 
 /** Same curve and length as the tab bar's sliding highlight, so the page and the bar move as one. */
 private val PageEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-private const val PAGE_MS = 280
+internal const val PAGE_MS = 280
 private const val FADE_OUT_MS = 80
 
 /**
@@ -98,17 +98,19 @@ fun AgentScreen(
     updateVm: UpdateViewModel = viewModel(factory = UpdateViewModel.Factory),
 ) {
     val aiState by aiVm.state.collectAsStateWithLifecycle()
-    val ai = AiUi(aiState, aiVm::onIntent)
+    // Kept while the state is the same, so a change elsewhere doesn't redraw every screen that takes these
+    // (both pages redrawing mid-slide is what made the Chat <-> Files switch stutter).
+    val ai = remember(aiState) { AiUi(aiState, aiVm::onIntent) }
     val settingsState by settingsVm.state.collectAsStateWithLifecycle()
-    val settings = SettingsUi(settingsState, settingsVm::onIntent)
+    val settings = remember(settingsState) { SettingsUi(settingsState, settingsVm::onIntent) }
     val updateState by updateVm.state.collectAsStateWithLifecycle()
-    val updates = UpdateUi(updateState, updateVm::onIntent)
+    val updates = remember(updateState) { UpdateUi(updateState, updateVm::onIntent) }
     val s by chatVm.state.collectAsStateWithLifecycle()
     val chat = remember(chatVm) { ChatUi(chatVm::onIntent, chatVm::phoneFolders, chatVm::localFileFor) }
     val nasState by nasVm.state.collectAsStateWithLifecycle()
-    val nas = NasUi(nasState, nasVm::onIntent)
+    val nas = remember(nasState) { NasUi(nasState, nasVm::onIntent) }
     val accountState by accountVm.state.collectAsStateWithLifecycle()
-    val account = AccountUi(accountState, accountVm::onIntent)
+    val account = remember(accountState) { AccountUi(accountState, accountVm::onIntent) }
     AccountEffects(accountVm.effects)
     val c = LocalSui.current
     val d = LocalDensity.current
