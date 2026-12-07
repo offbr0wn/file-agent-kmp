@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -40,7 +41,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Undo
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Notes
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -59,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -103,7 +121,7 @@ internal fun SettingsScreen(
     var showFolders by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
     var showFont by remember { mutableStateOf(false) }
-    var confirmBin by remember { mutableStateOf(false) }
+    var showBackup by remember { mutableStateOf(false) }
     var showBin by remember { mutableStateOf(false) }
     var confirmBackupOff by remember { mutableStateOf(false) }
     var confirmBackupDelete by remember { mutableStateOf(false) }
@@ -115,91 +133,56 @@ internal fun SettingsScreen(
         Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(Icons.Outlined.ArrowBack, stringResource(R.string.settings_back)) { chat.onIntent(ChatIntent.ShowSettings(false)) }
+                Text(
+                    stringResource(R.string.chat_settings),
+                    style = TextStyle(fontFamily = SuiType.family, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp),
+                    color = c.text,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
             }
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = SuiSpace.page, vertical = 8.dp),
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = SuiSpace.pad, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(SuiSpace.section),
             ) {
-                BoldHeadline(stringResource(R.string.chat_settings), "", size = 40)
-                // Your plan, front and centre.
-                if (s.provider == Provider.Hosted && account.state.hosted.signedUp) {
-                    OrangePanel {
-                        Text(
-                            stringResource(R.string.settings_your_plan),
-                            style = TextStyle(fontFamily = SuiType.family, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
-                            color = Ink.copy(alpha = 0.7f),
-                        )
-                        Text(
-                            if (account.state.hosted.plan ==
-                                HostedPlan.Plus
-                            ) {
-                                stringResource(R.string.chat_plus_left, account.state.hosted.left)
-                            } else {
-                                stringResource(R.string.settings_messages_left, account.state.hosted.left)
-                            },
-                            style = TextStyle(
-                                fontFamily = SuiType.family,
-                                fontSize = 26.sp,
-                                lineHeight = 30.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.5).sp,
-                            ),
-                            color = Ink,
-                        )
-                        InkButton(
-                            if (account.state.hosted.plan ==
-                                HostedPlan.Plus
-                            ) {
-                                stringResource(R.string.settings_manage)
-                            } else {
-                                stringResource(R.string.chat_get_plus_or_top_up)
-                            },
-                            {
-                                if (account.state.hosted.plan == HostedPlan.Plus) {
-                                    account.onIntent(AccountIntent.ManageSubscription)
-                                } else {
-                                    account.onIntent(AccountIntent.OpenUsage)
-                                }
-                            },
-                            arrow = account.state.hosted.plan != HostedPlan.Plus,
-                        )
+                // Who you are and your plan, in one card.
+                Column {
+                    SettingsAccountCard(account, hostedChat = s.provider == Provider.Hosted)
+                    account.state.payNote?.let {
+                        Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
                     }
                 }
                 Column {
-                    SectionLabel(stringResource(R.string.settings_ai_optional))
+                    SectionLabel(stringResource(R.string.settings_ai))
                     ListCard {
-                        SettingRow(stringResource(R.string.settings_ai), s.provider.label) { showKey = true }
-                        ListDivider(inset = SuiSpace.pad)
-                        if (s.provider != Provider.Hosted) SettingRow(stringResource(R.string.settings_model), s.modelName) { showKey = true }
-                        ListDivider(inset = SuiSpace.pad)
-                        if (s.provider == Provider.Hosted) {
-                            SettingRow(
+                        SettingRow(stringResource(R.string.settings_ai), s.provider.label, icon = Icons.Outlined.AutoAwesome, accent = true) {
+                            showKey = true
+                        }
+                        if (s.provider != Provider.Hosted) {
+                            ListDivider()
+                            SettingRow(stringResource(R.string.settings_model), s.modelName, icon = Icons.Outlined.Memory) { showKey = true }
+                        }
+                        ListDivider()
+                        when (s.provider) {
+                            Provider.Hosted -> SettingRow(
                                 stringResource(R.string.settings_messages_left_label),
                                 if (account.state.hosted.signedUp) "${account.state.hosted.left}" else "",
-                            ) {
-                                showKey =
-                                    true
-                            }
-                        } else if (s.provider == Provider.Local) {
-                            SettingRow(
+                                icon = Icons.Outlined.ChatBubbleOutline,
+                                chevron = false,
+                            )
+                            Provider.Local -> SettingRow(
                                 stringResource(R.string.model_file),
                                 when (ai.state.localModel.status) {
                                     ModelStatus.Ready -> stringResource(R.string.model_ready)
                                     ModelStatus.Downloading -> stringResource(R.string.model_percent, ai.state.localModel.percent)
                                     else -> stringResource(R.string.model_not_downloaded)
                                 },
-                            ) {
-                                showKey =
-                                    true
-                            }
-                        } else {
-                            SettingRow(
+                                icon = Icons.Outlined.Download,
+                            ) { showKey = true }
+                            else -> SettingRow(
                                 stringResource(R.string.settings_api_key),
                                 if (s.hasApiKey) stringResource(R.string.settings_saved) else stringResource(R.string.settings_not_set),
-                            ) {
-                                showKey =
-                                    true
-                            }
+                                icon = Icons.Outlined.Key,
+                            ) { showKey = true }
                         }
                     }
                     Text(
@@ -212,32 +195,27 @@ internal fun SettingsScreen(
                 Column {
                     SectionLabel(stringResource(R.string.look_and_feel))
                     ListCard {
-                        Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                            Text(stringResource(R.string.theme), style = SuiType.body, color = c.text)
+                        SettingBlock(stringResource(R.string.theme), Icons.Outlined.Contrast) {
                             Segmented(ThemeMode.entries, settings.state.theme, {
                                 stringResource(it.label)
                             }) { settings.onIntent(SettingsIntent.SetTheme(it)) }
                         }
-                        ListDivider(inset = SuiSpace.pad)
-                        Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                            Text(stringResource(R.string.text_size), style = SuiType.body, color = c.text)
+                        ListDivider()
+                        SettingBlock(stringResource(R.string.text_size), Icons.Outlined.FormatSize) {
                             Segmented(listOf(1f, 1.15f, 1.3f), settings.state.textScale, {
-                                if (it <
-                                    1.1f
-                                ) {
-                                    stringResource(R.string.text_size_a)
-                                } else if (it < 1.2f) {
-                                    stringResource(R.string.text_size_a_plus)
-                                } else {
-                                    stringResource(R.string.text_size_a_plus_plus)
+                                when {
+                                    it < 1.1f -> stringResource(R.string.text_size_a)
+                                    it < 1.2f -> stringResource(R.string.text_size_a_plus)
+                                    else -> stringResource(R.string.text_size_a_plus_plus)
                                 }
                             }) { settings.onIntent(SettingsIntent.SetTextScale(it)) }
                         }
-                        ListDivider(inset = SuiSpace.pad)
-                        SettingRow(stringResource(R.string.font), stringResource(settings.state.font.label)) { showFont = true }
-                        ListDivider(inset = SuiSpace.pad)
-                        Column(Modifier.padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                            Text(stringResource(R.string.ai_replies), style = SuiType.body, color = c.text)
+                        ListDivider()
+                        SettingRow(stringResource(R.string.font), stringResource(settings.state.font.label), icon = Icons.Outlined.TextFields) {
+                            showFont = true
+                        }
+                        ListDivider()
+                        SettingBlock(stringResource(R.string.ai_replies), Icons.Outlined.Notes) {
                             Segmented(ReplyStyle.entries, settings.state.replyStyle, {
                                 stringResource(it.label)
                             }) { settings.onIntent(SettingsIntent.SetReplyStyle(it)) }
@@ -245,154 +223,62 @@ internal fun SettingsScreen(
                     }
                 }
                 Column {
-                    SectionLabel(stringResource(R.string.settings_storage))
+                    SectionLabel(stringResource(R.string.settings_your_files))
                     ListCard {
-                        SettingRow(stringResource(R.string.settings_folders), "${s.places.size}") { showFolders = true }
-                        ListDivider(inset = SuiSpace.pad)
+                        SettingRow(stringResource(R.string.settings_folders), "${s.places.size}", icon = Icons.Outlined.Folder) { showFolders = true }
+                        ListDivider()
                         SettingRow(
                             stringResource(R.string.settings_bin),
-                            if (settings.state.bin ==
-                                null
-                            ) {
-                                ""
-                            } else if (files == 0) {
-                                stringResource(R.string.settings_empty)
-                            } else {
-                                stringResource(R.string.settings_files, files, sizeLabel(bytes))
+                            when {
+                                settings.state.bin == null -> ""
+                                files == 0 -> stringResource(R.string.settings_empty)
+                                else -> stringResource(R.string.settings_files, files, sizeLabel(bytes))
                             },
+                            icon = Icons.Outlined.DeleteOutline,
+                            sub = stringResource(R.string.settings_bin_clears_after),
                         ) { showBin = true }
-                        ListDivider(inset = SuiSpace.pad)
-                        SettingRow(stringResource(R.string.settings_clear_bin_after), stringResource(R.string.settings_7_days), chevron = false)
-                        ListDivider(inset = SuiSpace.pad)
+                        ListDivider()
                         SettingRow(
-                            stringResource(R.string.settings_empty_bin_now),
-                            "",
-                            chevron = false,
-                            color = c.errorDark,
-                            enabled =
-                            files > 0,
-                        ) { confirmBin = true }
-                    }
-                }
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SectionLabel(stringResource(R.string.settings_account))
-                        // Plan and messages are being fetched: a small spinner rather than stale numbers in silence.
-                        if (account.state.hosted.loading) {
-                            Spacer(Modifier.width(8.dp))
-                            Box(Modifier.padding(bottom = SuiSpace.inner)) { Spinner(c.textSoft, 12.dp) }
-                        }
-                    }
-                    ListCard {
-                        if (account.state.hosted.signedIn) {
-                            SettingRow(
-                                stringResource(R.string.settings_signed_in),
-                                account.state.hosted.email.ifBlank {
-                                    if (account.state.usesEmailSignIn) {
-                                        stringResource(
-                                            R.string.settings_email,
-                                        )
-                                    } else {
-                                        stringResource(R.string.settings_google)
-                                    }
-                                },
-                                chevron = false,
-                                oneLine = true,
-                            )
-                            ListDivider(inset = SuiSpace.pad)
-                            if (account.state.hosted.plan == HostedPlan.Plus) {
-                                SettingRow(
-                                    stringResource(R.string.plan_plan),
-                                    stringResource(R.string.settings_plus_messages_left, account.state.hosted.left),
-                                    chevron = false,
-                                )
-                                if (account.state.hosted.canManage || account.state.storeManagesPlus) {
-                                    ListDivider(inset = SuiSpace.pad)
-                                    SettingRow(
-                                        stringResource(R.string.settings_manage_plus),
-                                        stringResource(R.string.settings_change_card_or_cancel),
-                                    ) {
-                                        account.onIntent(AccountIntent.ManageSubscription)
-                                    }
-                                }
-                            } else {
-                                SettingRow(
-                                    stringResource(R.string.settings_get_plus),
-                                    stringResource(R.string.settings_plus_price),
-                                    color = c.primary,
-                                ) {
-                                    account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus))
-                                }
-                            }
-                            ListDivider(inset = SuiSpace.pad)
-                            SettingRow(stringResource(R.string.settings_sign_out), "", chevron = false) {
-                                account.onIntent(AccountIntent.SignOut)
-                            }
-                        } else {
-                            SettingRow(
-                                if (account.state.usesEmailSignIn) {
-                                    stringResource(
-                                        R.string.settings_sign_in_with_email,
-                                    )
-                                } else {
-                                    stringResource(R.string.settings_sign_in_with_google)
-                                },
-                                stringResource(R.string.settings_for_plus_and_backup),
-                            ) {
-                                account.onIntent(AccountIntent.AskSignIn())
-                            }
-                        }
-                    }
-                    account.state.payNote?.let {
-                        Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+                            stringResource(R.string.settings_things_file_agent_remembers),
+                            "${s.memory.size}",
+                            icon = Icons.Outlined.BookmarkBorder,
+                        ) { showMemory = true }
+                        ListDivider()
+                        SettingSwitchRow(
+                            stringResource(R.string.settings_daily_auto_sort),
+                            stringResource(R.string.settings_sorts_new_downloads_once_a),
+                            Icons.Outlined.Schedule,
+                            settings.state.autoSort,
+                        ) { settings.onIntent(SettingsIntent.SetAutoSort(it)) }
                     }
                 }
                 Column {
                     SectionLabel(stringResource(R.string.settings_backup))
-                    BackupCard(account, onTurnOff = { confirmBackupOff = true }, onDeleteBackup = { confirmBackupDelete = true })
-                }
-                Column {
-                    SectionLabel(stringResource(R.string.settings_privacy))
                     ListCard {
-                        SettingRow(stringResource(R.string.settings_delete_my_data), "", chevron = false, color = c.errorDark) {
-                            confirmDelete =
-                                true
-                        }
-                    }
-                    Text(
-                        stringResource(R.string.settings_delete_my_data_note),
-                        style = SuiType.bodySm,
-                        color = c.textSoft,
-                        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-                    )
-                    account.state.deleteNote?.let {
-                        Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-                    }
-                }
-                Column {
-                    SectionLabel(stringResource(R.string.settings_automation))
-                    ListCard {
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(stringResource(R.string.settings_daily_auto_sort), style = SuiType.body, color = c.text)
-                                Text(stringResource(R.string.settings_sorts_new_downloads_once_a), style = SuiType.bodySm, color = c.textSoft)
-                            }
-                            Switch(
-                                checked = settings.state.autoSort,
-                                onCheckedChange = { settings.onIntent(SettingsIntent.SetAutoSort(it)) },
-                                colors = SwitchDefaults.colors(
-                                    checkedTrackColor = c.brand,
-                                    checkedThumbColor = Color.White,
-                                    checkedBorderColor = c.brand,
-                                    uncheckedTrackColor = c.tile,
-                                    uncheckedThumbColor = c.textSoft,
-                                    uncheckedBorderColor = c.stroke,
-                                ),
-                            )
-                        }
+                        SettingRow(
+                            stringResource(R.string.settings_phone_backup),
+                            "",
+                            icon = Icons.Outlined.PhoneAndroid,
+                            sub = stringResource(R.string.settings_phone_backup_sub),
+                            chevron = false,
+                            trailing = { OnDot(stringResource(R.string.settings_on)) },
+                        )
+                        ListDivider()
+                        val b = account.state.backup
+                        val plus = account.state.hosted.plan == HostedPlan.Plus
+                        SettingRow(
+                            stringResource(R.string.settings_cloud_backup),
+                            "",
+                            icon = Icons.Outlined.Cloud,
+                            sub = stringResource(R.string.settings_cloud_backup_sub),
+                            trailing = {
+                                when {
+                                    b.on && b.paused && !plus -> BackupBadge(stringResource(R.string.settings_backup_paused), Icons.Rounded.Pause)
+                                    !plus && !b.on -> BackupBadge(stringResource(R.string.settings_plus_badge), Icons.Outlined.Lock)
+                                    b.on -> OnDot(stringResource(R.string.settings_on))
+                                }
+                            },
+                        ) { showBackup = true }
                     }
                 }
                 Column {
@@ -406,16 +292,41 @@ internal fun SettingsScreen(
                     )
                 }
                 Column {
-                    SectionLabel(stringResource(R.string.settings_memory))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionLabel(stringResource(R.string.settings_account_and_privacy))
+                        // Plan and messages are being fetched: a small spinner rather than stale numbers in silence.
+                        if (account.state.hosted.loading) {
+                            Spacer(Modifier.width(8.dp))
+                            Box(Modifier.padding(bottom = SuiSpace.inner)) { Spinner(c.textSoft, 12.dp) }
+                        }
+                    }
                     ListCard {
-                        SettingRow(stringResource(R.string.settings_things_file_agent_remembers), "${s.memory.size}") { showMemory = true }
+                        if (account.state.hosted.signedIn) {
+                            SettingRow(stringResource(R.string.settings_sign_out), "", icon = Icons.Outlined.Logout, chevron = false) {
+                                account.onIntent(AccountIntent.SignOut)
+                            }
+                            ListDivider()
+                        }
+                        SettingRow(
+                            stringResource(R.string.settings_delete_my_data),
+                            "",
+                            icon = Icons.Outlined.DeleteForever,
+                            danger = true,
+                            chevron = false,
+                            color = c.errorDark,
+                        ) { confirmDelete = true }
+                    }
+                    Text(
+                        stringResource(R.string.settings_delete_my_data_note),
+                        style = SuiType.bodySm,
+                        color = c.textSoft,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                    )
+                    account.state.deleteNote?.let {
+                        Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
                     }
                 }
-                if (s.undo.isNotEmpty()) {
-                    PillButton(stringResource(R.string.settings_undo_last_change), {
-                        chat.onIntent(ChatIntent.UndoLast)
-                    }, icon = Icons.Outlined.Undo)
-                }
+                Spacer(Modifier.height(SuiSpace.inner))
             }
         }
         // The Bin slides in over Settings from the right, and back out.
@@ -430,6 +341,9 @@ internal fun SettingsScreen(
     if (showKey) KeySheet(ai, account) { showKey = false }
     if (showFolders) FoldersSheet(chat, s, nas) { showFolders = false }
     if (showMemory) MemorySheet(chat, s) { showMemory = false }
+    if (showBackup) {
+        CloudBackupSheet(account, onTurnOff = { confirmBackupOff = true }, onDeleteBackup = { confirmBackupDelete = true }) { showBackup = false }
+    }
     if (showFont) FontSheet(settings.state.font, { settings.onIntent(SettingsIntent.SetFont(it)) }) { showFont = false }
     if (confirmBackupOff) {
         AlertDialog(
@@ -495,45 +409,28 @@ internal fun SettingsScreen(
             dismissButton = { PillButton(stringResource(R.string.model_cancel), { confirmDelete = false }, primary = true, small = true) },
         )
     }
-    if (confirmBin) {
-        AlertDialog(
-            onDismissRequest = { confirmBin = false },
-            containerColor = c.card,
-            title = { Text(stringResource(R.string.settings_empty_the_bin), style = SuiType.title, color = c.text) },
-            text = { Text(stringResource(R.string.settings_files_in_the_bin_go), style = SuiType.body, color = c.textSub) },
-            confirmButton = {
-                PillButton(stringResource(R.string.settings_empty), {
-                    settings.onIntent(SettingsIntent.EmptyBin)
-                    confirmBin = false
-                }, primary = true, small = true)
-            },
-            dismissButton = { PillButton(stringResource(R.string.model_cancel), { confirmBin = false }, small = true) },
-        )
-    }
 }
 
-/** Cloud backup: on or off, last backup, space used, and restore. */
+/** Cloud backup: on or off, last backup, space used, and restore. Shown in its own sheet from Settings. */
 @Composable
-internal fun BackupCard(account: AccountUi, onTurnOff: () -> Unit, onDeleteBackup: () -> Unit) {
+internal fun CloudBackupSection(account: AccountUi, onTurnOff: () -> Unit, onDeleteBackup: () -> Unit) {
     val c = LocalSui.current
     val b = account.state.backup
     val plus = account.state.hosted.plan == HostedPlan.Plus
     val signedIn = account.state.hosted.signedIn
     val signInReason = stringResource(R.string.settings_sign_in_to_back_up_reason)
-    ListCard {
-        Column(Modifier.fillMaxWidth().padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.settings_phone_backup), style = SuiType.body, color = c.text)
-            Text(
-                stringResource(R.string.settings_your_chats_are_in_your),
-                style = SuiType.bodySm,
-                color = c.textSoft,
-            )
-            ListDivider()
+    run {
+        Column(Modifier.fillMaxWidth().padding(horizontal = SuiSpace.page).padding(bottom = SuiSpace.section), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Cloud backup is a Plus feature. Without Plus: a Plus badge when it's off, and a
             // Paused card when it's on but the server won't take new files (Plus ended).
             val paused = b.on && b.paused && !plus
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.settings_cloud_backup), style = SuiType.body, color = c.text, modifier = Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.settings_cloud_backup),
+                    style = SuiType.title,
+                    color = c.text,
+                    modifier = Modifier.weight(1f),
+                )
                 when {
                     paused -> BackupBadge(stringResource(R.string.settings_backup_paused), Icons.Rounded.Pause)
                     !plus && !b.on -> BackupBadge(stringResource(R.string.settings_plus_badge), Icons.Outlined.Lock)
@@ -724,11 +621,25 @@ internal fun SettingRow(
     enabled: Boolean = true,
     /** Never wrap the value (an email): it shrinks a little to fit instead. */
     oneLine: Boolean = false,
+    /** A tile with this icon on the left. Rows with an icon use [IconSettingRow]'s layout. */
+    icon: ImageVector? = null,
+    /** Orange icon tile (the AI row). */
+    accent: Boolean = false,
+    /** Red icon tile (Delete my data). */
+    danger: Boolean = false,
+    /** A small line under the label. */
+    sub: String? = null,
+    /** Shown before the chevron, for a badge or an On dot. */
+    trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val c = LocalSui.current
     var m = Modifier.fillMaxWidth().heightIn(min = SuiSpace.row)
     if (onClick != null) m = m.clickable(enabled = enabled, onClick = onClick)
+    if (icon != null) {
+        IconSettingRow(m, label, value, icon, accent, danger, sub, color, enabled, chevron, trailing)
+        return
+    }
     val labelStyle = SuiType.body
     val valueStyle = SuiType.bodySm.copy(fontSize = 15.sp)
     val labelColor = if (!enabled) c.textSoft else color ?: c.text
