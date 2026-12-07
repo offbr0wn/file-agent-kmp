@@ -1,0 +1,280 @@
+package dev.fileagent.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.fileagent.app.HostedPlan
+import dev.fileagent.app.Product
+import dev.fileagent.app.R
+import dev.fileagent.app.account.AccountIntent
+
+// ---- Settings building blocks: icon rows, switch rows, the account card ------------------
+
+/** The rounded square on the left of a settings row. 40dp, so rows line up with [ListDivider]'s inset. */
+@Composable
+internal fun SettingIcon(icon: ImageVector, accent: Boolean = false, danger: Boolean = false) {
+    val c = LocalSui.current
+    val bg = when {
+        danger -> c.errorLighter
+        accent -> c.brandLighter
+        else -> c.tile
+    }
+    val fg = when {
+        danger -> c.errorDark
+        accent -> c.brandDark
+        else -> c.text
+    }
+    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(bg), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** A settings row with an icon tile: label (and a small line under it), value, badge, chevron. */
+@Composable
+internal fun IconSettingRow(
+    modifier: Modifier,
+    label: String,
+    value: String,
+    icon: ImageVector,
+    accent: Boolean,
+    danger: Boolean,
+    sub: String?,
+    color: Color?,
+    enabled: Boolean,
+    chevron: Boolean,
+    trailing: (@Composable () -> Unit)?,
+) {
+    val c = LocalSui.current
+    Row(
+        modifier.padding(horizontal = SuiSpace.pad, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner),
+    ) {
+        SettingIcon(icon, accent, danger)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = SuiType.body, color = if (!enabled) c.textSoft else color ?: c.text)
+            if (sub != null) Text(sub, style = SuiType.bodySm, color = c.textSoft)
+        }
+        if (value.isNotEmpty()) {
+            Text(
+                value,
+                style = SuiType.bodySm.copy(fontSize = 15.sp),
+                color = c.textSoft,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 170.dp),
+            )
+        }
+        trailing?.invoke()
+        if (chevron) Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** A titled block with an icon and a control under it (Theme, Text size, AI replies). */
+@Composable
+internal fun SettingBlock(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    val c = LocalSui.current
+    Column(Modifier.fillMaxWidth().padding(SuiSpace.pad), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+            SettingIcon(icon)
+            Text(title, style = SuiType.body, color = c.text)
+        }
+        content()
+    }
+}
+
+/** A row with an icon, label, small line and a switch. */
+@Composable
+internal fun SettingSwitchRow(label: String, sub: String, icon: ImageVector, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val c = LocalSui.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner),
+    ) {
+        SettingIcon(icon)
+        Column(Modifier.weight(1f)) {
+            Text(label, style = SuiType.body, color = c.text)
+            Text(sub, style = SuiType.bodySm, color = c.textSoft)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = c.brand,
+                checkedThumbColor = Color.White,
+                checkedBorderColor = c.brand,
+                uncheckedTrackColor = c.tile,
+                uncheckedThumbColor = c.textSoft,
+                uncheckedBorderColor = c.stroke,
+            ),
+        )
+    }
+}
+
+/** A green dot and a word, for things that are on (Phone backup). */
+@Composable
+internal fun OnDot(label: String) {
+    val c = LocalSui.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(c.successDark))
+        Text(label, style = SuiType.bodySm.copy(fontSize = 15.sp), color = c.textSub)
+    }
+}
+
+/** Who is signed in, the plan and messages left, and the one plan button, at the top of Settings. */
+@Composable
+internal fun SettingsAccountCard(account: AccountUi, hostedChat: Boolean) {
+    val c = LocalSui.current
+    val h = account.state.hosted
+    val plus = h.plan == HostedPlan.Plus
+    ListCard {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(c.brandLighter), contentAlignment = Alignment.Center) {
+                    val initial = h.email.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()
+                    if (h.signedIn && initial != null) {
+                        Text(initial.toString(), style = SuiType.title.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold), color = c.brandDark)
+                    } else {
+                        Icon(Icons.Outlined.Person, null, tint = c.brandDark, modifier = Modifier.size(24.dp))
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val name = when {
+                        !h.signedIn -> stringResource(R.string.settings_not_signed_in)
+                        h.email.isNotBlank() -> h.email
+                        account.state.usesEmailSignIn -> stringResource(R.string.settings_email)
+                        else -> stringResource(R.string.settings_google)
+                    }
+                    FitText(name, style = SuiType.body.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = c.text)
+                    Text(
+                        when {
+                            !h.signedIn -> stringResource(R.string.settings_for_plus_and_backup)
+                            account.state.usesEmailSignIn -> stringResource(R.string.settings_signed_in_with_email)
+                            else -> stringResource(R.string.settings_signed_in_with_google)
+                        },
+                        style = SuiType.bodySm,
+                        color = c.textSub,
+                    )
+                }
+                if (h.signedIn || h.signedUp) {
+                    PlanBadge(stringResource(if (plus) R.string.settings_plus_badge else R.string.settings_free_badge))
+                }
+            }
+            // Messages left for File Agent AI. Plus shows how much of the month is left.
+            if (h.signedUp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.settings_messages_left, h.left),
+                        style = SuiType.body.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.text,
+                    )
+                    if (plus && h.planMessages > 0) {
+                        val f = (h.monthlyLeft.toFloat() / h.planMessages).coerceIn(0f, 1f)
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(c.tile)) {
+                            Box(Modifier.fillMaxWidth(f).height(6.dp).clip(CircleShape).background(c.primary))
+                        }
+                    }
+                }
+            }
+            when {
+                !h.signedIn -> PillButton(
+                    stringResource(
+                        if (account.state.usesEmailSignIn) R.string.settings_sign_in_with_email else R.string.settings_sign_in_with_google,
+                    ),
+                    { account.onIntent(AccountIntent.AskSignIn()) },
+                    Modifier.fillMaxWidth(),
+                    primary = true,
+                )
+                plus -> if (h.canManage || account.state.storeManagesPlus) {
+                    PillButton(
+                        stringResource(R.string.settings_manage_plus),
+                        { account.onIntent(AccountIntent.ManageSubscription) },
+                        Modifier.fillMaxWidth(),
+                    )
+                }
+                hostedChat && h.signedUp -> PillButton(
+                    stringResource(R.string.chat_get_plus_or_top_up),
+                    { account.onIntent(AccountIntent.OpenUsage) },
+                    Modifier.fillMaxWidth(),
+                    primary = true,
+                )
+                else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton(
+                        stringResource(R.string.settings_get_plus_price),
+                        { account.onIntent(AccountIntent.Buy(Product.Plus)) },
+                        Modifier.fillMaxWidth(),
+                        primary = true,
+                    )
+                    Text(
+                        stringResource(R.string.settings_plus_includes),
+                        style = SuiType.bodySm,
+                        color = c.textSub,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanBadge(label: String) {
+    val c = LocalSui.current
+    Text(
+        label,
+        style = SuiType.bodySm,
+        fontWeight = FontWeight.Bold,
+        color = c.brandDark,
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(c.brandLighter).padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
+/** Cloud backup's buttons and states, in a sheet opened from the Backup row. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CloudBackupSheet(account: AccountUi, onTurnOff: () -> Unit, onDeleteBackup: () -> Unit, onClose: () -> Unit) {
+    val c = LocalSui.current
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            CloudBackupSection(account, onTurnOff, onDeleteBackup)
+        }
+    }
+}

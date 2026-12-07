@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -74,8 +77,8 @@ fun AppUpdateSection(
             else -> Unit
         }
         ListCard {
-            SettingRow(stringResource(R.string.settings_version), version, chevron = false)
-            ListDivider(inset = SuiSpace.pad)
+            SettingRow(stringResource(R.string.settings_version), version, chevron = false, icon = Icons.Outlined.Info)
+            ListDivider()
             val busy = step is UpdateStep.Checking || step is UpdateStep.Downloading
             Row(
                 Modifier.fillMaxWidth().heightIn(min = SuiSpace.row)
@@ -83,6 +86,8 @@ fun AppUpdateSection(
                     .padding(horizontal = SuiSpace.pad, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                SettingIcon(Icons.Outlined.SystemUpdate)
+                Spacer(Modifier.width(SuiSpace.inner))
                 Text(stringResource(R.string.settings_check_for_updates), style = SuiType.body, color = c.text)
                 Spacer(Modifier.width(SuiSpace.inner))
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -106,11 +111,13 @@ fun AppUpdateSection(
                     }
                 }
             }
-            ListDivider(inset = SuiSpace.pad)
+            ListDivider()
             Row(
                 Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                SettingIcon(Icons.Outlined.Schedule)
+                Spacer(Modifier.width(SuiSpace.inner))
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.update_check_on_open), style = SuiType.body, color = c.text)
                     Text(stringResource(R.string.update_check_on_open_note), style = SuiType.bodySm, color = c.textSoft)

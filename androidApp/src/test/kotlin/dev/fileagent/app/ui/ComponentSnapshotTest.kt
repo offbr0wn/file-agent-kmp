@@ -92,13 +92,13 @@ class ComponentSnapshotTest {
 
     @Test
     fun backupFreeDark() = snap("backup_free_dark", dark = true) {
-        BackupCard(backupUi(BackupState()), onTurnOff = {}, onDeleteBackup = {})
+        CloudBackupSection(backupUi(BackupState()), onTurnOff = {}, onDeleteBackup = {})
     }
 
     @Test
     fun backupPaused() = snap("backup_paused") {
         val backup = BackupState(on = true, paused = true, used = 750_000, quota = 1L shl 30)
-        BackupCard(backupUi(backup), onTurnOff = {}, onDeleteBackup = {})
+        CloudBackupSection(backupUi(backup), onTurnOff = {}, onDeleteBackup = {})
     }
 
     @Test
