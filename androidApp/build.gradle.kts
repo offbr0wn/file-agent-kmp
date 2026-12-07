@@ -129,6 +129,10 @@ android {
 
 kotlin { jvmToolchain(17) }
 
+// Lists, sets, maps and files handed to the UI are never changed afterwards, so screen parts
+// given an equal one can skip redrawing.
+composeCompiler { stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf")) }
+
 // Screenshot tests: the approved pictures live in the repo, so a change in looks shows up in review.
 // ./gradlew recordRoborazziGithubDebug saves new ones, verifyRoborazziGithubDebug compares.
 roborazzi { outputDir.set(file("src/test/snapshots")) }
@@ -148,6 +152,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.work.runtime)
+    implementation(libs.profileinstaller) // installs baseline-prof.txt so the app starts fast
     implementation(libs.credentials) // Sign in with Google
     implementation(libs.googleid)
     implementation(libs.credentials.play)

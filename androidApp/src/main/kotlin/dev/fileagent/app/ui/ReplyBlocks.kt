@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -253,7 +254,7 @@ object ReplyBlocks {
  */
 @Composable
 internal fun ReplyContent(text: String, onChoice: ((String) -> Unit)? = null) {
-    val parts = ReplyBlocks.parse(text)
+    val parts = remember(text) { ReplyBlocks.parse(text) }
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
         parts.forEach { part ->
             when (part) {

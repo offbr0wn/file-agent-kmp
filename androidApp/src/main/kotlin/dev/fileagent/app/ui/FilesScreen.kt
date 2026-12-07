@@ -313,6 +313,8 @@ fun FilesScreen(
         // A renamed file keeps its old key for now, so its row glides to its new place instead of
         // fading out and back in. Only while the old path isn't in the list again.
         val keyOf: (String) -> String = run {
+            // Most of the time nothing was just renamed: skip building a set of every path.
+            if (landing?.from.isNullOrEmpty()) return@run { p: String -> p }
             val here = entries.orEmpty().mapTo(HashSet()) { it.path }
             val from = landing?.from.orEmpty().filterValues { it !in here }
             ({ p -> from[p] ?: p })

@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -125,7 +126,9 @@ fun RollingName(name: String, old: String?, id: Long?, style: TextStyle, color: 
             p.animateTo(1f, tween(ROLL_MS, easing = SuiMotion.Ease))
         }
     }
-    if (p.value >= 1f || old == null) {
+    // Only "has it finished" is read here; the roll itself is read while drawing.
+    val rolled by remember(id) { derivedStateOf { p.value >= 1f } }
+    if (rolled || old == null) {
         Text(name, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier)
         return
     }
@@ -239,10 +242,11 @@ fun BoxScope.RefreshBadge(state: PullToRefreshState, refreshing: Boolean, doneId
             ending = null
         }
     }
-    val spin = if (refreshing && motion) {
-        rememberInfiniteTransition(label = "refresh").animateFloat(0f, 360f, infiniteRepeatable(tween(SPIN_MS, easing = LinearEasing)), label = "spin").value
+    // Read only while drawing, so the spinning ring doesn't rebuild the badge every frame.
+    val spinning = if (refreshing && motion) {
+        rememberInfiniteTransition(label = "refresh").animateFloat(0f, 360f, infiniteRepeatable(tween(SPIN_MS, easing = LinearEasing)), label = "spin")
     } else {
-        0f
+        null
     }
     val tick = remember { Animatable(1f) }
     LaunchedEffect(ending) {
@@ -282,7 +286,7 @@ fun BoxScope.RefreshBadge(state: PullToRefreshState, refreshing: Boolean, doneId
                 )
             } else {
                 val ring = c.primary
-                Canvas(Modifier.fillMaxSize().padding(5.dp).graphicsLayer { rotationZ = spin }) {
+                Canvas(Modifier.fillMaxSize().padding(5.dp).graphicsLayer { rotationZ = spinning?.value ?: 0f }) {
                     val sweep = if (refreshing) 300f else 300f * clamp01(pull)
                     drawArc(ring, -90f, sweep, useCenter = false, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
                 }

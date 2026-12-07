@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -104,7 +105,7 @@ internal fun MainTabsBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
                 .border(1.dp, c.stroke, SuiShape.pill)
                 .padding(8.dp),
         ) {
-            Box(Modifier.offset(x = slide).width(TabWidth).height(48.dp).clip(SuiShape.pill).background(c.brandLighter))
+            Box(Modifier.offset { IntOffset(slide.roundToPx(), 0) }.width(TabWidth).height(48.dp).clip(SuiShape.pill).background(c.brandLighter))
             Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(TabGap)) {
                 Tab(Icons.Outlined.ChatBubbleOutline, stringResource(R.string.tabs_chat), selected == MainTab.Chat) { onSelect(MainTab.Chat) }
                 Tab(Icons.Outlined.Folder, stringResource(R.string.chat_files), selected == MainTab.Files) { onSelect(MainTab.Files) }

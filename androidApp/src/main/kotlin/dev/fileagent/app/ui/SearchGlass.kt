@@ -151,12 +151,12 @@ fun MiniSearchGlass(modifier: Modifier = Modifier) {
                 drawRoundRect(c.tile, Offset((4f + i * 18f) * u, 4f * u), Size(11f * u, 14f * u), CornerRadius(2.5f * u))
             }
         }
-        // there and back, easing at each end
-        val there = if (p < 0.5f) p * 2f else (1f - p) * 2f
-        val e = SuiMotion.Ease.transform(there)
         SearchGlass(
             20.dp,
             Modifier.graphicsLayer {
+                // there and back, easing at each end (worked out while drawing, not every recomposition)
+                val there = if (p < 0.5f) p * 2f else (1f - p) * 2f
+                val e = SuiMotion.Ease.transform(there)
                 translationX = e * 36.dp.toPx()
                 rotationZ = -6f + 12f * e
             },

@@ -1,0 +1,14 @@
+# Baseline Profile: the app's own code is compiled ahead of time when it is installed (from Play
+# or an APK), instead of running slowly through the interpreter for the first days of use.
+# That makes the first launches, the first chat and the first folder open smooth.
+# Compose, Material and the other libraries ship their own profiles; these rules add the app's.
+HSPLdev/fileagent/app/**->**(**)**
+Ldev/fileagent/app/**;
+HSPLdev/fileagent/agent/**->**(**)**
+Ldev/fileagent/agent/**;
+HSPLdev/fileagent/fs/**->**(**)**
+Ldev/fileagent/fs/**;
+HSPLdev/fileagent/llm/**->**(**)**
+Ldev/fileagent/llm/**;
+HSPLdev/fileagent/rules/**->**(**)**
+Ldev/fileagent/rules/**;
