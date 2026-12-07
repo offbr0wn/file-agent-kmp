@@ -207,7 +207,7 @@ private fun HiddenPlacesRow(hidden: List<String>, shown: Boolean, onIntent: (Fil
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(action, style = SuiType.labelSm, color = c.brand)
+            Text(action, style = SuiType.labelSm, color = c.brandDark)
         }
     }
 }
