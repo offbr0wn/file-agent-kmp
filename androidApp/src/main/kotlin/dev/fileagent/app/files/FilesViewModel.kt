@@ -13,6 +13,8 @@ import dev.fileagent.fs.FileEntry
 import dev.fileagent.fs.join
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -25,6 +27,8 @@ class FilesViewModel(
     private val undo: UndoHistory,
     private val work: FileWorkRunner,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Where search and Recently added are worked out, so typing never waits on them. */
+    private val compute: CoroutineDispatcher = Dispatchers.Default,
     private val now: () -> Long = System::currentTimeMillis,
 ) : MviViewModel<FilesState, FilesIntent, FilesEffect>(FilesState()) {
 
@@ -74,8 +78,11 @@ class FilesViewModel(
             FilesIntent.ToggleGrid -> setState { copy(grid = !grid) }
             FilesIntent.TidyHere -> if (!current.atRoot) sendEffect(FilesEffect.TidyFolder(current.path))
             is FilesIntent.Search -> {
+                val was = current.query
                 setState { copy(query = intent.query) }
-                refreshFound()
+                // While typing, wait for a short pause before looking, so each key press stays instant.
+                // Clearing the box, or a first letter, answers straight away.
+                refreshFound(pause = intent.query.isNotBlank() && was.isNotBlank())
             }
             is FilesIntent.Find -> {
                 setState { copy(find = if (find == intent.filter) null else intent.filter, everywhere = false) }
@@ -105,7 +112,11 @@ class FilesViewModel(
     }
 
     /** Every file in each place looked through so far, by place name, for search, quick filters and Recently added. */
-    private val index = mutableMapOf<String, List<FileEntry>>()
+    private val index = mutableMapOf<String, List<Indexed>>()
+
+    /** The search being worked out now; a newer one cancels it, so old results never land. */
+    private var findJob: Job? = null
+    private var recentJob: Job? = null
     private val walking = mutableSetOf<String>()
 
     /** Places in [index] to walk again; what they had keeps showing until the new walk lands. */
@@ -156,7 +167,8 @@ class FilesViewModel(
         setState { copy(indexing = true) }
         viewModelScope.launch {
             for (place in todo) {
-                val files = withContext(io) { repo.walk(place.path, WALK_MAX) }
+                // Lower-cased names and kinds are worked out once here, not on every key press.
+                val files = withContext(io) { repo.walk(place.path, WALK_MAX).map(::Indexed) }
                 if (gen != generation) return@launch
                 walking -= place.name
                 stale -= place.name
@@ -169,26 +181,40 @@ class FilesViewModel(
 
     /** Recently added and the search results, from the places being looked in. */
     private fun refreshShown() {
-        val looked = current.lookingIn.flatMap { index[it].orEmpty() }
-        // Newest few in one pass: sorting thousands of files here held up the page sliding in.
-        setState { copy(recent = newest(looked, RECENT)) }
-        refreshFound(looked)
+        val looked = lookedIn()
+        recentJob?.cancel()
+        // Newest few in one pass, off the main thread: going through thousands of files here
+        // held up the page sliding in.
+        recentJob = viewModelScope.launch {
+            val recent = withContext(compute) { newest(looked, RECENT) }
+            setState { copy(recent = recent) }
+        }
+        refreshFound()
     }
 
-    private fun refreshFound(looked: List<FileEntry> = current.lookingIn.flatMap { index[it].orEmpty() }) {
+    /** The indexed files of each place being looked in. Each list is never changed once stored. */
+    private fun lookedIn(): List<List<Indexed>> = current.lookingIn.mapNotNull { index[it] }
+
+    /**
+     * Works out the search results off the main thread. With [pause], waits a moment first so
+     * fast typing only searches once. A newer call cancels this one.
+     */
+    private fun refreshFound(pause: Boolean = false) {
         val st = current
+        findJob?.cancel()
         if (!st.searching) {
             setState { copy(found = null) }
             return
         }
+        val looked = lookedIn()
         val words = st.query.trim().lowercase()
-        var hits = looked.filter { words.isEmpty() || words in it.name.lowercase() }
-        hits = when (val f = st.find) {
-            null -> hits.sortedByDescending { it.modifiedMillis }
-            FindFilter.BigFiles -> hits.filter { it.sizeBytes >= BIG_FILE }.sortedByDescending { it.sizeBytes }
-            else -> hits.filter { FileKind.of(it.name) == f.kind }.sortedByDescending { it.modifiedMillis }
+        val filter = st.find
+        findJob = viewModelScope.launch {
+            if (pause) delay(TYPING_PAUSE_MS)
+            val hits = withContext(compute) { search(looked, words, filter) }
+            // Back or Clear may have ended this search while it ran.
+            setState { if (searching && find == filter && query.trim().lowercase() == words) copy(found = hits) else this }
         }
-        setState { copy(found = hits.take(MAX_FOUND)) }
     }
 
     /** Bumped for every [Landing] and [Refreshed], so the screen plays each one once. */
@@ -346,9 +372,10 @@ class FilesViewModel(
     }
 
     /** The [n] most recently changed files, newest first, without sorting the whole list. */
-    private fun newest(files: List<FileEntry>, n: Int): List<FileEntry> {
+    private fun newest(places: List<List<Indexed>>, n: Int): List<FileEntry> {
         val top = ArrayList<FileEntry>(n + 1)
-        for (f in files) {
+        for (place in places) for (x in place) {
+            val f = x.entry
             if (top.size == n && f.modifiedMillis <= top[n - 1].modifiedMillis) continue
             var i = top.size
             while (i > 0 && top[i - 1].modifiedMillis < f.modifiedMillis) i--
@@ -365,6 +392,36 @@ class FilesViewModel(
         private const val MAX_FOUND = 200
         private const val BIG_FILE = 100L * 1024 * 1024
         private const val INDEX_MAX_AGE_MS = 60_000L
+
+        /** How long typing has to pause before the search runs. Short enough to feel instant. */
+        internal const val TYPING_PAUSE_MS = 120L
+
+        /**
+         * Files in [places] whose name holds [words] (already lower-case), narrowed by [filter],
+         * newest (or largest) first, at most [MAX_FOUND]. Only the best [MAX_FOUND] are kept in
+         * order, so a search matching thousands of files doesn't sort them all.
+         */
+        private fun search(places: List<List<Indexed>>, words: String, filter: FindFilter?): List<FileEntry> {
+            val byBig = filter == FindFilter.BigFiles
+            val rank: (FileEntry) -> Long = if (byBig) { f -> f.sizeBytes } else { f -> f.modifiedMillis }
+            val top = ArrayList<FileEntry>(MAX_FOUND + 1)
+            for (place in places) for (x in place) {
+                if (words.isNotEmpty() && words !in x.lower) continue
+                when {
+                    filter == null -> Unit
+                    byBig -> if (x.entry.sizeBytes < BIG_FILE) continue
+                    else -> if (x.kind != filter.kind) continue
+                }
+                val r = rank(x.entry)
+                if (top.size == MAX_FOUND && r <= rank(top[MAX_FOUND - 1])) continue
+                // Ties keep the order they were found in, as the old stable sort did.
+                var i = top.size
+                while (i > 0 && rank(top[i - 1]) < r) i--
+                top.add(i, x.entry)
+                if (top.size > MAX_FOUND) top.removeAt(MAX_FOUND)
+            }
+            return top
+        }
 
         /** Builds it from the app's graph, for `viewModel(factory = FilesViewModel.Factory)`. */
         val Factory: ViewModelProvider.Factory = viewModelFactory {
@@ -392,4 +449,10 @@ private fun NameDialog.withProblem(problem: String): NameDialog = when (this) {
 private fun NameDialog.clearProblem(): NameDialog = when (this) {
     is NameDialog.Rename -> copy(problem = null)
     is NameDialog.NewFolder -> copy(problem = null)
+}
+
+/** A walked file with what search compares, worked out once when the place is walked. */
+private class Indexed(val entry: FileEntry) {
+    val lower: String = entry.name.lowercase()
+    val kind: FileKind? = FileKind.of(entry.name)
 }

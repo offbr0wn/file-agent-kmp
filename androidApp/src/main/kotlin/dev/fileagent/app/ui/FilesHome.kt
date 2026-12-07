@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +46,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -123,7 +132,8 @@ internal fun FilesHome(
                         }
                     }
                 }
-                if (found.isNotEmpty()) item { FileCard(found, onView, localFile) }
+                // Row by row, so only the results on screen are drawn, however many there are.
+                if (found.isNotEmpty()) fileCardRows(found, onView, localFile)
             } else {
                 val entries = s.entries
                 if (entries != null && entries.isEmpty()) {
@@ -361,6 +371,56 @@ private fun FileCard(files: List<FileEntry>, onView: (String) -> Unit, localFile
                 stringResource(R.string.files_in_place, f.path.substringBeforeLast('/').replace("/", " › "), sizeAndAge(f)),
                 leading = { FileTile(f.name, localFile(f.path)) },
                 onClick = { onView(f.path) },
+            )
+        }
+    }
+}
+
+/**
+ * The same card as [FileCard], one lazy row per file, so a long list of results only draws the
+ * rows on screen. Each row paints its own slice of the card: rounded top on the first, rounded
+ * bottom on the last, the edge line down both sides.
+ */
+private fun LazyListScope.fileCardRows(files: List<FileEntry>, onView: (String) -> Unit, localFile: (String) -> java.io.File?) {
+    itemsIndexed(files, contentType = { _, _ -> "file" }) { i, f ->
+        Column(Modifier.cardSlice(first = i == 0, last = i == files.lastIndex)) {
+            if (i > 0) ListDivider()
+            ListRow(
+                f.name,
+                stringResource(R.string.files_in_place, f.path.substringBeforeLast('/').replace("/", " › "), sizeAndAge(f)),
+                leading = { FileTile(f.name, localFile(f.path)) },
+                onClick = { onView(f.path) },
+            )
+        }
+    }
+}
+
+/** One row's slice of a [ListCard]: its fill, its corners and its share of the edge line. */
+@Composable
+private fun Modifier.cardSlice(first: Boolean, last: Boolean): Modifier {
+    val c = LocalSui.current
+    val r = 24.dp // SuiShape.card
+    val shape = RoundedCornerShape(
+        topStart = if (first) r else 0.dp,
+        topEnd = if (first) r else 0.dp,
+        bottomStart = if (last) r else 0.dp,
+        bottomEnd = if (last) r else 0.dp,
+    )
+    val edge = c.cardEdge
+    return fillMaxWidth().clip(shape).background(c.card).drawWithContent {
+        drawContent()
+        val w = 1.dp.toPx()
+        val rad = r.toPx()
+        // The whole card's outline, stretched past the ends that join other rows and cut to this row.
+        val top = if (first) w / 2 else -rad * 2
+        val bottom = if (last) size.height - w / 2 else size.height + rad * 2
+        clipRect {
+            drawRoundRect(
+                edge,
+                topLeft = Offset(w / 2, top),
+                size = Size(size.width - w, bottom - top),
+                cornerRadius = CornerRadius(rad - w / 2),
+                style = Stroke(w),
             )
         }
     }

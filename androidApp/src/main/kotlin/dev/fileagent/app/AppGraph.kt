@@ -474,11 +474,17 @@ class AppGraph(context: Context) {
     fun loadPlaces(): List<PlaceConfig> {
         val raw = prefs.getString("places", null)
             ?: return listOf(PlaceConfig(name = "Download", type = PlaceType.Local, localPath = "Download"))
+        // File lists ask this for every row they draw, so the saved text is only read again when it changes.
+        parsedPlaces?.let { (text, list) -> if (text == raw) return list }
         return runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).map { PlaceConfig.fromJson(arr.getJSONObject(it)) }
-        }.getOrDefault(emptyList())
+        }.getOrDefault(emptyList()).also { parsedPlaces = raw to it }
     }
+
+    /** The places text last read, and what it held. */
+    @Volatile
+    private var parsedPlaces: Pair<String, List<PlaceConfig>>? = null
 
     /**
      * Older builds named NAS folders "192.168.1.65 Photos". Rename them to just the share

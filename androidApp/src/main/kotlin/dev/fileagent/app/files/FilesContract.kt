@@ -71,15 +71,36 @@ data class FilesState(
     val picking: Boolean get() = picked.isNotEmpty()
 
     /** [entries] after the kind filter and sort, folders first. The list of places is never filtered. */
-    val shown: List<FileEntry>? get() = entries?.let { all ->
-        if (atRoot) return@let all
+    val shown: List<FileEntry>? get() = entries?.let { all -> if (atRoot) all else ShownMemo.of(all, kind, sort) }
+}
+
+/**
+ * Remembers the last sorted folder list, so picking a file or any other change that leaves the
+ * folder, filter and sort alone doesn't sort a big folder again on every frame.
+ */
+private object ShownMemo {
+    private var all: List<FileEntry>? = null
+    private var kind: FileKind? = null
+    private var sort: FileSort? = null
+    private var out: List<FileEntry> = emptyList()
+
+    @Synchronized
+    fun of(all: List<FileEntry>, kind: FileKind?, sort: FileSort): List<FileEntry> {
+        if (all === this.all && kind == this.kind && sort == this.sort) return out
         val kept = all.filter { it.isDir || kind == null || FileKind.of(it.name) == kind }
-        val bySort: Comparator<FileEntry> = when (sort) {
-            FileSort.Name -> compareBy { it.name.lowercase() }
-            FileSort.Newest -> compareByDescending { it.modifiedMillis }
-            FileSort.Largest -> compareByDescending { it.sizeBytes }
+        // Names are lower-cased once each rather than twice per comparison.
+        val sorted = when (sort) {
+            FileSort.Name -> kept.map { it to it.name.lowercase() }
+                .sortedWith(compareBy<Pair<FileEntry, String>> { !it.first.isDir }.thenBy { it.second })
+                .map { it.first }
+            FileSort.Newest -> kept.sortedWith(compareBy<FileEntry> { !it.isDir }.thenByDescending { it.modifiedMillis })
+            FileSort.Largest -> kept.sortedWith(compareBy<FileEntry> { !it.isDir }.thenByDescending { it.sizeBytes })
         }
-        kept.sortedWith(compareBy<FileEntry> { !it.isDir }.then(bySort))
+        this.all = all
+        this.kind = kind
+        this.sort = sort
+        out = sorted
+        return sorted
     }
 }
 
