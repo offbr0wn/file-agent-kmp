@@ -74,7 +74,7 @@ class FilesViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        vm = FilesViewModel(repo, undo, work, io = dispatcher, now = { 1L })
+        vm = FilesViewModel(repo, undo, work, io = dispatcher, compute = dispatcher, now = { 1L })
     }
 
     @After
@@ -273,6 +273,35 @@ class FilesViewModelTest {
         assertEquals(listOf("Big.mp4"), state.found!!.map { it.name })
         send(FilesIntent.Find(FindFilter.BigFiles))
         assertNull(state.found)
+    }
+
+    @Test
+    fun typingWaitsForAPauseAndAnEndedSearchNeverLands() {
+        repo.tree["Phone"] = listOf(FileEntry("Phone/beach.jpg", "beach.jpg", false, 1, 2), FileEntry("Phone/bed.txt", "bed.txt", false, 1, 3))
+        send(FilesIntent.Opened, FilesIntent.Search("b"))
+        assertEquals(listOf("bed.txt", "beach.jpg"), state.found!!.map { it.name })
+
+        vm.onIntent(FilesIntent.Search("bea"))
+        // Still typing: the last results stay until the pause.
+        scope.testScheduler.advanceTimeBy(FilesViewModel.TYPING_PAUSE_MS - 1)
+        scope.testScheduler.runCurrent()
+        assertEquals(listOf("bed.txt", "beach.jpg"), state.found!!.map { it.name })
+        scope.advanceUntilIdle()
+        assertEquals(listOf("beach.jpg"), state.found!!.map { it.name })
+
+        // Back while a search is waiting: it never shows up afterwards.
+        vm.onIntent(FilesIntent.Search("bed"))
+        vm.onIntent(FilesIntent.Back)
+        scope.advanceUntilIdle()
+        assertNull(state.found)
+    }
+
+    @Test
+    fun searchKeepsTheNewestTwoHundredInOrder() {
+        repo.tree["Phone"] = (1..450).map { FileEntry("Phone/f$it.txt", "f$it.txt", false, 1, (it % 300).toLong()) }
+        send(FilesIntent.Opened, FilesIntent.Search("f"))
+        val want = repo.tree["Phone"]!!.sortedByDescending { it.modifiedMillis }.take(200).map { it.name }
+        assertEquals(want, state.found!!.map { it.name })
     }
 
     @Test
