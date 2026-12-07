@@ -87,6 +87,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.R
+import dev.fileagent.app.files.LandingWhy
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
 import dev.fileagent.app.files.FileKind
@@ -174,7 +177,7 @@ fun FilesRoute(
  * A plain file manager over the saved places (phone folders and NAS shares).
  * Tap to open, tick to pick, then move, rename or bin. Every change can be undone.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun FilesScreen(
     s: FilesState,
@@ -306,7 +309,23 @@ fun FilesScreen(
 
         // ---- list
         val entries = s.shown
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        val landing = s.landing
+        // A renamed file keeps its old key for now, so its row glides to its new place instead of
+        // fading out and back in. Only while the old path isn't in the list again.
+        val keyOf: (String) -> String = run {
+            val here = entries.orEmpty().mapTo(HashSet()) { it.path }
+            val from = landing?.from.orEmpty().filterValues { it !in here }
+            ({ p -> from[p] ?: p })
+        }
+        val pullState = rememberPullToRefreshState()
+        Box(
+            Modifier.weight(1f).fillMaxWidth().pullToRefresh(
+                isRefreshing = s.refreshing,
+                state = pullState,
+                enabled = !atRoot && !picking && s.clip.isEmpty() && !busy && entries != null,
+                onRefresh = { onIntent(FilesIntent.Refresh) },
+            ),
+        ) {
             when {
                 atRoot && !picking -> FilesHome(s, places, nasOffline, onIntent, onView, localFile, onChooseFolders)
                 entries == null -> SkeletonRows(6, Modifier.padding(top = 8.dp), inset = SuiSpace.page)
@@ -329,8 +348,9 @@ fun FilesScreen(
                 }
                 s.grid && !atRoot -> FileGrid(entries, s.picked, onIntent, onView, localFile)
                 else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = MainTabsClearance)) {
-                    items(entries, key = { it.path }) { e ->
+                    items(entries, key = { keyOf(it.path) }) { e ->
                         val on = e.path in s.picked
+                        val arrived = landing != null && e.path in landing.paths
                         fun open() {
                             when {
                                 picking && !atRoot -> onIntent(FilesIntent.TogglePick(e.path))
@@ -339,7 +359,19 @@ fun FilesScreen(
                             }
                         }
                         Row(
-                            softItemModifier().flyAwaySource(e.path).fillMaxWidth().heightIn(min = 64.dp)
+                            softItemModifier().flyAwaySource(e.path)
+                                .landIn(
+                                    landing?.id,
+                                    arrived,
+                                    order = if (arrived) entries.filter { it.path in landing?.paths.orEmpty() }.indexOf(e) else 0,
+                                    from = when (landing?.why) {
+                                        LandingWhy.Moved -> MoveSlide
+                                        LandingWhy.Refreshed -> RefreshSlide
+                                        else -> 0.dp
+                                    },
+                                    glow = c.brandLighter,
+                                )
+                                .fillMaxWidth().heightIn(min = 64.dp)
                                 .combinedClickable(onClick = ::open, onLongClick = {
                                     if (!atRoot) onIntent(FilesIntent.TogglePick(e.path))
                                 })
@@ -362,7 +394,13 @@ fun FilesScreen(
                             }
                             Spacer(Modifier.width(SuiSpace.inner))
                             Column(Modifier.weight(1f)) {
-                                Text(e.name, style = SuiType.label, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                RollingName(
+                                    e.name,
+                                    old = if (arrived) landing?.from?.get(e.path)?.substringAfterLast('/') else null,
+                                    id = landing?.id,
+                                    style = SuiType.label,
+                                    color = c.text,
+                                )
                                 Text(
                                     metaFor(e, atRoot, places, nasOffline),
                                     style = SuiType.bodySm,
@@ -395,6 +433,7 @@ fun FilesScreen(
                     Modifier.align(Alignment.BottomEnd).padding(end = SuiSpace.page, bottom = if (showTabs) MainTabsClearance else SuiSpace.page),
                 ) { onIntent(FilesIntent.TidyHere) }
             }
+            RefreshBadge(pullState, s.refreshing, s.refreshed?.id, s.refreshed?.found ?: 0)
             // The tabs float over the list, which scrolls behind them. While picking or moving,
             // the action bar takes the bottom instead. The bar is drawn over the whole app.
             SideEffect { onTabsShown(showTabs) }
@@ -402,6 +441,7 @@ fun FilesScreen(
 
         // ---- bottom bar
         if (s.clip.isNotEmpty()) {
+            CarriedStack(s.clip.map { it.substringAfterLast('/') }, Modifier.padding(start = SuiSpace.pad, end = SuiSpace.pad, top = 8.dp))
             Row(Modifier.fillMaxWidth().padding(SuiSpace.pad), horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                 PillButton(stringResource(R.string.model_cancel), { onIntent(FilesIntent.CancelClip) })
                 PillButton(

@@ -43,6 +43,12 @@ data class FilesState(
     val everywhere: Boolean = false,
     /** Files home: true after "Show", so places not ticked for the chat are listed too. */
     val showUnticked: Boolean = false,
+    /** True while a pull to refresh looks at the open folder again. The list stays on screen. */
+    val refreshing: Boolean = false,
+    /** Files that just arrived in the open folder, so their rows can play a landing once. */
+    val landing: Landing? = null,
+    /** The last pull to refresh finished; how many new files it found. */
+    val refreshed: Refreshed? = null,
 ) {
     val searching: Boolean get() = query.isNotBlank() || find != null
 
@@ -76,6 +82,19 @@ data class FilesState(
         kept.sortedWith(compareBy<FileEntry> { !it.isDir }.then(bySort))
     }
 }
+
+/** Why files just appeared in the open folder. */
+enum class LandingWhy { Moved, Renamed, Refreshed }
+
+/**
+ * Files that just arrived in the open folder: moved here, renamed, or found by a pull to refresh.
+ * [from] maps a renamed file's new path to its old path, so its row keeps its place in the list
+ * and can glide, and its old name can roll away. [id] changes with every landing.
+ */
+data class Landing(val id: Long, val why: LandingWhy, val paths: Set<String>, val from: Map<String, String> = emptyMap())
+
+/** A pull to refresh finished. [found] new files (0: up to date). [id] changes every time. */
+data class Refreshed(val id: Long, val found: Int)
 
 /** How a folder is ordered. Folders always come first. */
 enum class FileSort { Name, Newest, Largest }
@@ -122,6 +141,9 @@ sealed interface FilesIntent {
     data object Opened : FilesIntent
 
     data class Browse(val path: String) : FilesIntent
+
+    /** Pulled down: look at the open folder again, keeping the list on screen. */
+    data object Refresh : FilesIntent
 
     /** Opened at a given folder, e.g. one tapped in the chat. */
     data class OpenAt(val path: String) : FilesIntent

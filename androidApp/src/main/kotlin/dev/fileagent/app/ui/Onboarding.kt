@@ -1,5 +1,19 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.animation.core.tween
+
+import androidx.compose.animation.togetherWith
+
+import androidx.compose.animation.fadeOut
+
+import androidx.compose.animation.fadeIn
+
+import androidx.compose.animation.slideOutVertically
+
+import androidx.compose.animation.slideInVertically
+
+import androidx.compose.animation.AnimatedContent
+
 import dev.fileagent.app.PlaceType
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -30,7 +44,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.Icon
@@ -155,7 +168,17 @@ internal fun BoldStep(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(button, style = SuiType.label.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                // A new label (Allow file access to Next) rolls up into place.
+                AnimatedContent(
+                    button,
+                    transitionSpec = {
+                        (slideInVertically(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)) { it } + fadeIn(tween(SuiMotion.FADE))) togetherWith
+                            (slideOutVertically(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)) { -it } + fadeOut(tween(SuiMotion.FADE)))
+                    },
+                    label = "stepButton",
+                ) { label ->
+                    Text(label, style = SuiType.label.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                }
                 Spacer(Modifier.width(10.dp))
                 Icon(Icons.Outlined.ArrowForward, null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
@@ -215,29 +238,15 @@ internal fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Un
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // Steps still to come get an ink ring rather than a tinted fill, so their
                         // numbers sit on the panel colour itself (4.6:1 instead of 3.6:1).
-                        val circle = Modifier.size(28.dp).clip(CircleShape)
-                        Box(
-                            if (i == 0) {
-                                circle.background(ink)
-                            } else {
-                                circle.border(1.5.dp, ink, CircleShape)
-                            },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (i == 0 && granted) {
-                                Icon(Icons.Outlined.Check, null, tint = c.primary, modifier = Modifier.size(16.dp))
-                            } else {
-                                Text(
-                                    "${i + 1}",
-                                    style = SuiType.sub.copy(fontWeight = FontWeight.Bold),
-                                    color = if (i ==
-                                        0
-                                    ) {
-                                        c.primary
-                                    } else {
-                                        ink
-                                    },
-                                )
+                        if (i == 0) {
+                            // Turns into a tick that draws itself in once access is granted.
+                            AccessStepMark(granted, ink, c.primary, "1")
+                        } else {
+                            Box(
+                                Modifier.size(28.dp).clip(CircleShape).border(1.5.dp, ink, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("${i + 1}", style = SuiType.sub.copy(fontWeight = FontWeight.Bold), color = ink)
                             }
                         }
                         Spacer(Modifier.width(12.dp))

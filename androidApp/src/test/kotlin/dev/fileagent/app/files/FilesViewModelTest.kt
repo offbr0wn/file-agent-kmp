@@ -335,6 +335,56 @@ class FilesViewModelTest {
         send(FilesIntent.Back)
         assertEquals(FilesEffect.Close, vm.effects.first())
     }
+
+    @Test
+    fun pastedFilesLandInTheOpenFolder() {
+        send(FilesIntent.Browse("Phone"), FilesIntent.TogglePick("Phone/a.txt"), FilesIntent.Cut)
+        send(FilesIntent.Browse("Phone/A"), FilesIntent.Paste)
+        val l = state.landing!!
+        assertEquals(LandingWhy.Moved, l.why)
+        assertEquals(setOf("Phone/A/a.txt"), l.paths)
+        assertTrue(l.from.isEmpty())
+    }
+
+    @Test
+    fun aRenamedFileRemembersItsOldPath() {
+        send(FilesIntent.Browse("Phone"), FilesIntent.StartRename("Phone/a.txt"), FilesIntent.SubmitName("c.txt"))
+        val l = state.landing!!
+        assertEquals(LandingWhy.Renamed, l.why)
+        assertEquals(mapOf("Phone/c.txt" to "Phone/a.txt"), l.from)
+    }
+
+    @Test
+    fun pullToRefreshFindsNewFiles() {
+        send(FilesIntent.Browse("Phone"))
+        repo.tree["Phone"] = repo.tree.getValue("Phone") + file("Phone/new.pdf")
+        vm.onIntent(FilesIntent.Refresh)
+        assertTrue(state.refreshing)
+        assertEquals(3, state.entries?.size)
+        scope.advanceUntilIdle()
+        assertTrue(!state.refreshing)
+        assertEquals(4, state.entries?.size)
+        assertEquals(1, state.refreshed?.found)
+        assertEquals(LandingWhy.Refreshed, state.landing?.why)
+        assertEquals(setOf("Phone/new.pdf"), state.landing?.paths)
+    }
+
+    @Test
+    fun pullToRefreshWithNothingNewIsUpToDate() {
+        send(FilesIntent.Browse("Phone"), FilesIntent.Refresh)
+        assertEquals(0, state.refreshed?.found)
+        assertNull(state.landing)
+        val first = state.refreshed!!.id
+        send(FilesIntent.Refresh)
+        assertTrue(state.refreshed!!.id != first)
+    }
+
+    @Test
+    fun pullToRefreshDoesNothingOnTheListOfPlaces() {
+        send(FilesIntent.Browse(""), FilesIntent.Refresh)
+        assertNull(state.refreshed)
+        assertTrue(!state.refreshing)
+    }
 }
 
 private fun dir(path: String) = FileEntry(path, path.substringAfterLast('/'), isDir = true, sizeBytes = 0, modifiedMillis = 0)
