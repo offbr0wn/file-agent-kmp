@@ -33,12 +33,13 @@ class FilesViewModel(
             FilesIntent.Opened -> {
                 setState { copy(picked = emptySet(), note = null) }
                 indexedAt = 0L
-                browse(current.path)
+                // Same folder again: keep its list on screen while it's read again, rather than blanking it.
+                browse(current.path, keepEntries = true)
             }
             is FilesIntent.OpenAt -> {
                 setState { copy(picked = emptySet(), note = null) }
                 indexedAt = 0L
-                browse(intent.path)
+                browse(intent.path, keepEntries = true)
             }
             is FilesIntent.Browse -> browse(intent.path)
             FilesIntent.Back -> when {
@@ -105,6 +106,9 @@ class FilesViewModel(
     /** Every file in each place looked through so far, by place name, for search, quick filters and Recently added. */
     private val index = mutableMapOf<String, List<FileEntry>>()
     private val walking = mutableSetOf<String>()
+
+    /** Places in [index] to walk again; what they had keeps showing until the new walk lands. */
+    private val stale = mutableSetOf<String>()
     private var places: List<FileEntry> = emptyList()
     private var indexedAt = 0L
 
@@ -123,7 +127,9 @@ class FilesViewModel(
             return
         }
         indexedAt = now()
-        index.clear()
+        // Look again, but keep showing what we had (recently added, search) until each place is
+        // walked, so the home doesn't empty and refill every time Files opens.
+        stale += index.keys
         walking.clear()
         generation++
         viewModelScope.launch {
@@ -139,7 +145,7 @@ class FilesViewModel(
     /** Walks the places being looked in that haven't been walked yet, then updates what's shown. */
     private fun walkScope() {
         val gen = generation
-        val todo = places.filter { it.name in current.lookingIn && it.name !in index && it.name !in walking }
+        val todo = places.filter { it.name in current.lookingIn && (it.name !in index || it.name in stale) && it.name !in walking }
         refreshShown()
         if (todo.isEmpty()) {
             if (walking.isEmpty()) setState { copy(indexing = false) }
@@ -152,6 +158,7 @@ class FilesViewModel(
                 val files = withContext(io) { repo.walk(place.path, WALK_MAX) }
                 if (gen != generation) return@launch
                 walking -= place.name
+                stale -= place.name
                 index[place.name] = files
                 refreshShown()
             }
@@ -162,7 +169,8 @@ class FilesViewModel(
     /** Recently added and the search results, from the places being looked in. */
     private fun refreshShown() {
         val looked = current.lookingIn.flatMap { index[it].orEmpty() }
-        setState { copy(recent = looked.sortedByDescending { it.modifiedMillis }.take(RECENT)) }
+        // Newest few in one pass: sorting thousands of files here held up the page sliding in.
+        setState { copy(recent = newest(looked, RECENT)) }
         refreshFound(looked)
     }
 
@@ -183,9 +191,9 @@ class FilesViewModel(
     }
 
     /** Opens [path]. Keeps the result line when [keepNote], so it shows after a change. */
-    private fun browse(path: String, keepNote: Boolean = false) {
+    private fun browse(path: String, keepNote: Boolean = false, keepEntries: Boolean = false) {
         val p = path.trim('/')
-        setState { copy(path = p, entries = null, error = null, picked = emptySet(), note = if (keepNote) note else null) }
+        setState { copy(path = p, entries = if (keepEntries && this.path == p) entries else null, error = null, picked = emptySet(), note = if (keepNote) note else null) }
         viewModelScope.launch {
             val r = withContext(io) { runCatching { repo.list(p) } }
             setState {
@@ -275,6 +283,19 @@ class FilesViewModel(
             if (problems.isNotEmpty()) setState { copy(error = "${problems.size} could not be put back") }
             if (problems.isEmpty()) "Undid it" else "${problems.size} could not be put back"
         }
+    }
+
+    /** The [n] most recently changed files, newest first, without sorting the whole list. */
+    private fun newest(files: List<FileEntry>, n: Int): List<FileEntry> {
+        val top = ArrayList<FileEntry>(n + 1)
+        for (f in files) {
+            if (top.size == n && f.modifiedMillis <= top[n - 1].modifiedMillis) continue
+            var i = top.size
+            while (i > 0 && top[i - 1].modifiedMillis < f.modifiedMillis) i--
+            top.add(i, f)
+            if (top.size > n) top.removeAt(n)
+        }
+        return top
     }
 
     companion object {
