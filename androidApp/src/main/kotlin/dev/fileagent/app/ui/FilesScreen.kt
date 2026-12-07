@@ -115,6 +115,9 @@ fun FilesRoute(
     LaunchedEffect(Unit) {
         if (!opened) {
             opened = true
+            // Coming back to a folder that's already loaded: let the page finish sliding in before
+            // reading storage again, so the refresh doesn't fight the animation for frames.
+            if (files.entries != null) kotlinx.coroutines.delay(PAGE_MS.toLong())
             vm.onIntent(s.filesStart?.let { FilesIntent.OpenAt(it) } ?: FilesIntent.Opened)
             nas.onIntent(NasIntent.CheckOnline)
         }
