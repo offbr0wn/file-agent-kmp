@@ -428,4 +428,41 @@ class ComponentSnapshotTest {
     fun planCardRenameDark() = snap("plan_card_rename_dark", dark = true) {
         PlanCard(ChatUi({}, { emptyList() }, { null }), renamePlan, renamePlan.actions.indices.toSet(), true, null, false, {})
     }
+
+    private val zipPlan = dev.fileagent.agent.Plan(
+        "zip the ripple folder",
+        "Zip Ripple",
+        listOf(dev.fileagent.agent.PlannedAction.Zip(listOf("Download/Ripple wallpaper pack"), "Download/Ripple wallpaper pack.zip", "asked")),
+    )
+
+    private val unzipPlan = dev.fileagent.agent.Plan(
+        "unzip the backup",
+        "Unzip backup",
+        listOf(dev.fileagent.agent.PlannedAction.Unzip("Download/Backup-2023.zip", "Download/Backup-2023", "asked")),
+    )
+
+    @Test
+    fun planCardZip() = snap("plan_card_zip") {
+        PlanCard(ChatUi({}, { emptyList() }, { null }), zipPlan, setOf(0), true, null, false, {})
+    }
+
+    @Test
+    fun planCardZipProgressDark() = snap("plan_card_zip_progress_dark", dark = true) {
+        PlanCard(
+            ChatUi({}, { emptyList() }, { null }),
+            zipPlan,
+            setOf(0),
+            false,
+            "Zipping Ripple wallpaper pack · 38%",
+            false,
+            {},
+            applyingFraction = 0.38f,
+            canStop = true,
+        )
+    }
+
+    @Test
+    fun planCardUnzipDark() = snap("plan_card_unzip_dark", dark = true) {
+        PlanCard(ChatUi({}, { emptyList() }, { null }), unzipPlan, setOf(0), true, null, false, {})
+    }
 }

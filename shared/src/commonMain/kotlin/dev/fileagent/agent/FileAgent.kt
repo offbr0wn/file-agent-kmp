@@ -609,6 +609,48 @@ class FileAgent(
             "Planned delete $path (goes to the bin, can be undone)"
         }
 
+        "propose_zip" -> {
+            val paths = stringList(call, "paths").map { it.trim('/') }.filter { it.isNotBlank() }.distinct()
+            require(paths.isNotEmpty()) { "Give the folders or files to zip in paths, full paths from list_dir." }
+            paths.forEach { p ->
+                require(p.contains('/')) { "Can't zip a whole place ($p). Zip a folder inside it." }
+                require(fs.exists(p)) { "Not found: $p" }
+            }
+            val planned = plannedDestinations(actions)
+            val wanted = call.str("to")?.trim('/')?.takeIf { it.isNotBlank() }?.let { if (it.endsWith(".zip", true)) it else "$it.zip" }
+            val first = paths.first()
+            val default = parentOf(first).let { dir ->
+                val name = if (paths.size == 1) zipNameFor(first) else zipNameFor(dir.ifBlank { first })
+                if (dir.isBlank()) name else "$dir/$name"
+            }
+            val to = freeName(wanted ?: default) { fs.exists(it) || it in planned }
+            require(to.contains('/') && fs.exists(parentOf(to))) { "No folder called ${parentOf(to)} for the zip." }
+            val bad = to.split('/').drop(1).joinToString("").filter { it in "\\:*?\"<>|" }
+            require(bad.isEmpty()) { "Names can't contain $bad." }
+            PlannedAction.Zip(paths, to, call.str("reason").orEmpty()).also {
+                actions += it
+                onEvent(AgentEvent.Proposed(it))
+            }
+            "Planned zip of ${paths.size} item(s) into $to (originals stay)"
+        }
+
+        "propose_unzip" -> {
+            val path = call.req("path").trim('/')
+            val entry = fs.info(path) ?: error("Not found: $path")
+            require(!entry.isDir && entry.extension == "zip") {
+                "Only .zip files can be unzipped. ${entry.name} isn't one (.rar and .7z aren't supported)."
+            }
+            val planned = plannedDestinations(actions)
+            val wanted = call.str("to")?.trim('/')?.takeIf { it.isNotBlank() }
+            val to = freeName(wanted ?: unzipFolderFor(path)) { fs.exists(it) || it in planned }
+            require(to.contains('/')) { "Unzip into a folder inside a place, not a whole place." }
+            PlannedAction.Unzip(path, to, call.str("reason").orEmpty()).also {
+                actions += it
+                onEvent(AgentEvent.Proposed(it))
+            }
+            "Planned unzip of $path into new folder $to (the zip stays)"
+        }
+
         "unpropose" -> {
             val target = call.req("path")
             val before = actions.size
@@ -617,6 +659,8 @@ class FileAgent(
                     is PlannedAction.Move -> it.from == target || it.to == target
                     is PlannedAction.Mkdir -> it.path == target
                     is PlannedAction.Delete -> it.path == target
+                    is PlannedAction.Zip -> it.to == target || target in it.paths
+                    is PlannedAction.Unzip -> it.path == target || it.to == target
                 }
             }
             val removed = before - actions.size
@@ -727,6 +771,8 @@ class FileAgent(
             is PlannedAction.Move -> it.to
             is PlannedAction.Mkdir -> it.path
             is PlannedAction.Delete -> null
+            is PlannedAction.Zip -> it.to
+            is PlannedAction.Unzip -> it.to
         }
     }.toSet()
 
@@ -934,6 +980,8 @@ class FileAgent(
             When the user asks to undo, reverse or put back what was just done, call undo_last_change straight away.
             It puts back the last applied change (a plan, Quick sort or a change in Files), like the Undo button.
             Don't ask which folder and don't plan moves back by hand. Then say in one line what was put back.
+            To zip folders or files into one .zip, call propose_zip; to unpack a .zip, call propose_unzip. Both are
+            planned like moves and keep the originals. You CAN zip and unzip, even if earlier messages said you could not.
             Use propose_delete only when the user asks to delete or clean up (duplicates, old installers, junk).
             Deleted files go to a "FileAgent Bin" folder, so the user can undo; say that in one short line.
             You CAN delete with propose_delete, even if earlier messages in this chat said you could not.
@@ -1074,6 +1122,41 @@ class FileAgent(
                 "propose_delete",
                 "Plan deleting a file or folder (moved to the bin, can be undone). Not executed until approved.",
                 schema("path" to "Path to delete", "reason" to "Why, a few words", required = listOf("path")),
+            ),
+            ToolSpec(
+                "propose_zip",
+                "Plan packing folders or files into one new .zip file. The originals stay. By default the zip goes " +
+                    "next to the first item, named after it (or after the folder they are in, for several). Not executed until approved.",
+                buildJsonObject {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("paths") {
+                            put("type", "array")
+                            putJsonObject("items") { put("type", "string") }
+                            put("description", "Full paths from list_dir of the folders or files to zip")
+                        }
+                        putJsonObject("to") {
+                            put("type", "string")
+                            put("description", "Optional: full path for the zip, e.g. Download/Holiday.zip. Leave out for the default")
+                        }
+                        putJsonObject("reason") {
+                            put("type", "string")
+                            put("description", "Why, a few words")
+                        }
+                    }
+                    putJsonArray("required") { add(JsonPrimitive("paths")) }
+                },
+            ),
+            ToolSpec(
+                "propose_unzip",
+                "Plan unpacking a .zip file into a new folder next to it, named after the zip. The zip stays. " +
+                    "Only .zip files (not .rar or .7z, not zips with a password). Not executed until approved.",
+                schema(
+                    "path" to "Full path of the .zip from list_dir",
+                    "to" to "Optional: full path of the new folder. Leave out for the default",
+                    "reason" to "Why, a few words",
+                    required = listOf("path"),
+                ),
             ),
             ToolSpec(
                 "unpropose",

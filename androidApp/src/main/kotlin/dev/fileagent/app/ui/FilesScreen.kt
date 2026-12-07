@@ -56,7 +56,9 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -475,6 +477,15 @@ fun FilesScreen(
                         onIntent(FilesIntent.SharePicked)
                     }
                 }
+                // One picked zip unzips; anything else zips into one new file.
+                val oneZip = s.picked.singleOrNull()?.let { p -> s.entries.orEmpty().any { it.path == p && !it.isDir && it.extension == "zip" } } == true
+                PickAction(
+                    if (oneZip) Icons.Outlined.Unarchive else Icons.Outlined.FolderZip,
+                    if (oneZip) stringResource(R.string.files_unzip) else stringResource(R.string.files_zip),
+                    enabled = !busy,
+                ) {
+                    onIntent(FilesIntent.ZipPicked)
+                }
                 PickAction(Icons.Outlined.DeleteOutline, stringResource(R.string.settings_bin), danger = true, enabled = !busy) {
                     fly.launch(s.picked, FlyTo.Bin)
                     binning = true
@@ -499,6 +510,15 @@ fun FilesScreen(
                     onEdit = edited,
                     onSave = save,
                 )
+            is NameDialog.Zip -> NameBox(
+                stringResource(R.string.files_name_zip),
+                d.suggested,
+                stringResource(R.string.files_zip),
+                d.problem,
+                onClose = close,
+                onEdit = edited,
+                onSave = save,
+            )
             is NameDialog.NewFolder -> NameBox(
                 stringResource(R.string.files_new_folder),
                 "",

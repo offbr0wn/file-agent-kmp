@@ -17,6 +17,10 @@ interface FilesRepository {
     /** Applies [actions] in order; [onProgress] gets (step, total) before each one. */
     fun apply(actions: List<PlannedAction>, nowMillis: Long, onProgress: (Int, Int) -> Unit): ExecutionResult
 
+    /** Runs one zip or unzip; [onBytes] gets (done, total) bytes as it goes. */
+    fun pack(action: PlannedAction, nowMillis: Long, onBytes: (Long, Long) -> Unit): ExecutionResult =
+        apply(listOf(action), nowMillis) { _, _ -> }
+
     /** Reverses [batch]. Returns the steps that could not be put back. */
     fun undo(batch: UndoBatch): List<String>
 
@@ -36,7 +40,10 @@ class PlacesFilesRepository(private val fs: () -> FileSystemGateway) : FilesRepo
     override fun apply(actions: List<PlannedAction>, nowMillis: Long, onProgress: (Int, Int) -> Unit): ExecutionResult =
         PlanExecutor(fs()).apply(Plan("Files", "Files", actions), nowMillis, onProgress)
 
-    override fun undo(batch: UndoBatch): List<String> = PlanExecutor(fs()).undo(batch)
+    override fun pack(action: PlannedAction, nowMillis: Long, onBytes: (Long, Long) -> Unit): ExecutionResult =
+        PlanExecutor(fs()).apply(Plan("Files", "Files", listOf(action)), nowMillis, onBytes = onBytes)
+
+    override fun undo(batch: UndoBatch): List<String> = PlanExecutor(fs()).undo(batch, System.currentTimeMillis())
 
     override fun walk(root: String, max: Int): List<FileEntry> {
         val gateway = fs()

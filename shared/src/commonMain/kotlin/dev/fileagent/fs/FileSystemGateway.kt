@@ -28,6 +28,24 @@ interface FileSystemGateway {
      * Returns true if it was removed. Used by Undo to take away folders a change made.
      */
     fun removeEmptyFolder(path: String): Boolean = false
+
+    /**
+     * Packs [sources] (files or folders) into a new zip file at [to]. Must fail if [to] exists,
+     * and leave nothing behind if it fails. [onBytes] gets the bytes read so far and may throw to stop.
+     */
+    fun zip(sources: List<String>, to: String, onBytes: (Long) -> Unit = {}): Unit =
+        throw UnsupportedOperationException("Zipping isn't supported here")
+
+    /**
+     * Unpacks the zip at [from] into the new folder [toDir], which must not exist yet, and leaves
+     * nothing behind if it fails. [onBytes] gets the zip bytes read so far and may throw to stop.
+     * Returns how many files came out.
+     */
+    fun unzip(from: String, toDir: String, onBytes: (Long) -> Unit = {}): Int =
+        throw UnsupportedOperationException("Unzipping isn't supported here")
+
+    /** Bytes free where [path] lives, or null when it can't be told (some NAS). */
+    fun freeBytes(path: String): Long? = null
 }
 
 fun parentOf(path: String): String = path.trimEnd('/').substringBeforeLast('/', "")

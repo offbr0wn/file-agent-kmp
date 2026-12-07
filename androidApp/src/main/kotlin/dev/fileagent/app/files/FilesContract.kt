@@ -154,6 +154,9 @@ sealed interface NameDialog {
     data class Rename(val path: String, override val problem: String? = null) : NameDialog
 
     data class NewFolder(override val problem: String? = null) : NameDialog
+
+    /** Names the zip that [paths] go into; [suggested] is filled in. */
+    data class Zip(val paths: List<String>, val suggested: String, override val problem: String? = null) : NameDialog
 }
 
 /** What the user can do in the file manager. */
@@ -186,6 +189,9 @@ sealed interface FilesIntent {
     data object Paste : FilesIntent
 
     data object BinPicked : FilesIntent
+
+    /** Zips the picked files and folders (asks for the zip's name), or unzips a single picked zip. */
+    data object ZipPicked : FilesIntent
 
     data class StartRename(val path: String) : FilesIntent
 

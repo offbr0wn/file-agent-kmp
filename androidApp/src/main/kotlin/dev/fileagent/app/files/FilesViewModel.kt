@@ -5,6 +5,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.fileagent.agent.PlannedAction
+import dev.fileagent.agent.freeName
+import dev.fileagent.agent.unzipFolderFor
+import dev.fileagent.agent.zipNameFor
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.data.FileWorkRunner
 import dev.fileagent.app.data.UndoHistory
@@ -65,6 +68,7 @@ class FilesViewModel(
                 val picked = current.picked.toList()
                 if (picked.isNotEmpty()) run("Moving", "in bin", picked.map { PlannedAction.Delete(it, "Deleted in Files") })
             }
+            FilesIntent.ZipPicked -> zipPicked()
             is FilesIntent.StartRename -> setState { copy(nameDialog = NameDialog.Rename(intent.path)) }
             FilesIntent.StartNewFolder -> setState { copy(nameDialog = NameDialog.NewFolder()) }
             FilesIntent.NameEdited -> setState {
@@ -321,6 +325,75 @@ class FilesViewModel(
             }
             is NameDialog.NewFolder ->
                 run("Making folder", "folder made", listOf(PlannedAction.Mkdir(join(current.path, name), "Made in Files")))
+            is NameDialog.Zip -> {
+                val dir = dialog.paths.first().substringBeforeLast('/', "")
+                val file = if (name.endsWith(".zip", ignoreCase = true)) name else "$name.zip"
+                val to = freeName(join(dir, file)) { taken(it) }
+                pack("Zipping", PlannedAction.Zip(dialog.paths, to, "Zipped in Files"))
+            }
+        }
+    }
+
+    /** True when [path] is already in the open folder's list. Files only knows what it has listed. */
+    private fun taken(path: String): Boolean = current.entries.orEmpty().any { it.path == path }
+
+    /** One picked zip unzips into a new folder; anything else asks for the new zip's name first. */
+    private fun zipPicked() {
+        val picked = current.picked.toList()
+        if (picked.isEmpty() || current.busy != null) return
+        val one = current.entries.orEmpty().firstOrNull { it.path == picked.singleOrNull() }
+        if (one != null && !one.isDir && one.extension == "zip") {
+            val to = freeName(unzipFolderFor(one.path)) { taken(it) }
+            pack("Unzipping", PlannedAction.Unzip(one.path, to, "Unzipped in Files"))
+            return
+        }
+        // One item: named after it. Several: named after the folder they are in.
+        val suggested = if (picked.size == 1) {
+            zipNameFor(picked.first())
+        } else {
+            zipNameFor(picked.first().substringBeforeLast('/', "").ifBlank { "Files" })
+        }.removeSuffix(".zip")
+        setState { copy(nameDialog = NameDialog.Zip(picked, suggested)) }
+    }
+
+    /**
+     * A zip or unzip from Files: a percent in the busy line, held open by the foreground service,
+     * and Undo like every other change. Tapping Stop isn't offered here; the chat has it.
+     */
+    private fun pack(verb: String, action: PlannedAction) {
+        if (current.busy != null) return
+        indexedAt = 0L
+        setState { copy(busy = "$verb…", note = null, error = null, picked = emptySet()) }
+        work.run("$verb…", onFailure = { setState { copy(busy = null) } }) {
+            var lastPct = -1
+            val result = withContext(io) {
+                repo.pack(action, now()) { done, total ->
+                    val pct = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
+                    if (pct != lastPct) {
+                        lastPct = pct
+                        setState { copy(busy = "$verb · $pct%") }
+                    }
+                }
+            }
+            if (result.batch.changesFiles) undo.add(result.batch)
+            val why = result.failures.firstOrNull()?.second?.take(90)
+            val made = when (action) {
+                is PlannedAction.Zip -> action.to
+                is PlannedAction.Unzip -> action.to
+                else -> null
+            }
+            setState {
+                copy(
+                    busy = null,
+                    landing = if (why == null && made != null) Landing(++lastId, LandingWhy.Moved, setOf(made)) else landing,
+                    note = if (why == null) (if (action is PlannedAction.Zip) "Zipped" else "Unzipped") else null,
+                    error = why?.let { w -> if (action is PlannedAction.Zip) "Couldn't zip: $w" else "Couldn't unzip: $w" },
+                )
+            }
+            val err = current.error
+            browse(current.path, keepNote = true, keepEntries = true)
+            if (err != null) setState { copy(error = err) }
+            err ?: current.note ?: "Done"
         }
     }
 
@@ -444,11 +517,13 @@ class FilesViewModel(
 private fun NameDialog.withProblem(problem: String): NameDialog = when (this) {
     is NameDialog.Rename -> copy(problem = problem)
     is NameDialog.NewFolder -> copy(problem = problem)
+    is NameDialog.Zip -> copy(problem = problem)
 }
 
 private fun NameDialog.clearProblem(): NameDialog = when (this) {
     is NameDialog.Rename -> copy(problem = null)
     is NameDialog.NewFolder -> copy(problem = null)
+    is NameDialog.Zip -> copy(problem = null)
 }
 
 /** A walked file with what search compares, worked out once when the place is walked. */

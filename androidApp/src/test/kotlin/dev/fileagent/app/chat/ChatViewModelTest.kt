@@ -70,8 +70,11 @@ class ChatViewModelTest {
 
         var undoAt: Long? = null
 
-        override fun planDone(outcome: ChatStatus, note: String, undoAt: Long?) {
+        var made: List<String> = emptyList()
+
+        override fun planDone(outcome: ChatStatus, note: String, undoAt: Long?, made: List<String>) {
             done = outcome to note
+            this.made = made
             this.undoAt = undoAt
             state.update { it.copy(plan = null) }
         }
@@ -109,8 +112,13 @@ class ChatViewModelTest {
             return stats
         }
 
-        override fun apply(plan: Plan, onProgress: (Int) -> Unit): ExecutionResult {
+        override fun apply(plan: Plan, onProgress: (Int) -> Unit, onBytes: (Long, Long) -> Unit): ExecutionResult {
             applied = plan
+            if (plan.actions.any { it is PlannedAction.Zip || it is PlannedAction.Unzip }) {
+                onBytes(0, 100)
+                onBytes(50, 100)
+                onBytes(100, 100)
+            }
             plan.actions.indices.forEach(onProgress)
             if (failAll) return ExecutionResult(UndoBatch(plan.request, 1, emptyList()), plan.actions.map { it to "gone" })
             return ExecutionResult(UndoBatch(plan.request, 1, plan.actions), emptyList())
@@ -346,6 +354,28 @@ class ChatViewModelTest {
         scope.advanceUntilIdle()
         vm.send(ChatIntent.ApplyPlan)
         assertEquals(ChatStatus.Applied to "Renamed 2", session.done)
+    }
+
+    @Test fun `a zip plan says Zipped and shows the new zip`() {
+        val vm = vm()
+        val plan = Plan("zip", "Zip", listOf(PlannedAction.Zip(listOf("Download/Ripple"), "Download/Ripple.zip", "zip")))
+        session.showQuickPlan("zip", plan)
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.ApplyPlan)
+        assertEquals(ChatStatus.Applied to "Zipped 1", session.done)
+        assertEquals(listOf("Download/Ripple.zip"), session.made)
+        assertNull(vm.state.value.applying)
+        assertNull(vm.state.value.applyingFraction)
+        assertEquals(1, vm.state.value.undo.size)
+    }
+
+    @Test fun `an unzip plan says Unzipped`() {
+        val vm = vm()
+        session.showQuickPlan("unzip", Plan("unzip", "Unzip", listOf(PlannedAction.Unzip("Download/B.zip", "Download/B", "unzip"))))
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.ApplyPlan)
+        assertEquals(ChatStatus.Applied to "Unzipped 1", session.done)
+        assertTrue(session.made.isEmpty())
     }
 
     @Test fun `a second Undo tap puts back the change before, not the same one again`() {

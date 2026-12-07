@@ -9,6 +9,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.fileagent.agent.BIN_FOLDER
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
+import dev.fileagent.agent.StoppedException
+import dev.fileagent.agent.isPacking
 import dev.fileagent.agent.isRename
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.PlaceConfig
@@ -120,6 +122,7 @@ class ChatViewModel(
             }
             ChatIntent.ApplyPlan -> applyPlan()
             ChatIntent.DiscardPlan -> session.planDone(ChatStatus.Discarded, "Discarded")
+            ChatIntent.StopApply -> stopRequested = true
             ChatIntent.UndoLast -> undoLast()
             is ChatIntent.UndoChange -> if (undoHistory.last?.appliedAtMillis == intent.appliedAtMillis) undoLast()
             is ChatIntent.ShowSettings -> setState { copy(showSettings = intent.open, placeTest = null, memory = memoryStore.load()) }
@@ -214,16 +217,18 @@ class ChatViewModel(
             crossPlace -> "Copying"
             else -> "Moving"
         }
+        val packing = chosen.filter { it.isPacking() }
+        if (packing.isNotEmpty()) return applyPacking(plan.copy(actions = chosen), packing)
         setState { copy(applying = "$verb 1 of $count") }
         fileJob("$verb $count files…") {
             val result = withContext(io) {
                 var step = 0
-                files.apply(plan.copy(actions = chosen)) { i ->
+                files.apply(plan.copy(actions = chosen), onProgress = { i ->
                     if (chosen[i] !is PlannedAction.Mkdir) {
                         step++
                         setState { copy(applying = "$verb $step of $count") }
                     }
-                }
+                })
             }
             // A plan where every step failed changed nothing: don't offer to undo it.
             if (result.batch.changesFiles) undoHistory.add(result.batch)
@@ -241,9 +246,62 @@ class ChatViewModel(
         }
     }
 
+    /** Set by Stop; the next progress tick of a zip or unzip throws and it cleans up. */
+    @Volatile private var stopRequested = false
+
+    /**
+     * Zips and unzips: one progress bar by bytes, which keeps going in the foreground service if
+     * the user leaves the app, and a Stop button. The new zip shows as a file card when it's done.
+     */
+    private fun applyPacking(plan: Plan, packing: List<PlannedAction>) {
+        val zips = packing.count { it is PlannedAction.Zip }
+        val unzips = packing.size - zips
+        val verb = if (zips > 0) "Zipping" else "Unzipping"
+        val what = packing.first().let { a ->
+            when (a) {
+                is PlannedAction.Zip -> if (a.paths.size == 1) a.paths.first().substringAfterLast('/') else a.to.substringAfterLast('/')
+                is PlannedAction.Unzip -> a.path.substringAfterLast('/')
+                else -> ""
+            }
+        }
+        stopRequested = false
+        setState { copy(applying = "$verb $what…", applyingFraction = 0f, applyingCanStop = true) }
+        fileJob("$verb $what…") {
+            var lastPct = -1
+            val result = withContext(io) {
+                files.apply(plan, onProgress = {}) { done, total ->
+                    if (stopRequested) throw StoppedException()
+                    val pct = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
+                    if (pct != lastPct) {
+                        lastPct = pct
+                        setState { copy(applying = "$verb $what · $pct%", applyingFraction = pct / 100f) }
+                    }
+                }
+            }
+            if (result.batch.changesFiles) undoHistory.add(result.batch)
+            val zipped = result.batch.done.count { it is PlannedAction.Zip }
+            val unzipped = result.batch.done.count { it is PlannedAction.Unzip }
+            val moved = result.batch.done.count { it is PlannedAction.Move }
+            val stopped = result.failures.any { it.second == "Stopped" }
+            val why = result.failures.firstOrNull { it.second != "Stopped" }?.second?.take(90)
+            val msg = buildString {
+                if (zipped > 0) append("Zipped $zipped")
+                if (unzipped > 0) append(if (isEmpty()) "Unzipped $unzipped" else ", unzipped $unzipped")
+                if (moved > 0) append(if (isEmpty()) "Moved $moved" else ", moved $moved")
+                if (stopped) append(if (isEmpty()) "Stopped, nothing made" else ", then stopped")
+                val failed = result.failures.count { it.second != "Stopped" }
+                if (failed > 0) append(if (isEmpty()) "Couldn't ${if (unzips > 0 && zips == 0) "unzip" else "zip"}: $why" else ", $failed failed: $why")
+            }
+            val made = result.batch.done.filterIsInstance<PlannedAction.Zip>().map { it.to }
+            session.planDone(ChatStatus.Applied, msg, result.batch.appliedAtMillis.takeIf { result.batch.changesFiles }, made)
+            setState { copy(applying = null, applyingFraction = null, applyingCanStop = false) }
+            msg
+        }
+    }
+
     /** Runs file work held open by the foreground service, so closing the screen can't cut it off. */
     private fun fileJob(label: String, block: suspend () -> String) =
-        fileWork.run(label, onFailure = { setState { copy(applying = null) } }, block)
+        fileWork.run(label, onFailure = { setState { copy(applying = null, applyingFraction = null, applyingCanStop = false) } }, block)
 
     private fun undoLast() {
         val last = undoHistory.takeLast() ?: return

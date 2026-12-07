@@ -20,6 +20,50 @@ sealed interface PlannedAction {
     @Serializable
     @SerialName("delete")
     data class Delete(val path: String, override val reason: String) : PlannedAction
+
+    /**
+     * Packs [paths] (files or folders, all in one place) into a new zip file at [to].
+     * The originals stay. Undo sends the zip to the bin.
+     */
+    @Serializable
+    @SerialName("zip")
+    data class Zip(val paths: List<String>, val to: String, override val reason: String) : PlannedAction
+
+    /** Unpacks the zip at [path] into the new folder [to]. The zip stays. Undo sends the folder to the bin. */
+    @Serializable
+    @SerialName("unzip")
+    data class Unzip(val path: String, val to: String, override val reason: String) : PlannedAction
+}
+
+/** A zip or unzip: one step that makes a new file or folder and leaves the originals alone. */
+fun PlannedAction.isPacking(): Boolean = this is PlannedAction.Zip || this is PlannedAction.Unzip
+
+/** "Ripple wallpaper pack" -> "Ripple wallpaper pack.zip", "a.jpg" -> "a.zip". */
+fun zipNameFor(path: String): String {
+    val name = path.trim('/').substringAfterLast('/')
+    val stem = if ('.' in name.drop(1)) name.substringBeforeLast('.') else name
+    return "$stem.zip"
+}
+
+/** "Download/Backup-2023.zip" -> "Download/Backup-2023". */
+fun unzipFolderFor(path: String): String = path.trim('/').let { p ->
+    if (p.endsWith(".zip", ignoreCase = true)) p.dropLast(4) else "$p files"
+}
+
+/** [path], or "name (2).ext", "name (3).ext"... the first that [taken] says is free. */
+fun freeName(path: String, taken: (String) -> Boolean): String {
+    if (!taken(path)) return path
+    val dir = path.substringBeforeLast('/', "")
+    val name = path.substringAfterLast('/')
+    val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+    val stem = name.substring(0, dot)
+    val ext = name.substring(dot)
+    var n = 2
+    while (true) {
+        val candidate = (if (dir.isEmpty()) "" else "$dir/") + "$stem ($n)$ext"
+        if (!taken(candidate)) return candidate
+        n++
+    }
 }
 
 /** A move that stays in the same folder and only changes the name. */
