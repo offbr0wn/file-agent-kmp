@@ -332,6 +332,22 @@ class ChatViewModelTest {
         assertTrue(vm.state.value.undo.isEmpty())
     }
 
+    @Test fun `a plan of renames says Renamed`() {
+        val vm = vm()
+        val plan = Plan(
+            "rename",
+            "Rename",
+            listOf(
+                PlannedAction.Move("Pictures/5.jpg", "Pictures/Ripple Cyan 05.jpg", "name"),
+                PlannedAction.Move("Pictures/6.jpg", "Pictures/Ripple Pink 06.jpg", "name"),
+            ),
+        )
+        session.showQuickPlan("rename", plan)
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.ApplyPlan)
+        assertEquals(ChatStatus.Applied to "Renamed 2", session.done)
+    }
+
     @Test fun `a second Undo tap puts back the change before, not the same one again`() {
         val first = UndoBatch("first", 1, listOf(PlannedAction.Move("Downloads/a", "Downloads/A/a", "x")))
         val second = UndoBatch("second", 2, listOf(PlannedAction.Move("Downloads/b", "Downloads/B/b", "x")))

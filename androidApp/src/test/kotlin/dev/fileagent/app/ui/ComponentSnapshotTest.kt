@@ -409,4 +409,23 @@ class ComponentSnapshotTest {
     fun binEmptyDark() = snap("bin_empty_dark", dark = true) {
         BinScreen(BinUi(BinState(emptyList())) {}, { null }) {}
     }
+
+    private val renamePlan = dev.fileagent.agent.Plan(
+        "rename",
+        "Rename",
+        listOf("Cyan", "Pink", "Ember", "Sunset", "Emerald").mapIndexed { i, colour ->
+            val n = i + 5
+            dev.fileagent.agent.PlannedAction.Move("Pictures/Ripple wallpaper pack/$n.jpg", "Pictures/Ripple wallpaper pack/Ripple $colour 0$n.jpg", "name")
+        },
+    )
+
+    @Test
+    fun planCardRename() = snap("plan_card_rename") {
+        PlanCard(ChatUi({}, { emptyList() }, { null }), renamePlan, renamePlan.actions.indices.toSet(), true, null, false, {})
+    }
+
+    @Test
+    fun planCardRenameDark() = snap("plan_card_rename_dark", dark = true) {
+        PlanCard(ChatUi({}, { emptyList() }, { null }), renamePlan, renamePlan.actions.indices.toSet(), true, null, false, {})
+    }
 }

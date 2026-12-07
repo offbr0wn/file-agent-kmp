@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
+import dev.fileagent.agent.isRename
 import dev.fileagent.app.ChatItem
 import dev.fileagent.app.ChatStatus
 import dev.fileagent.app.R
@@ -54,8 +55,9 @@ internal fun PlannedAction.path(): String = when (this) {
 
 private fun parentName(path: String): String = path.trim('/').substringBeforeLast('/', "").substringAfterLast('/').ifBlank { "place" }
 
-private fun PlannedAction.destination(): String? = when (this) {
-    is PlannedAction.Move -> to.substringBeforeLast('/', "").substringAfterLast('/')
+/** The folder a file goes to. Renames stay where they are, so they have none. */
+private fun PlannedAction.destination(): String? = when {
+    this is PlannedAction.Move && !isRename() -> to.substringBeforeLast('/', "").substringAfterLast('/')
     else -> null
 }
 
@@ -80,13 +82,16 @@ internal fun PlanCard(
     val rows = if (foldersOnly) plan.actions.withIndex().toList() else files
     val deletes = rows.count { it.value is PlannedAction.Delete }
     val moves = rows.size - deletes
+    val renames = rows.count { it.value.isRename() }
+    val allRenames = renames > 0 && renames == rows.size
     val ticked = rows.count { it.index in selected }
     val shown = if (expanded) rows else rows.take(4)
     // Short labels so the button never wraps. The count lives in the card header.
     val verb = when {
         foldersOnly -> if (rows.size == 1) stringResource(R.string.plan_make_folder) else stringResource(R.string.plan_make_folders)
         deletes > 0 && moves == 0 -> stringResource(R.string.chat_move_to_bin)
-        deletes == 0 -> stringResource(R.string.plan_move_files)
+        allRenames -> stringResource(R.string.plan_rename_files)
+        deletes == 0 && renames == 0 -> stringResource(R.string.plan_move_files)
         else -> stringResource(R.string.plan_apply)
     }
     val noun = when {
@@ -108,6 +113,7 @@ internal fun PlanCard(
                 when {
                     foldersOnly -> stringResource(R.string.plan_ready_to_make)
                     deletes > 0 && moves == 0 -> stringResource(R.string.plan_to_the_bin)
+                    allRenames || (places == 0 && renames > 0) -> stringResource(R.string.plan_new_names)
                     places > 1 -> stringResource(R.string.plan_folders, places)
                     else -> stringResource(R.string.plan_1_folder)
                 },
@@ -120,6 +126,7 @@ internal fun PlanCard(
                 when {
                     foldersOnly -> stringResource(R.string.plan_new)
                     deletes > 0 && moves == 0 -> stringResource(R.string.plan_go_to_the_bin_undo)
+                    allRenames -> stringResource(R.string.plan_will_rename)
                     else -> stringResource(R.string.plan_will_move)
                 },
                 leading = {
@@ -158,7 +165,11 @@ internal fun PlanCard(
                 val name = path.substringAfterLast('/')
                 val meta = when (a) {
                     is PlannedAction.Delete -> stringResource(R.string.plan_to_bin)
-                    is PlannedAction.Move -> a.destination()?.let { stringResource(R.string.plan_to, it) } ?: ""
+                    is PlannedAction.Move -> if (a.isRename()) {
+                        stringResource(R.string.plan_rename_to, a.to.substringAfterLast('/'))
+                    } else {
+                        a.destination()?.let { stringResource(R.string.plan_to, it) } ?: ""
+                    }
                     is PlannedAction.Mkdir -> stringResource(R.string.plan_new_folder_in, parentName(path))
                 }
                 Box(Modifier.flyAwaySource(PLAN_KEY + path)) {
@@ -211,8 +222,9 @@ internal fun PlanCard(
                             fly.launch(keys, FlyTo.Bin, binAt) { it.substringAfterLast('/') }
                         } else if (moves > 0 && !foldersOnly) {
                             // Tidying: each file flies into a tile for the folder it goes to.
-                            val dest = picked.associate { PLAN_KEY + it.value.path() to (it.value.destination() ?: binLabel) }
-                            fly.launch(dest.keys, FlyTo.Folders, dest = dest) { it.substringAfterLast('/') }
+                            // Renamed files stay put, so they don't fly anywhere.
+                            val dest = picked.filter { !it.value.isRename() }.associate { PLAN_KEY + it.value.path() to (it.value.destination() ?: binLabel) }
+                            if (dest.isNotEmpty()) fly.launch(dest.keys, FlyTo.Folders, dest = dest) { it.substringAfterLast('/') }
                         }
                         chat.onIntent(ChatIntent.ApplyPlan)
                     },

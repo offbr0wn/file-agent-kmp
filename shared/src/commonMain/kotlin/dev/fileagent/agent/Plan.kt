@@ -22,6 +22,11 @@ sealed interface PlannedAction {
     data class Delete(val path: String, override val reason: String) : PlannedAction
 }
 
+/** A move that stays in the same folder and only changes the name. */
+fun PlannedAction.isRename(): Boolean = this is PlannedAction.Move &&
+    from.trim('/').substringBeforeLast('/', "") == to.trim('/').substringBeforeLast('/', "") &&
+    from.trim('/').substringAfterLast('/') != to.trim('/').substringAfterLast('/')
+
 /** Name of the bin folder kept at the top of each place. */
 const val BIN_FOLDER = "FileAgent Bin"
 
