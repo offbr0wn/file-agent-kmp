@@ -68,6 +68,8 @@ class AiViewModelTest {
         var status = LocalModelState()
         var started = false
         var removed = false
+        var removeCalls = 0
+        var removeGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
         var checks = 0
 
         override fun state(): LocalModelState {
@@ -81,6 +83,8 @@ class AiViewModelTest {
         }
 
         override suspend fun remove() {
+            removeCalls++
+            removeGate?.await()
             removed = true
             status = LocalModelState()
         }
@@ -226,6 +230,24 @@ class AiViewModelTest {
         assertTrue(repo.active.value.hasKey)
         vm.send(AiIntent.RemoveLocalModel)
         assertTrue(local.removed)
+        assertEquals(ModelStatus.None, vm.state.value.localModel.status)
+        assertFalse(repo.active.value.hasKey)
+    }
+
+    @Test fun `deleting the on-phone model shows it's busy until it's gone`() {
+        settings.provider = Provider.Local
+        local.status = LocalModelState(ModelStatus.Ready)
+        val (vm, repo) = vm()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        local.removeGate = gate
+        vm.send(AiIntent.RemoveLocalModel)
+        assertTrue(vm.state.value.removingLocal)
+        assertEquals(ModelStatus.Ready, vm.state.value.localModel.status)
+        vm.send(AiIntent.RemoveLocalModel) // a second tap while it deletes does nothing
+        assertEquals(1, local.removeCalls)
+        gate.complete(Unit)
+        scope.advanceUntilIdle()
+        assertFalse(vm.state.value.removingLocal)
         assertEquals(ModelStatus.None, vm.state.value.localModel.status)
         assertFalse(repo.active.value.hasKey)
     }

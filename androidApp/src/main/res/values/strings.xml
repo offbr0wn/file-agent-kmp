@@ -43,6 +43,7 @@
     <string name="model_download">Download · 2.6 GB</string>
     <string name="model_try_again">Try again</string>
     <string name="model_delete">Delete</string>
+    <string name="model_deleting">Deleting…</string>
     <string name="model_cancel">Cancel</string>
     <string name="model_keeps_going">You can leave the app. It keeps going.</string>
     <string name="model_one_time">One time only. Use Wi-Fi.</string>

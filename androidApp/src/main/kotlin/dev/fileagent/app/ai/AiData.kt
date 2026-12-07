@@ -83,9 +83,10 @@ class GraphLocalAi(private val graph: AppGraph) : LocalAi {
 
     override fun start() = graph.localModel.start()
 
-    override suspend fun remove() {
+    override suspend fun remove() = withContext(Dispatchers.IO) {
+        // Closing the engine and deleting a 2.6 GB file both block, so neither runs on the main thread.
         graph.localLlm.unload()
-        withContext(Dispatchers.IO) { graph.localModel.cancel() }
+        graph.localModel.cancel()
     }
 }
 

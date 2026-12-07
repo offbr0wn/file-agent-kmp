@@ -1,5 +1,11 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -183,7 +189,7 @@ internal fun KeySheet(ai: AiUi, account: AccountUi, start: Provider? = null, onC
                     },
                     Modifier.fillMaxWidth(),
                     primary = true,
-                    enabled = s.localModel.status == ModelStatus.Ready,
+                    enabled = s.localModel.status == ModelStatus.Ready && !s.removingLocal,
                 )
             } else {
                 ProviderPicker(provider, hasKey = { s.hasKey(it) }) {
@@ -325,59 +331,80 @@ private fun LocalAiPanel(ai: AiUi) {
                 modifier = Modifier.fillMaxWidth().clip(SuiShape.row).background(c.errorLighter).padding(SuiSpace.inner),
             )
         }
-        when (m.status) {
-            ModelStatus.Ready -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Check, null, tint = c.successDark, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    stringResource(R.string.model_downloaded),
-                    style = SuiType.label,
-                    color = c.successDark,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    Modifier.heightIn(min = SuiSpace.tap).clip(SuiShape.pill)
-                        .clickable(role = Role.Button) { ai.onIntent(AiIntent.RemoveLocalModel) }
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(stringResource(R.string.model_delete), style = SuiType.labelSm, color = c.errorDark)
-                }
-            }
-            ModelStatus.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+        AnimatedContent(
+            m.status,
+            transitionSpec = { fadeIn(tween(SuiMotion.FADE)) togetherWith fadeOut(tween(SuiMotion.FADE)) },
+            label = "localModelStatus",
+        ) { status ->
+            when (status) {
+                ModelStatus.Ready -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    // While it deletes, the status line greys and Delete keeps its colour with a spinner.
+                    val removing = s.removingLocal
+                    val statusColor by animateColorAsState(
+                        if (removing) c.textSoft else c.successDark,
+                        tween(SuiMotion.FADE),
+                        label = "localStatus",
+                    )
+                    Icon(Icons.Outlined.Check, null, tint = statusColor, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        m.note ?: stringResource(R.string.model_downloading, m.percent),
+                        stringResource(R.string.model_downloaded),
                         style = SuiType.label,
-                        color = c.text,
+                        color = statusColor,
                         modifier = Modifier.weight(1f),
                     )
-                    Box(
+                    Row(
                         Modifier.heightIn(min = SuiSpace.tap).clip(SuiShape.pill)
-                            .clickable(role = Role.Button) { ai.onIntent(AiIntent.RemoveLocalModel) }
+                            .clickable(enabled = !removing, role = Role.Button) { ai.onIntent(AiIntent.RemoveLocalModel) }
                             .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(stringResource(R.string.model_cancel), style = SuiType.labelSm, color = c.textSub)
+                        if (removing) {
+                            Spinner(c.errorDark, 14.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            stringResource(if (removing) R.string.model_deleting else R.string.model_delete),
+                            style = SuiType.labelSm,
+                            color = c.errorDark,
+                        )
                     }
                 }
-                LinearProgressIndicator(
-                    progress = m.percent / 100f,
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(SuiShape.pill),
-                    color = c.brand,
-                    trackColor = c.tile,
-                )
-                Text(stringResource(R.string.model_keeps_going), style = SuiType.bodySm, color = c.textSoft)
-            }
-            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (s.localProblem ?: m.note)?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
-                PillButton(
-                    stringResource(if (m.status == ModelStatus.Failed) R.string.model_try_again else R.string.model_download),
-                    { ai.onIntent(AiIntent.DownloadLocalModel) },
-                    Modifier.fillMaxWidth(),
-                    icon = Icons.Outlined.Download,
-                )
-                Text(stringResource(R.string.model_one_time), style = SuiType.bodySm, color = c.textSoft)
+                ModelStatus.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            m.note ?: stringResource(R.string.model_downloading, m.percent),
+                            style = SuiType.label,
+                            color = c.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            Modifier.heightIn(min = SuiSpace.tap).clip(SuiShape.pill)
+                                .clickable(role = Role.Button) { ai.onIntent(AiIntent.RemoveLocalModel) }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(stringResource(R.string.model_cancel), style = SuiType.labelSm, color = c.textSub)
+                        }
+                    }
+                    LinearProgressIndicator(
+                        progress = m.percent / 100f,
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(SuiShape.pill),
+                        color = c.brand,
+                        trackColor = c.tile,
+                    )
+                    Text(stringResource(R.string.model_keeps_going), style = SuiType.bodySm, color = c.textSoft)
+                }
+                else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (s.localProblem ?: m.note)?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
+                    PillButton(
+                        stringResource(if (status == ModelStatus.Failed) R.string.model_try_again else R.string.model_download),
+                        { ai.onIntent(AiIntent.DownloadLocalModel) },
+                        Modifier.fillMaxWidth(),
+                        icon = Icons.Outlined.Download,
+                    )
+                    Text(stringResource(R.string.model_one_time), style = SuiType.bodySm, color = c.textSoft)
+                }
             }
         }
     }
