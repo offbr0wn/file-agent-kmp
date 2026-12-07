@@ -180,7 +180,7 @@ internal fun Composer(
                 Spacer(Modifier.width(8.dp))
             }
             Column(
-                Modifier.weight(1f).clip(shape).background(c.card.copy(alpha = 0.85f)).border(1.dp, c.stroke, shape)
+                Modifier.weight(1f).clip(shape).background(c.card).border(1.dp, c.stroke, shape)
                     .padding(8.dp),
             ) {
                 if (images.isNotEmpty()) {

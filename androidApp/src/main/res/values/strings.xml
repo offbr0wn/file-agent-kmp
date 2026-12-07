@@ -192,6 +192,10 @@
     <string name="plan_make_folder">Make folder</string>
     <string name="plan_make_folders">Make folders</string>
     <string name="plan_move_files">Move files</string>
+    <string name="plan_rename_files">Rename files</string>
+    <string name="plan_new_names">to rename.</string>
+    <string name="plan_will_rename">Will rename</string>
+    <string name="plan_rename_to">→ %1$s</string>
     <string name="plan_apply">Apply</string>
     <string name="plan_the_plan">The plan</string>
     <string name="plan_noun_folder">folder</string>

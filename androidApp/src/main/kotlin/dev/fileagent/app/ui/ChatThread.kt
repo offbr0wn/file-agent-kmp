@@ -952,7 +952,7 @@ internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null, onUndo: (()
     var confirm by remember { mutableStateOf(false) }
     val (icon, tint) = when {
         "failed" in text -> Icons.Outlined.Close to c.errorDark
-        text.startsWith("Applied") || text.startsWith("Moved") || "in bin" in text -> Icons.Outlined.Check to c.successDark
+        text.startsWith("Applied") || text.startsWith("Moved") || text.startsWith("Renamed") || "in bin" in text -> Icons.Outlined.Check to c.successDark
         text.startsWith("Undid") -> Icons.Outlined.Undo to c.textSub
         text.startsWith("Bin emptied") -> Icons.Outlined.DeleteOutline to c.errorDark
         else -> Icons.Outlined.Close to c.textSoft

@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.fileagent.agent.BIN_FOLDER
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
+import dev.fileagent.agent.isRename
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.ChatKind
@@ -207,7 +208,12 @@ class ChatViewModel(
         val chosen = plan.actions.filterIndexed { i, a -> i in s.selected || a is PlannedAction.Mkdir }
         val count = chosen.count { it !is PlannedAction.Mkdir }
         val crossPlace = chosen.any { it is PlannedAction.Move && it.from.substringBefore('/') != it.to.substringBefore('/') }
-        val verb = if (crossPlace) "Copying" else "Moving"
+        val renaming = count > 0 && chosen.filter { it !is PlannedAction.Mkdir }.all { it.isRename() }
+        val verb = when {
+            renaming -> "Renaming"
+            crossPlace -> "Copying"
+            else -> "Moving"
+        }
         setState { copy(applying = "$verb 1 of $count") }
         fileJob("$verb $count files…") {
             val result = withContext(io) {
@@ -225,7 +231,7 @@ class ChatViewModel(
             val moved = result.batch.done.count { it !is PlannedAction.Mkdir } - binned
             val why = result.failures.firstOrNull()?.second?.take(90)
             val msg = buildString {
-                append(if (moved > 0 || binned == 0) "Moved $moved" else "")
+                append(if (moved > 0 || binned == 0) "${if (renaming) "Renamed" else "Moved"} $moved" else "")
                 if (binned > 0) append(if (isEmpty()) "$binned in bin" else ", $binned in bin")
                 if (result.failures.isNotEmpty()) append(", ${result.failures.size} failed: $why")
             }
