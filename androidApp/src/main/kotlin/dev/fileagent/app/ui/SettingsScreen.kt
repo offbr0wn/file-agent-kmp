@@ -9,6 +9,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextAlign
 import dev.fileagent.app.BackupTask
 import dev.fileagent.app.HostedPlan
 import android.net.Uri
@@ -102,6 +106,7 @@ internal fun SettingsScreen(
     var confirmBin by remember { mutableStateOf(false) }
     var showBin by remember { mutableStateOf(false) }
     var confirmBackupOff by remember { mutableStateOf(false) }
+    var confirmBackupDelete by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val (files, bytes) = settings.state.bin ?: (0 to 0L)
     BackHandler { chat.onIntent(ChatIntent.ShowSettings(false)) }
@@ -344,7 +349,7 @@ internal fun SettingsScreen(
                 }
                 Column {
                     SectionLabel(stringResource(R.string.settings_backup))
-                    BackupCard(account) { confirmBackupOff = true }
+                    BackupCard(account, onTurnOff = { confirmBackupOff = true }, onDeleteBackup = { confirmBackupDelete = true })
                 }
                 Column {
                     SectionLabel(stringResource(R.string.settings_privacy))
@@ -452,6 +457,23 @@ internal fun SettingsScreen(
             },
         )
     }
+    if (confirmBackupDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmBackupDelete = false },
+            containerColor = c.card,
+            title = { Text(stringResource(R.string.settings_delete_backup_title), style = SuiType.title, color = c.text) },
+            text = { Text(stringResource(R.string.settings_delete_backup_body), style = SuiType.body, color = c.textSub) },
+            confirmButton = {
+                PillButton(stringResource(R.string.settings_delete_backup), {
+                    account.onIntent(AccountIntent.BackupOff(deleteCloud = true))
+                    confirmBackupDelete = false
+                }, danger = true, small = true)
+            },
+            dismissButton = {
+                PillButton(stringResource(R.string.settings_keep_it), { confirmBackupDelete = false }, primary = true, small = true)
+            },
+        )
+    }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -492,7 +514,7 @@ internal fun SettingsScreen(
 
 /** Cloud backup: on or off, last backup, space used, and restore. */
 @Composable
-private fun BackupCard(account: AccountUi, onTurnOff: () -> Unit) {
+internal fun BackupCard(account: AccountUi, onTurnOff: () -> Unit, onDeleteBackup: () -> Unit) {
     val c = LocalSui.current
     val b = account.state.backup
     val plus = account.state.hosted.plan == HostedPlan.Plus
@@ -507,17 +529,16 @@ private fun BackupCard(account: AccountUi, onTurnOff: () -> Unit) {
                 color = c.textSoft,
             )
             ListDivider()
-            Text(
-                stringResource(R.string.settings_cloud_backup) + if (!plus &&
-                    !b.on
-                ) {
-                    stringResource(R.string.settings_plus)
-                } else {
-                    ""
-                },
-                style = SuiType.body,
-                color = c.text,
-            )
+            // Cloud backup is a Plus feature. Without Plus: a Plus badge when it's off, and a
+            // Paused card when it's on but the server won't take new files (Plus ended).
+            val paused = b.on && b.paused && !plus
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.settings_cloud_backup), style = SuiType.body, color = c.text, modifier = Modifier.weight(1f))
+                when {
+                    paused -> BackupBadge(stringResource(R.string.settings_backup_paused), Icons.Rounded.Pause)
+                    !plus && !b.on -> BackupBadge(stringResource(R.string.settings_plus_badge), Icons.Outlined.Lock)
+                }
+            }
             if (!b.on) {
                 Text(
                     stringResource(R.string.settings_chats_and_pictures_encrypted_and),
@@ -542,6 +563,35 @@ private fun BackupCard(account: AccountUi, onTurnOff: () -> Unit) {
                     primary = true,
                     enabled = !b.busy,
                     loading = b.task == BackupTask.TurnOn,
+                )
+                if (signedIn && !plus) {
+                    Text(
+                        stringResource(R.string.settings_plus_backup_price),
+                        style = SuiType.bodySm,
+                        color = c.textSub,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else if (paused) {
+                val last = if (b.lastSync == 0L) {
+                    stringResource(R.string.settings_not_yet)
+                } else {
+                    android.text.format.DateUtils.getRelativeTimeSpanString(b.lastSync).toString()
+                }
+                Text(
+                    stringResource(R.string.settings_last_backup, last) +
+                        (if (b.quota > 0) stringResource(R.string.settings_of, sizeLabel(b.used), sizeLabel(b.quota)) else ""),
+                    style = SuiType.bodySm,
+                    color = c.textSub,
+                )
+                Text(stringResource(R.string.settings_backup_paused_body), style = SuiType.bodySm, color = c.textSoft)
+                PillButton(
+                    stringResource(R.string.settings_get_plus_to_keep_backing_up),
+                    { account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus)) },
+                    Modifier.fillMaxWidth(),
+                    primary = true,
+                    enabled = !b.busy,
                 )
             } else {
                 val last = if (b.lastSync ==
@@ -625,14 +675,27 @@ private fun BackupCard(account: AccountUi, onTurnOff: () -> Unit) {
             }
             if (signedIn) {
                 val restoring = b.task == BackupTask.Restore
-                PillButton(
-                    stringResource(if (restoring) R.string.settings_restoring else R.string.settings_restore_from_cloud),
-                    { account.onIntent(AccountIntent.BackupRestore) },
-                    Modifier.fillMaxWidth(),
-                    enabled = !b.busy,
-                    small = true,
-                    loading = restoring,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton(
+                        stringResource(if (restoring) R.string.settings_restoring else R.string.settings_restore_from_cloud),
+                        { account.onIntent(AccountIntent.BackupRestore) },
+                        Modifier.weight(1f),
+                        enabled = !b.busy,
+                        small = true,
+                        loading = restoring,
+                    )
+                    if (paused) {
+                        val deleting = b.task == BackupTask.TurnOff
+                        PillButton(
+                            stringResource(if (deleting) R.string.settings_turning_off else R.string.settings_delete_backup),
+                            onDeleteBackup,
+                            Modifier.weight(1f),
+                            enabled = !b.busy,
+                            small = true,
+                            loading = deleting,
+                        )
+                    }
+                }
             }
             // The result of the last tap: a green tick when it worked.
             AnimatedVisibility(
@@ -829,6 +892,20 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
         },
         dismissButton = { PillButton(stringResource(R.string.settings_close), onClose, small = true) },
     )
+}
+
+/** A small orange label next to "Cloud backup": Plus (locked) or Paused. */
+@Composable
+private fun BackupBadge(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    val c = LocalSui.current
+    Row(
+        Modifier.clip(RoundedCornerShape(12.dp)).background(c.brandLighter).padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, null, tint = c.brandDark, modifier = Modifier.size(14.dp))
+        Text(label, style = SuiType.bodySm, color = c.brandDark, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 /** How long the green cloud stays after a backup worked. */
