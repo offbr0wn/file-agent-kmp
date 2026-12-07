@@ -39,6 +39,10 @@ data class ChatState(
     val filesStart: String? = null,
     /** Progress while a plan is being applied, e.g. "Moving 3 of 10". Null when idle. */
     val applying: String? = null,
+    /** How far a zip or unzip has got, 0 to 1. Null for other work (no bar to fill). */
+    val applyingFraction: Float? = null,
+    /** The work running can be stopped part way (zip and unzip). */
+    val applyingCanStop: Boolean = false,
     /** Counts for the home screen's first folder. Null until loaded or when it can't be read. */
     val homeStats: HomeStats? = null,
 )
@@ -86,6 +90,9 @@ sealed interface ChatIntent {
     data object ApplyPlan : ChatIntent
 
     data object DiscardPlan : ChatIntent
+
+    /** Stops a zip or unzip part way. Whatever it had made is removed. */
+    data object StopApply : ChatIntent
 
     data object UndoLast : ChatIntent
 

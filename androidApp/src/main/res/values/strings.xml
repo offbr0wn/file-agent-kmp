@@ -70,6 +70,9 @@
     <string name="files_show_list">Show as list</string>
     <string name="files_tidy_this_folder">Tidy this folder</string>
     <string name="files_share">Share</string>
+    <string name="files_zip">Zip</string>
+    <string name="files_unzip">Unzip</string>
+    <string name="files_name_zip">Name the zip</string>
     <string name="files_search_hint">Search your files</string>
     <string name="files_clear_search">Clear search</string>
     <string name="files_find_big">Big files</string>
@@ -218,6 +221,30 @@
     <string name="plan_verb_count">%1$s (%2$s)</string>
     <string name="plan_not_now">Not now</string>
     <string name="plan_undo_any_time">Undo any time</string>
+    <string name="plan_zip_files">Zip files</string>
+    <string name="plan_unzip">Unzip</string>
+    <string name="plan_will_zip">Will zip, originals stay</string>
+    <string name="plan_will_unzip">Will unzip, the zip stays</string>
+    <string name="plan_zip_of">New zip in %2$s, of %1$s</string>
+    <string name="plan_unzip_into">Into new folder %1$s</string>
+    <string name="plan_keeps_going">Keeps going if you leave the app.</string>
+    <string name="plan_stop">Stop</string>
+    <plurals name="plan_zip_folders">
+        <item quantity="one">Zip folder</item>
+        <item quantity="other">Zip folders</item>
+    </plurals>
+    <plurals name="plan_n_zips">
+        <item quantity="one">%1$d zip,</item>
+        <item quantity="other">%1$d zips,</item>
+    </plurals>
+    <plurals name="plan_into_zips">
+        <item quantity="one">into %1$d zip.</item>
+        <item quantity="other">into %1$d zips.</item>
+    </plurals>
+    <plurals name="plan_into_new_folders">
+        <item quantity="one">into a new folder.</item>
+        <item quantity="other">into new folders.</item>
+    </plurals>
     <string name="plan_applied">Applied</string>
     <string name="plan_discarded">Discarded</string>
     <string name="plan_line_ready">Plan ready</string>

@@ -10,12 +10,18 @@ import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.share.DiskShare
+import dev.fileagent.agent.freeName
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.FilterInputStream
 import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.EnumSet
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 /** One allowed "place" (a phone folder or a NAS share). Paths are relative to the place. */
 interface RootBackend : FileSystemGateway {
@@ -105,6 +111,132 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
             backend(fromName).move(fromRest, toRest)
         } else {
             crossMove(backend(fromName), fromRest, backend(toName), toRest)
+        }
+    }
+
+    override fun freeBytes(path: String): Long? {
+        val (name, rest) = split(path)
+        return backend(name).freeBytes(rest)
+    }
+
+    override fun zip(sources: List<String>, to: String, onBytes: (Long) -> Unit) {
+        require(sources.isNotEmpty()) { "Nothing to zip" }
+        val (toName, toRest) = split(to)
+        val dst = backend(toName)
+        if (dst.exists(toRest)) throw IOException("Already exists: $to")
+        var read = 0L
+        val buffer = ByteArray(256 * 1024)
+        try {
+            ZipOutputStream(BufferedOutputStream(dst.openOut(toRest), 256 * 1024)).use { zip ->
+                fun add(path: String, entryName: String) {
+                    // Never pack the zip into itself (zipping the folder it is being written to).
+                    if (path.trim('/') == to.trim('/')) return
+                    val entry = info(path) ?: throw IOException("Missing $path")
+                    if (entry.isDir) {
+                        val children = list(path)
+                        if (children.isEmpty()) {
+                            zip.putNextEntry(ZipEntry("$entryName/").apply { time = entry.modifiedMillis })
+                            zip.closeEntry()
+                        }
+                        children.forEach { add(it.path, "$entryName/${it.name}") }
+                    } else {
+                        zip.putNextEntry(ZipEntry(entryName).apply { if (entry.modifiedMillis > 0) time = entry.modifiedMillis })
+                        openIn(path).use { input ->
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                zip.write(buffer, 0, n)
+                                read += n
+                                onBytes(read)
+                            }
+                        }
+                        zip.closeEntry()
+                    }
+                }
+                val used = mutableSetOf<String>()
+                sources.forEach { src ->
+                    val clean = src.trim('/')
+                    // Two picked items with the same name get (2), so neither is lost.
+                    val top = freeName(clean.substringAfterLast('/')) { it in used }.also { used += it }
+                    add(clean, top)
+                }
+            }
+        } catch (e: Throwable) {
+            runCatching { if (dst.exists(toRest)) dst.delete(toRest) }
+            throw e
+        }
+    }
+
+    override fun unzip(from: String, toDir: String, onBytes: (Long) -> Unit): Int {
+        val (toName, toRest) = split(toDir)
+        val dst = backend(toName)
+        if (toRest.isEmpty()) throw SecurityException("Cannot unzip over a whole place")
+        if (dst.exists(toRest)) throw IOException("Already exists: $toDir")
+        var files = 0
+        val counter = CountingInput(openIn(from), onBytes)
+        val buffer = ByteArray(256 * 1024)
+        dst.mkdirs(toRest)
+        try {
+            ZipInputStream(BufferedInputStream(counter, 256 * 1024)).use { zip ->
+                val made = mutableSetOf<String>()
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val rel = safeEntryPath(entry.name) ?: continue
+                    if (entry.isDirectory) {
+                        dst.mkdirs(join(toRest, rel))
+                        continue
+                    }
+                    val parent = parentOf(rel)
+                    if (parent.isNotEmpty()) dst.mkdirs(join(toRest, parent))
+                    // Zips can hold the same name twice: keep both.
+                    val target = freeName(join(toRest, rel)) { it in made || dst.exists(it) }
+                    made += target
+                    dst.openOut(target).use { out ->
+                        while (true) {
+                            val n = zip.read(buffer)
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                        }
+                    }
+                    files++
+                }
+            }
+        } catch (e: java.util.zip.ZipException) {
+            runCatching { dst.delete(toRest) }
+            val msg = e.message.orEmpty()
+            throw IOException(
+                if ("encrypt" in
+                    msg.lowercase()
+                ) {
+                    "This zip has a password. File Agent can't open those yet."
+                } else {
+                    "This zip looks broken: $msg"
+                },
+            )
+        } catch (e: Throwable) {
+            runCatching { dst.delete(toRest) }
+            throw e
+        }
+        return files
+    }
+
+    /** A zip entry's path made safe: no "..", no leading "/", "\" read as "/". Null to skip it. */
+    private fun safeEntryPath(name: String): String? {
+        val parts = name.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }
+        if (parts.isEmpty() || parts.any { it == ".." } || name.startsWith("/")) return null
+        return parts.joinToString("/")
+    }
+
+    private class CountingInput(input: InputStream, private val onBytes: (Long) -> Unit) : FilterInputStream(input) {
+        private var count = 0L
+
+        override fun read(): Int = super.read().also { if (it >= 0) step(1) }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) step(it.toLong()) }
+
+        private fun step(n: Long) {
+            count += n
+            onBytes(count)
         }
     }
 
@@ -336,6 +468,8 @@ class SmbFileSystem(
         if (sp.isEmpty() || path.trim('/').isEmpty()) throw SecurityException("Refusing to delete the place itself")
         if (isFolder(sp)) share().rmdir(sp, true) else share().rm(sp)
     }
+
+    override fun freeBytes(path: String): Long? = runCatching { share().shareInformation.freeSpace }.getOrNull()
 
     /** Not recursive, so the NAS refuses if anything (hidden files too) is inside. */
     override fun removeEmptyFolder(path: String): Boolean {

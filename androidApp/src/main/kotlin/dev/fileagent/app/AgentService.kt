@@ -281,12 +281,14 @@ class AgentRunner(
     }
 
     /** After Apply or Discard: close the card, tell the AI, add a note. */
-    fun planDone(outcome: ChatStatus, note: String, undoAt: Long? = null) {
+    fun planDone(outcome: ChatStatus, note: String, undoAt: Long? = null, made: List<String> = emptyList()) {
         session?.let { FileAgent.planDone(it, outcome.key) }
         _state.update { st ->
             val i = st.items.indexOfLast { it.kind == ChatKind.Plan && it.status == ChatStatus.Pending }
             val items = if (i >= 0) st.items.toMutableList().also { it[i] = it[i].copy(status = outcome) } else st.items
-            st.copy(plan = null, items = items + ChatItem(ChatKind.Note, note, undoAt = undoAt))
+            // A new zip shows as a file card under the result, to open or share it.
+            val shown = if (made.isEmpty()) emptyList() else listOf(ChatItem(ChatKind.Files, "", images = made))
+            st.copy(plan = null, items = items + ChatItem(ChatKind.Note, note, undoAt = undoAt) + shown)
         }
         scope.launch { persist() }
     }

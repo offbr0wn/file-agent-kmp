@@ -20,4 +20,6 @@ fun PlannedAction.label() = when (this) {
     is PlannedAction.Mkdir -> "New folder $path"
     is PlannedAction.Move -> "$from → $to"
     is PlannedAction.Delete -> "Delete $path"
+    is PlannedAction.Zip -> "Zip ${paths.joinToString(", ")} → $to"
+    is PlannedAction.Unzip -> "Unzip $path → $to"
 }

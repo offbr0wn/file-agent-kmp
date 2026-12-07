@@ -39,7 +39,7 @@ interface ChatSession {
     fun send(text: String, images: List<String>)
 
     /** [outcome] is [ChatStatus.Applied] or [ChatStatus.Discarded]. [undoAt] goes on the result note, so its change can be undone from it. */
-    fun planDone(outcome: ChatStatus, note: String, undoAt: Long? = null)
+    fun planDone(outcome: ChatStatus, note: String, undoAt: Long? = null, made: List<String> = emptyList())
 
     fun setPicked(index: Int, picked: List<String>)
 
@@ -67,7 +67,7 @@ class RunnerSession(private val runner: AgentRunner) : ChatSession {
         runner.send(text, images)
     }
 
-    override fun planDone(outcome: ChatStatus, note: String, undoAt: Long?) = runner.planDone(outcome, note, undoAt)
+    override fun planDone(outcome: ChatStatus, note: String, undoAt: Long?, made: List<String>) = runner.planDone(outcome, note, undoAt, made)
 
     override fun setPicked(index: Int, picked: List<String>) = runner.setPicked(index, picked)
 
@@ -92,7 +92,8 @@ interface ChatFiles {
     /** Counts for the home screen, from the files right inside [place]. Null when it can't be read. */
     fun homeStats(place: String): HomeStats?
 
-    fun apply(plan: Plan, onProgress: (Int) -> Unit): ExecutionResult
+    /** [onBytes] gets (done, total) bytes while a zip or unzip runs, and may throw to stop it. */
+    fun apply(plan: Plan, onProgress: (Int) -> Unit, onBytes: (Long, Long) -> Unit = { _, _ -> }): ExecutionResult
 
     /** Puts a batch back. Returns what couldn't be undone. */
     fun undo(batch: UndoBatch): List<String>
@@ -117,10 +118,10 @@ class GraphChatFiles(private val app: Application, private val graph: AppGraph) 
         HomeStats.of(graph.placesFs(listOf(place.substringBefore('/'))).list(place))
     }.getOrNull()
 
-    override fun apply(plan: Plan, onProgress: (Int) -> Unit) =
-        PlanExecutor(graph.placesFs()).apply(plan, System.currentTimeMillis()) { i, _ -> onProgress(i) }
+    override fun apply(plan: Plan, onProgress: (Int) -> Unit, onBytes: (Long, Long) -> Unit) =
+        PlanExecutor(graph.placesFs()).apply(plan, System.currentTimeMillis(), { i, _ -> onProgress(i) }, onBytes)
 
-    override fun undo(batch: UndoBatch) = PlanExecutor(graph.placesFs()).undo(batch)
+    override fun undo(batch: UndoBatch) = PlanExecutor(graph.placesFs()).undo(batch, System.currentTimeMillis())
 
     /** Shrunk to 1568 px on the long side (the size the AI reads best) and saved as JPEG. */
     override fun savePicture(uri: Uri): String? = runCatching {

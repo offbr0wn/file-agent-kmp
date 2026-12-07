@@ -20,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +54,8 @@ internal fun PlannedAction.path(): String = when (this) {
     is PlannedAction.Move -> from
     is PlannedAction.Delete -> path
     is PlannedAction.Mkdir -> path
+    is PlannedAction.Zip -> to
+    is PlannedAction.Unzip -> path
 }
 
 private fun parentName(path: String): String = path.trim('/').substringBeforeLast('/', "").substringAfterLast('/').ifBlank { "place" }
@@ -74,6 +79,8 @@ internal fun PlanCard(
     applying: String?,
     expanded: Boolean,
     onExpand: () -> Unit,
+    applyingFraction: Float? = null,
+    canStop: Boolean = false,
 ) {
     val c = LocalSui.current
     val files = plan.actions.withIndex().filter { it.value !is PlannedAction.Mkdir }
@@ -81,13 +88,28 @@ internal fun PlanCard(
     val foldersOnly = files.isEmpty()
     val rows = if (foldersOnly) plan.actions.withIndex().toList() else files
     val deletes = rows.count { it.value is PlannedAction.Delete }
-    val moves = rows.size - deletes
+    val moves = rows.count { it.value is PlannedAction.Move }
     val renames = rows.count { it.value.isRename() }
     val allRenames = renames > 0 && renames == rows.size
+    val zips = rows.count { it.value is PlannedAction.Zip }
+    val unzips = rows.count { it.value is PlannedAction.Unzip }
+    val allPacking = rows.isNotEmpty() && zips + unzips == rows.size
+    // How many folders and files go into the zips, for "2 folders, into 1 zip."
+    val packed = rows.mapNotNull { it.value as? PlannedAction.Zip }.flatMap { it.paths }
+    val packedFolders = packed.count { p ->
+        // Phone folders are checked on disk; a NAS path counts as a folder when its name has no dot.
+        chat.localFileFor(p)?.isDirectory ?: ('.' !in p.substringAfterLast('/').drop(1))
+    }
     val ticked = rows.count { it.index in selected }
     val shown = if (expanded) rows else rows.take(4)
     // Short labels so the button never wraps. The count lives in the card header.
     val verb = when {
+        allPacking && unzips == 0 -> if (packed.size == packedFolders) {
+            pluralStringResource(R.plurals.plan_zip_folders, packed.size)
+        } else {
+            stringResource(R.string.plan_zip_files)
+        }
+        allPacking && zips == 0 -> stringResource(R.string.plan_unzip)
         foldersOnly -> if (rows.size == 1) stringResource(R.string.plan_make_folder) else stringResource(R.string.plan_make_folders)
         deletes > 0 && moves == 0 -> stringResource(R.string.chat_move_to_bin)
         allRenames -> stringResource(R.string.plan_rename_files)
@@ -109,8 +131,22 @@ internal fun PlanCard(
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionLabel(stringResource(R.string.plan_the_plan))
             BoldHeadline(
-                stringResource(R.string.plan_count_noun, rows.size, noun),
                 when {
+                    allPacking && unzips == 0 -> stringResource(
+                        R.string.plan_count_noun,
+                        packed.size,
+                        when {
+                            packedFolders == packed.size && packed.size == 1 -> stringResource(R.string.plan_noun_folder)
+                            packedFolders == packed.size -> stringResource(R.string.plan_noun_folders)
+                            else -> stringResource(R.string.plan_noun_files)
+                        },
+                    )
+                    allPacking && zips == 0 -> pluralStringResource(R.plurals.plan_n_zips, unzips, unzips)
+                    else -> stringResource(R.string.plan_count_noun, rows.size, noun)
+                },
+                when {
+                    allPacking && unzips == 0 -> pluralStringResource(R.plurals.plan_into_zips, zips, zips)
+                    allPacking && zips == 0 -> pluralStringResource(R.plurals.plan_into_new_folders, unzips)
                     foldersOnly -> stringResource(R.string.plan_ready_to_make)
                     deletes > 0 && moves == 0 -> stringResource(R.string.plan_to_the_bin)
                     allRenames || (places == 0 && renames > 0) -> stringResource(R.string.plan_new_names)
@@ -124,6 +160,8 @@ internal fun PlanCard(
             ListRow(
                 stringResource(R.string.plan_of_picked, ticked, rows.size),
                 when {
+                    allPacking && unzips == 0 -> stringResource(R.string.plan_will_zip)
+                    allPacking && zips == 0 -> stringResource(R.string.plan_will_unzip)
                     foldersOnly -> stringResource(R.string.plan_new)
                     deletes > 0 && moves == 0 -> stringResource(R.string.plan_go_to_the_bin_undo)
                     allRenames -> stringResource(R.string.plan_will_rename)
@@ -171,6 +209,12 @@ internal fun PlanCard(
                         a.destination()?.let { stringResource(R.string.plan_to, it) } ?: ""
                     }
                     is PlannedAction.Mkdir -> stringResource(R.string.plan_new_folder_in, parentName(path))
+                    is PlannedAction.Zip -> stringResource(
+                        R.string.plan_zip_of,
+                        a.paths.joinToString(", ") { it.substringAfterLast('/') },
+                        parentName(a.to),
+                    )
+                    is PlannedAction.Unzip -> stringResource(R.string.plan_unzip_into, a.to.substringAfterLast('/'))
                 }
                 Box(Modifier.flyAwaySource(PLAN_KEY + path)) {
                     ListRow(
@@ -199,12 +243,35 @@ internal fun PlanCard(
             if (applying != null) {
                 // Big videos to a NAS take a while: show it is working.
                 Text(applying, style = SuiType.label, color = Ink)
-                LinearProgressIndicator(
-                    Modifier.fillMaxWidth().height(5.dp).clip(SuiShape.pill),
-                    color = Ink,
-                    trackColor = Ink.copy(alpha = 0.18f),
-                )
-                Text(stringResource(R.string.plan_keep_the_app_open_until), style = SuiType.bodySm, color = Ink.copy(alpha = 0.8f))
+                if (applyingFraction != null) {
+                    LinearProgressIndicator(
+                        progress = { applyingFraction },
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(SuiShape.pill),
+                        color = Ink,
+                        trackColor = Ink.copy(alpha = 0.18f),
+                        drawStopIndicator = {},
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        Modifier.fillMaxWidth().height(5.dp).clip(SuiShape.pill),
+                        color = Ink,
+                        trackColor = Ink.copy(alpha = 0.18f),
+                    )
+                }
+                if (canStop) {
+                    // Zips run in the background service, so leaving the app is fine.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.plan_keeps_going),
+                            style = SuiType.bodySm,
+                            color = Ink.copy(alpha = 0.8f),
+                            modifier = Modifier.weight(1f),
+                        )
+                        InkTextButton(stringResource(R.string.plan_stop), { chat.onIntent(ChatIntent.StopApply) })
+                    }
+                } else {
+                    Text(stringResource(R.string.plan_keep_the_app_open_until), style = SuiType.bodySm, color = Ink.copy(alpha = 0.8f))
+                }
             } else {
                 InkButton(
                     if (ticked == rows.size ||
@@ -230,7 +297,12 @@ internal fun PlanCard(
                     },
                     Modifier.onGloballyPositioned { binAt = it.boundsInRoot().center },
                     enabled = enabled && ticked > 0,
-                    icon = if (deletes > 0) Icons.Outlined.DeleteOutline else null,
+                    icon = when {
+                        allPacking && zips == 0 -> Icons.Outlined.Unarchive
+                        allPacking -> Icons.Outlined.FolderZip
+                        deletes > 0 -> Icons.Outlined.DeleteOutline
+                        else -> null
+                    },
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InkTextButton(stringResource(R.string.plan_not_now), { chat.onIntent(ChatIntent.DiscardPlan) })

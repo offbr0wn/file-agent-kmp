@@ -252,6 +252,8 @@ internal fun Thread(
                             applying = s.applying,
                             expanded = expanded,
                             onExpand = { expanded = !expanded },
+                            applyingFraction = s.applyingFraction,
+                            canStop = s.applyingCanStop,
                         )
                     }
                 } else {

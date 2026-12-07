@@ -43,6 +43,8 @@ class AndroidFileSystem(private val rootDir: File) : RootBackend {
 
     override fun exists(path: String): Boolean = resolve(path).exists()
 
+    override fun freeBytes(path: String): Long? = rootDir.usableSpace.takeIf { it > 0 }
+
     override fun mkdirs(path: String) {
         val dir = resolve(path)
         if (!dir.exists() && !dir.mkdirs()) throw IOException("Could not create $path")
