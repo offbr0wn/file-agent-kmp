@@ -549,6 +549,9 @@
     <string name="files_move_here">Move %1$s here</string>
     <string name="files_move">Move</string>
     <string name="files_rename">Rename</string>
+    <string name="files_moving_with_you">Moving with you</string>
+    <string name="files_moving_more">and %1$d more</string>
+    <string name="files_up_to_date">Up to date</string>
     <string name="files_make">Make</string>
 
     <!-- viewer -->

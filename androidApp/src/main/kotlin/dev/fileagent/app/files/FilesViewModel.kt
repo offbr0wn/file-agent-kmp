@@ -41,6 +41,7 @@ class FilesViewModel(
                 browse(intent.path)
             }
             is FilesIntent.Browse -> browse(intent.path)
+            FilesIntent.Refresh -> refresh()
             FilesIntent.Back -> when {
                 current.picking -> setState { copy(picked = emptySet()) }
                 current.atRoot && current.searching -> setState { copy(query = "", find = null, found = null, everywhere = false) }
@@ -182,10 +183,28 @@ class FilesViewModel(
         setState { copy(found = hits.take(MAX_FOUND)) }
     }
 
-    /** Opens [path]. Keeps the result line when [keepNote], so it shows after a change. */
+    /** Bumped for every [Landing] and [Refreshed], so the screen plays each one once. */
+    private var lastId = 0L
+
+    /**
+     * Opens [path]. Keeps the result line when [keepNote], so it shows after a change. Looking
+     * again at the folder already open keeps its list on screen until the new one is read, so the
+     * rows can move into place rather than blink.
+     */
     private fun browse(path: String, keepNote: Boolean = false) {
         val p = path.trim('/')
-        setState { copy(path = p, entries = null, error = null, picked = emptySet(), note = if (keepNote) note else null) }
+        setState {
+            val same = p == this.path
+            copy(
+                path = p,
+                entries = if (same) entries else null,
+                error = null,
+                picked = emptySet(),
+                note = if (keepNote) note else null,
+                landing = if (same) landing else null,
+                refreshed = if (same) refreshed else null,
+            )
+        }
         viewModelScope.launch {
             val r = withContext(io) { runCatching { repo.list(p) } }
             setState {
@@ -200,6 +219,46 @@ class FilesViewModel(
             }
             if (p.isEmpty()) r.getOrNull()?.let(::loadHome)
         }
+    }
+
+    /** Pull to refresh: reads the open folder again and says which files are new. */
+    private fun refresh() {
+        val st = current
+        if (st.atRoot || st.refreshing || st.busy != null) return
+        val p = st.path
+        val before = st.entries.orEmpty().map { it.path }.toSet()
+        setState { copy(refreshing = true, error = null) }
+        viewModelScope.launch {
+            val r = withContext(io) { runCatching { repo.list(p) } }
+            setState {
+                if (this.path != p) {
+                    copy(refreshing = false)
+                } else {
+                    val list = r.getOrNull()
+                    val fresh = list.orEmpty().map { it.path }.filter { it !in before }.toSet()
+                    copy(
+                        refreshing = false,
+                        entries = list ?: entries,
+                        error = r.exceptionOrNull()?.let { e -> e.message ?: "Can't open this folder" },
+                        refreshed = if (list != null) Refreshed(++lastId, fresh.size) else refreshed,
+                        landing = if (fresh.isNotEmpty()) Landing(++lastId, LandingWhy.Refreshed, fresh) else landing,
+                    )
+                }
+            }
+        }
+    }
+
+    /** What arrived in the open folder after [done] ran, for the rows' landing. */
+    private fun landingFor(done: List<PlannedAction>, renaming: Boolean): Landing? {
+        val here = current.path
+        val moves = done.filterIsInstance<PlannedAction.Move>().filter { it.to.substringBeforeLast('/', "") == here }
+        if (moves.isEmpty()) return null
+        return Landing(
+            ++lastId,
+            if (renaming) LandingWhy.Renamed else LandingWhy.Moved,
+            moves.map { it.to }.toSet(),
+            if (renaming) moves.associate { it.to to it.from } else emptyMap(),
+        )
     }
 
     private fun paste() {
@@ -224,7 +283,7 @@ class FilesViewModel(
         when (dialog) {
             is NameDialog.Rename -> {
                 val to = join(dialog.path.substringBeforeLast('/', ""), name)
-                if (to != dialog.path) run("Renaming", "renamed", listOf(PlannedAction.Move(dialog.path, to, "Renamed in Files")))
+                if (to != dialog.path) run(RENAMING, "renamed", listOf(PlannedAction.Move(dialog.path, to, "Renamed in Files")))
             }
             is NameDialog.NewFolder ->
                 run("Making folder", "folder made", listOf(PlannedAction.Mkdir(join(current.path, name), "Made in Files")))
@@ -247,6 +306,7 @@ class FilesViewModel(
             setState {
                 copy(
                     busy = null,
+                    landing = landingFor(result.batch.done, renaming = verb == RENAMING) ?: landing,
                     note = when {
                         done == 0 -> null
                         total == 1 -> doneWord.replaceFirstChar { c -> c.uppercase() }
@@ -278,6 +338,7 @@ class FilesViewModel(
     }
 
     companion object {
+        private const val RENAMING = "Renaming"
         private const val WALK_MAX = 5_000
         private const val RECENT = 5
         private const val MAX_FOUND = 200
