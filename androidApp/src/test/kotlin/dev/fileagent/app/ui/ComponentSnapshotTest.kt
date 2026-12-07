@@ -16,6 +16,9 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.fileagent.app.AppFont
+import dev.fileagent.app.BackupState
+import dev.fileagent.app.HostedState
+import dev.fileagent.app.account.AccountState
 import dev.fileagent.app.ChatItem
 import dev.fileagent.app.ChatKind
 import dev.fileagent.app.ChatStatus
@@ -82,6 +85,20 @@ class ComponentSnapshotTest {
     @Test
     fun onboardingAccessGranted() = snap("onboarding_access_granted") {
         BoldAccess(granted = true, onGrant = {}, step = 2)
+    }
+
+    private fun backupUi(backup: BackupState) =
+        AccountUi(AccountState(hosted = HostedState(signedUp = true, signedIn = true), backup = backup), onIntent = {})
+
+    @Test
+    fun backupFreeDark() = snap("backup_free_dark", dark = true) {
+        BackupCard(backupUi(BackupState()), onTurnOff = {}, onDeleteBackup = {})
+    }
+
+    @Test
+    fun backupPaused() = snap("backup_paused") {
+        val backup = BackupState(on = true, paused = true, used = 750_000, quota = 1L shl 30)
+        BackupCard(backupUi(backup), onTurnOff = {}, onDeleteBackup = {})
     }
 
     @Test

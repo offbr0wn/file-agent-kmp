@@ -35,6 +35,11 @@ data class BackupState(
     val note: String? = null,
     /** [note] reports a success (shown with a green tick), not a problem. */
     val noteGood: Boolean = false,
+    /**
+     * The server won't take new files because this account has no Plus (it ended, or backup was
+     * turned on before the Plus gate). What's in the cloud stays and can still be restored or deleted.
+     */
+    val paused: Boolean = false,
 ) {
     val busy: Boolean get() = task != null
 }
@@ -54,7 +59,8 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
     private val prefs = context.getSharedPreferences("cloud_backup", Context.MODE_PRIVATE)
     private val files = context.filesDir
     private val lock = Mutex()
-    private val _state = MutableStateFlow(BackupState(on = prefs.getBoolean(ON, false), lastSync = prefs.getLong(LAST, 0)))
+    private val _state = MutableStateFlow(BackupState(on = prefs.getBoolean(ON, false), lastSync = prefs.getLong(LAST, 0), paused = prefs.getBoolean(PAUSED, false)),
+    )
     val state: StateFlow<BackupState> = _state
 
     /** Turns backup on and uploads. The account must be signed in with Google. */
@@ -80,8 +86,8 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
                 }
             }
         }
-        prefs.edit().putBoolean(ON, false).remove(DONE).apply()
-        _state.update { it.copy(on = false, task = null, note = if (deleteCloud) "Cloud backup deleted." else null, noteGood = deleteCloud) }
+        prefs.edit().putBoolean(ON, false).remove(DONE).remove(PAUSED).apply()
+        _state.update { it.copy(on = false, paused = false, task = null, note = if (deleteCloud) "Cloud backup deleted." else null, noteGood = deleteCloud) }
     }
 
     /**
@@ -105,6 +111,11 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
         _state.update { it.copy(task = BackupTask.Sync) }
         try {
             val result = withContext(Dispatchers.IO) { upload(key) }
+            if (result.paused) {
+                // No Plus: nothing was sent or removed, so "Last backup" stays where it was.
+                _state.update { it.copy(note = if (manual) BackupNotes.PAUSED else null, noteGood = false) }
+                return
+            }
             // "Last backup" is when the cloud copy last changed, not when the app last checked:
             // checks run every time the app opens, which kept it at "0 minutes ago".
             val last = BackupNotes.lastBackupAfterSync(prefs.getLong(LAST, 0), result.changed, System.currentTimeMillis())
@@ -181,9 +192,20 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
     }.toMap()
 
     /** How a sync went: files sent, and whether anything in the cloud changed (sent or removed). */
-    private class Uploaded(val sent: Int, val changed: Boolean)
+    private class Uploaded(val sent: Int, val changed: Boolean, val paused: Boolean = false)
 
     private fun upload(key: ByteArray): Uploaded {
+        // Ask first whether this account may add files (Plus). Without it, send and remove nothing:
+        // the cloud copy is kept as it is, ready to restore, until Plus comes back.
+        val (code, text) = call("GET", "/v1/backup")
+        if (code == 401) throw BackupError("Sign in again in Settings, Account.")
+        if (code == 200) {
+            val o = JSONObject(text)
+            val canUpload = o.optBoolean("can_upload", true)
+            setPaused(!canUpload)
+            _state.update { it.copy(used = o.optLong("used"), quota = o.optLong("quota")) }
+            if (!canUpload) return Uploaded(0, false, paused = true)
+        }
         val local = localFiles()
         val done = doneMap()
         var changed = false
@@ -245,7 +267,10 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
         val (code, text) = call("PUT", "/v1/backup/$name", bytes)
         when (code) {
             200 -> Unit
-            402 -> throw BackupError("Cloud backup comes with Plus. Your files are safe, backup is paused.")
+            402 -> {
+                setPaused(true)
+                throw BackupError(BackupNotes.PAUSED)
+            }
             413 -> throw BackupError(if ("quota" in text) "Your cloud backup is full." else "A file was too big to back up.")
             401 -> throw BackupError("Sign in again in Settings, Account.")
             403 -> throw BackupError("Sign in with Google to use cloud backup.")
@@ -318,6 +343,11 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
 
     private fun saveDone(m: Map<String, String>) = prefs.edit().putString(DONE, JSONObject(m).toString()).apply()
 
+    private fun setPaused(paused: Boolean) {
+        prefs.edit().putBoolean(PAUSED, paused).apply()
+        _state.update { it.copy(paused = paused) }
+    }
+
     private fun note(text: String) = _state.update { it.copy(note = text, noteGood = false) }
 
     /** Sends an unexpected backup failure to crash reports, so it can be fixed. Never the file names. */
@@ -357,6 +387,7 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
         private const val KEY = "key"
         private const val DONE = "done"
         private const val LAST = "last"
+        private const val PAUSED = "paused"
 
         private fun b64d(s: String) = Base64.decode(s, Base64.NO_WRAP)
     }
@@ -364,6 +395,8 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
 
 /** What the backup card says after Back up now. */
 object BackupNotes {
+    const val PAUSED = "Backup is paused without Plus. Your cloud copy is kept."
+
     fun backedUp(sent: Int): String = when (sent) {
         0 -> "All backed up. Nothing new to send."
         1 -> "Backed up 1 new file."
