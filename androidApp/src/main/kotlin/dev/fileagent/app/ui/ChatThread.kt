@@ -407,7 +407,10 @@ internal fun AssistantText(
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ReplyContent(text, onChoice)
+            // Once the plan is applied or discarded, words written while it waited ("Nothing moved yet") are stale.
+            val settled = plan != null && (plan.status == ChatStatus.Applied || plan.status == ChatStatus.Discarded)
+            val shown = remember(text, settled) { if (settled) ReplyBlocks.settled(text) else text }
+            ReplyContent(shown, onChoice)
             // Choices at the end already close with their own line, so it isn't drawn twice.
             val endsWithChoices = remember(text) { ReplyBlocks.parse(text).lastOrNull() is ReplyPart.Choices }
             if (plan != null) {

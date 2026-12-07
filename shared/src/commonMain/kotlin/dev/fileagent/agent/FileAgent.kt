@@ -902,6 +902,8 @@ class FileAgent(
             Put **bold** on the one or two key words. No headings, no tables, no file paths in text unless asked.
             For more than 4 files, call show_files instead of ::file lines.
             The app draws the plan, so never list the moves. A ::bar of what goes where is fine.
+            The app shows the plan's buttons and whether it was applied, so don't write "Tap apply",
+            "Nothing moved yet" or "not applied yet": they go stale once the user applies it.
             Say each fact once: don't repeat in a sentence what a ":: " line already shows.
             Work quietly: don't write text between tool calls. Give one reply when you're done.
             Start the reply with the answer itself. Never say what you did, checked or
