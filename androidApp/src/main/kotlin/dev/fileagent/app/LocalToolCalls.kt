@@ -12,13 +12,15 @@ import kotlinx.serialization.json.JsonPrimitive
  * Gemma writes a call as `<|tool_call>call:list_dir{path:<|"|>Download<|"|>}<tool_call|>`, with
  * `<|"|>` around strings. The library rejects some of these, for example an empty string
  * (`path:<|"|><|"|>`), and the whole reply is lost. Its error text carries the model's full
- * reply, so the calls can still be read from there.
+ * reply, so the calls can still be read from there. A string the model opened but never closed
+ * (`path:<|"|>}`) is read up to the end of its value.
  */
 object LocalToolCalls {
     /** A model reply read back from a parse error: any text, and the calls in it. */
     data class Recovered(val text: String, val calls: List<Pair<String, JsonObject>>)
 
     private const val QUOTE = "<|\"|>"
+    private const val CALL_END = "<tool_call|>"
     private val CALL = Regex("""call:([A-Za-z_][A-Za-z0-9_]*)\s*\{""")
     private val CALL_BLOCK = Regex("""<\|tool_call>.*?(<tool_call\|>|$)""", RegexOption.DOT_MATCHES_ALL)
 
@@ -85,8 +87,17 @@ object LocalToolCalls {
             val sb = StringBuilder()
             while (s.startsWith(QUOTE, i)) {
                 val start = i + QUOTE.length
+                val callEnd = s.indexOf(CALL_END, start).let { if (it < 0) s.length else it }
                 val end = s.indexOf(QUOTE, start)
-                if (end < 0) error("unclosed string")
+                if (end < 0 || end > callEnd) {
+                    // Gemma sometimes opens a string and never closes it (`path:<|"|>Download}`).
+                    // Take the text up to where the value would end instead of losing the call.
+                    var stop = start
+                    while (stop < callEnd && s[stop] !in ",}]") stop++
+                    sb.append(s, start, stop)
+                    i = stop
+                    break
+                }
                 sb.append(s, start, end)
                 i = end + QUOTE.length
             }

@@ -45,6 +45,37 @@ class LocalToolCallsTest {
         assertEquals("Sorting now.", r.text)
     }
 
+    /**
+     * The error from 2026-12-07 ("tidy up my downloads"): Gemma opened the path string and never
+     * closed it, so LiteRT-LM gave up and the chat stopped.
+     */
+    @Test
+    fun readsAStringTheModelNeverClosed() {
+        val msg = "Failed to call nativeSendMessage: INVALID_ARGUMENT: Failed to parse tool calls from code block: " +
+            "call:list_dir{path:${q}Download}\nfull response: <|tool_call>call:list_dir{path:${q}Download}<tool_call|>\n" +
+            "error: Failed to parse FC tool calls: FallThrough(ParseCancelledError(NoAltError(NoViableAltError { }))))"
+        val r = LocalToolCalls.recover(msg)!!
+        assertEquals(listOf("list_dir"), r.calls.map { it.first })
+        assertEquals(JsonPrimitive("Download"), r.calls[0].second["path"])
+        assertEquals("", r.text)
+    }
+
+    @Test
+    fun anUnclosedEmptyStringIsEmpty() {
+        val msg = "Failed to parse tool calls\nfull response: <|tool_call>call:list_dir{path:$q}<tool_call|>\nerror: x"
+        assertEquals(JsonPrimitive(""), LocalToolCalls.recover(msg)!!.calls.single().second["path"])
+    }
+
+    @Test
+    fun anUnclosedStringDoesNotSwallowTheNextCall() {
+        val msg = "Failed to parse tool calls\nfull response: <|tool_call>call:list_dir{path:${q}Download}<tool_call|>" +
+            "<|tool_call>call:file_info{path:${q}Download/a.pdf$q}<tool_call|>\nerror: x"
+        val r = LocalToolCalls.recover(msg)!!
+        assertEquals(listOf("list_dir", "file_info"), r.calls.map { it.first })
+        assertEquals(JsonPrimitive("Download"), r.calls[0].second["path"])
+        assertEquals(JsonPrimitive("Download/a.pdf"), r.calls[1].second["path"])
+    }
+
     @Test
     fun givesUpWhenThereIsNoCall() {
         assertNull(LocalToolCalls.recover("Failed to parse tool calls from code block: garbage"))
