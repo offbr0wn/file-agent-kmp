@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Account-wide notices any screen can raise: the plan and messages sheet, and a payment note. */
 data class AccountNotices(
@@ -25,10 +27,15 @@ class AccountRepository(val api: AccountApi) {
     private val _notices = MutableStateFlow(AccountNotices())
     val notices: StateFlow<AccountNotices> = _notices.asStateFlow()
 
-    /** Makes the private account if needed ([create]), then loads messages left. */
-    suspend fun refresh(create: Boolean = false) {
-        if (_hosted.value.loading) return
-        if (!create && api.token.isBlank()) return
+    private val loads = Mutex()
+
+    /**
+     * Makes the private account if needed ([create]), then loads messages left. A refresh asked
+     * for while one is running waits its turn instead of being dropped, so the state after
+     * signing in is never overwritten by an older, signed-out answer.
+     */
+    suspend fun refresh(create: Boolean = false) = loads.withLock {
+        if (!create && api.token.isBlank()) return@withLock
         _hosted.update { it.copy(loading = true, error = null) }
         val r = runCatching {
             if (create) api.ensure()
