@@ -79,7 +79,11 @@ class ChatViewModelTest {
             state.update { it.copy(plan = null) }
         }
 
-        override fun setPicked(index: Int, picked: List<String>) = Unit
+        val picks = mutableMapOf<Int, List<String>>()
+
+        override fun setPicked(index: Int, picked: List<String>) {
+            picks[index] = picked
+        }
 
         override fun showQuickPlan(request: String, plan: Plan) {
             quickPlans += plan
@@ -448,6 +452,18 @@ class ChatViewModelTest {
         val vm = vm()
         vm.send(ChatIntent.BinPicked(listOf("Downloads/x.jpg", "Downloads/y.jpg")))
         assertEquals("2 picked files to the bin", session.quickPlans.single().summary)
+    }
+
+    @Test fun `binning picked files unticks them in their grid`() {
+        val vm = vm()
+        val grid = dev.fileagent.app.ChatItem(ChatKind.Files, "", images = listOf("Downloads/x.jpg", "Downloads/y.jpg", "Downloads/z.jpg"), picked = listOf("Downloads/x.jpg", "Downloads/y.jpg"))
+        session.state.update { it.copy(chatId = "c", items = listOf(grid)) }
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.BinPicked(listOf("Downloads/x.jpg", "Downloads/y.jpg")))
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.ApplyPlan)
+        scope.advanceUntilIdle()
+        assertEquals(mapOf(0 to emptyList<String>()), session.picks)
     }
 
     @Test fun `places are added to the chat and removed from it`() {

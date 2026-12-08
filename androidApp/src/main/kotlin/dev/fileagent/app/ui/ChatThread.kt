@@ -113,6 +113,10 @@ internal fun Thread(
 
     // A new message (or the AI starting/stopping) glides to the end once.
     LaunchedEffect(s.items.size, s.busy) {
+        // Wait one frame so the list has laid out the new rows: read now, the count is still the
+        // old one and the scroll stops short of them (a picked-files "Move to bin" card stayed
+        // hidden below a tall picture grid, so the button seemed to do nothing).
+        androidx.compose.runtime.withFrameNanos { }
         val total = list.layoutInfo.totalItemsCount
         if (total > 0) list.animateScrollToItem(total - 1)
     }
