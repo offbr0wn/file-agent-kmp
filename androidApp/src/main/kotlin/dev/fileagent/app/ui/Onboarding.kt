@@ -49,6 +49,8 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -419,7 +421,7 @@ internal fun Welcome(
             BoldStep(
                 stringResource(R.string.welcome_your_ai_is),
                 stringResource(R.string.welcome_ready),
-                stringResource(R.string.welcome_works_straight_away),
+                stringResource(R.string.welcome_change_any_time),
                 button = stringResource(R.string.welcome_start_tidying),
                 onButton = { settings.onIntent(SettingsIntent.FinishOnboarding) },
                 step = 5,
@@ -429,18 +431,29 @@ internal fun Welcome(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     AiChoice(
                         stringResource(R.string.welcome_file_agent_ai),
-                        stringResource(R.string.welcome_free_to_start),
+                        stringResource(R.string.welcome_runs_online),
                         hosted,
                         icon = Icons.Outlined.AutoAwesome,
                         badge = stringResource(R.string.welcome_recommended),
+                        points = listOf(
+                            true to stringResource(R.string.welcome_online_quick),
+                            true to stringResource(R.string.welcome_online_no_setup),
+                            false to stringResource(R.string.welcome_online_sees),
+                            false to stringResource(R.string.welcome_online_free),
+                        ),
                     ) {
                         ai.onIntent(AiIntent.SaveKey(Provider.Hosted))
                     }
                     AiChoice(
                         stringResource(R.string.welcome_on_this_phone),
-                        stringResource(R.string.welcome_private_offline),
+                        stringResource(R.string.welcome_runs_on_phone),
                         s.provider == Provider.Local,
                         icon = Icons.Outlined.PhoneAndroid,
+                        points = listOf(
+                            true to stringResource(R.string.welcome_phone_private),
+                            false to stringResource(R.string.welcome_phone_slower),
+                            false to stringResource(R.string.welcome_phone_download),
+                        ),
                     ) { keyStart = Provider.Local }
                     if (showKey) {
                         AiChoice(
@@ -467,6 +480,8 @@ internal fun Welcome(
                                 style = SuiType.label.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
                                 color = c.textSub,
                             )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.welcome_for_developers), style = SuiType.label, color = c.textSub)
                         }
                     }
                 }
@@ -485,16 +500,46 @@ internal fun AiChoice(
     on: Boolean,
     icon: ImageVector? = null,
     badge: String? = null,
+    points: List<Pair<Boolean, String>> = emptyList(),
     onClick: () -> Unit,
 ) {
     val c = LocalSui.current
-    Row(
+    Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
             .background(if (on) c.brandLighter else Color.Transparent)
             .border(if (on) 2.dp else 1.dp, if (on) c.primary else c.stroke, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        AiChoiceHead(title, sub, on, icon, badge)
+        if (points.isNotEmpty()) {
+            // Ticks for what's good, grey notes for the trade-offs, lined up under the title.
+            Column(
+                Modifier.padding(start = if (icon != null) 58.dp else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                points.forEach { (good, text) ->
+                    Row {
+                        Icon(
+                            if (good) Icons.Rounded.Check else Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = if (good) c.primary else c.textSoft,
+                            modifier = Modifier.padding(top = 2.dp).size(16.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(text, style = SuiType.bodySm, color = if (good) c.text else c.textSub)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+private fun AiChoiceHead(title: String, sub: String, on: Boolean, icon: ImageVector?, badge: String?) {
+    val c = LocalSui.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
             IconTile(icon, tint = if (on) c.onStrong else c.text, bg = if (on) c.primary else c.card, size = 44.dp)
             Spacer(Modifier.width(14.dp))
