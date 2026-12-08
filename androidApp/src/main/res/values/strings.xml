@@ -118,7 +118,6 @@
     <string name="chat_same_file_saved_twice">Same file saved twice</string>
     <string name="chat_big_files">Big files</string>
     <string name="chat_what_takes_up_the_most">100 MB or more</string>
-    <string name="chat_on_your_wi_fi">On your Wi-Fi</string>
     <string name="chat_connect">Connect</string>
     <string name="chat_set_up_ai_to_chat">Set up AI to chat</string>
 
@@ -426,20 +425,12 @@
 
     <!-- folders -->
     <string name="folders_add_a_phone_folder">Add a phone folder</string>
-    <string name="folders_local_network">Local network</string>
-    <string name="folders_looking_for_drives_on_your">Looking for drives on your Wi-Fi</string>
     <string name="folders_folders_for_this_chat">Folders for this chat</string>
     <string name="folders_file_agent_only_sees_what">File Agent only sees what you tick.</string>
     <string name="folders_to_look_in">Folders to look in</string>
     <string name="folders_same_as_chat">The same folders your chat uses.</string>
     <string name="folders_offline_not_on_this_network">Offline. Not on this network.</string>
     <string name="folders_phone_folder">Phone folder</string>
-    <string name="folders_nas">NAS</string>
-    <string name="folders_nothing_found">Nothing found</string>
-    <string name="folders_found">Found</string>
-    <string name="folders_file_sharing">%1$s · file sharing</string>
-    <string name="folders_not_listed_check_it_s">Not listed? Check it\'s on the same Wi-Fi, or type its address.</string>
-    <string name="folders_type_address">Type address</string>
     <string name="folders_connect_a_nas">Connect a NAS</string>
     <string name="folders_name">Name</string>
     <string name="folders_address_e_g_192_168">Address, e.g. 192.168.1.20</string>
@@ -696,4 +687,11 @@
     <string name="shared_copying">Copying…</string>
     <string name="shared_choice_failed">That didn\'t work. Try again, or pick the other way.</string>
     <string name="shared_cancel">Cancel</string>
+    <string name="folders_find_nas">Find a NAS on my Wi-Fi</string>
+    <string name="folders_find_nas_hint">Only searches when you tap</string>
+    <string name="folders_find_nas_looking">Looking on your Wi-Fi…</string>
+    <string name="folders_find_nas_none">Nothing found. Check it\'s on the same Wi-Fi.</string>
+    <string name="folders_found_on_wifi">Found on your Wi-Fi</string>
+    <string name="folders_search_again">Search again</string>
+    <string name="folders_type_nas_address">Type NAS address</string>
 </resources>

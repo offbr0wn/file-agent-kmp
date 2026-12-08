@@ -50,8 +50,10 @@ class NasScanner internal constructor(
     private var scope: CoroutineScope? = null
     private var listener: NsdManager.DiscoveryListener? = null
 
+    /** Searches once, for about 12 seconds. Starting again after that searches afresh. */
     fun start() {
-        if (scope != null) return
+        if (_scanning.value) return
+        stop()
         val s = CoroutineScope(SupervisorJob() + scanContext).also { scope = it }
         _found.value = emptyList()
         announced.clear()
