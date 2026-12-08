@@ -147,7 +147,7 @@ internal fun SettingSwitchRow(label: String, sub: String, icon: ImageVector, che
     }
 }
 
-/** A green dot and a word, for things that are on (Phone backup). */
+/** A green dot and a word, for things that are on (Cloud backup). */
 @Composable
 internal fun OnDot(label: String) {
     val c = LocalSui.current

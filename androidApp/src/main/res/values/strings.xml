@@ -329,8 +329,8 @@
     <string name="settings_your_files">Your files</string>
     <string name="settings_bin_clears_after">Clears after 7 days</string>
     <string name="settings_on">On</string>
-    <string name="settings_phone_backup_sub">In your Google backup</string>
-    <string name="settings_cloud_backup_sub">Chats and pictures, back on any phone</string>
+    <string name="settings_phone_backup_sub">Free. Your chats go into your phone\'s Google backup. Your files aren\'t included.</string>
+    <string name="settings_cloud_backup_sub">Plus. Chats and pictures, encrypted, back on any phone you sign into.</string>
     <string name="settings_account_and_privacy">Account and privacy</string>
     <string name="settings_not_signed_in">Not signed in</string>
     <string name="settings_signed_in_with_google">Signed in with Google</string>
