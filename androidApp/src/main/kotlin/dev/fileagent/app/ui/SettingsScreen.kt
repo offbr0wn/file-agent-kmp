@@ -261,7 +261,6 @@ internal fun SettingsScreen(
                             icon = Icons.Outlined.PhoneAndroid,
                             sub = stringResource(R.string.settings_phone_backup_sub),
                             chevron = false,
-                            trailing = { OnDot(stringResource(R.string.settings_on)) },
                         )
                         ListDivider()
                         val b = account.state.backup
