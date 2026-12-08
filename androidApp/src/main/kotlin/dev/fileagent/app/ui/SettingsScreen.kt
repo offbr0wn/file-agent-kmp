@@ -265,6 +265,9 @@ internal fun SettingsScreen(
                         ListDivider()
                         val b = account.state.backup
                         val plus = account.state.hosted.plan == HostedPlan.Plus
+                        // Free accounts can't add to the cloud, so a backup that's on reads Paused, never On.
+                        // Until the account has loaded (plan unknown), go by what the server last said.
+                        val paused = b.on && !plus && (account.state.hosted.signedIn || b.paused)
                         SettingRow(
                             stringResource(R.string.settings_cloud_backup),
                             "",
@@ -272,7 +275,7 @@ internal fun SettingsScreen(
                             sub = stringResource(R.string.settings_cloud_backup_sub),
                             trailing = {
                                 when {
-                                    b.on && b.paused && !plus -> BackupBadge(stringResource(R.string.settings_backup_paused), Icons.Rounded.Pause)
+                                    paused -> BackupBadge(stringResource(R.string.settings_backup_paused), Icons.Rounded.Pause)
                                     !plus && !b.on -> BackupBadge(stringResource(R.string.settings_plus_badge), Icons.Outlined.Lock)
                                     b.on -> OnDot(stringResource(R.string.settings_on))
                                 }
@@ -388,7 +391,7 @@ internal fun CloudBackupSection(account: AccountUi, onTurnOff: () -> Unit, onDel
         Column(Modifier.fillMaxWidth().padding(horizontal = SuiSpace.page).padding(bottom = SuiSpace.section), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Cloud backup is a Plus feature. Without Plus: a Plus badge when it's off, and a
             // Paused card when it's on but the server won't take new files (Plus ended).
-            val paused = b.on && b.paused && !plus
+            val paused = b.on && !plus && (account.state.hosted.signedIn || b.paused)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.settings_cloud_backup),

@@ -146,18 +146,19 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
         // After sign-in ([quiet]) the restore runs unseen; tapped by hand, its button spins.
         if (!quiet) _state.update { it.copy(task = BackupTask.Restore, note = null) }
         try {
-            if (quiet) {
-                // Accounts that never backed up have nothing on the server: don't ask for a key.
-                val used =
-                    withContext(Dispatchers.IO) {
-                        runCatching { JSONObject(call("GET", "/v1/backup").second).optLong("used") }.getOrDefault(0L)
-                    }
-                if (used == 0L) return null
-            }
+            // The list says how much is stored and whether this account may add more (Plus).
+            val info =
+                withContext(Dispatchers.IO) {
+                    runCatching { call("GET", "/v1/backup").let { (code, text) -> if (code == 200) JSONObject(text) else null } }.getOrNull()
+                }
+            // Accounts that never backed up have nothing on the server: don't ask for a key.
+            if (quiet && (info?.optLong("used") ?: 0L) == 0L) return null
             val key = fetchKey() ?: return null
             _state.update { it.copy(task = BackupTask.Restore) }
             val n = withContext(Dispatchers.IO) { download(key) }
             prefs.edit().putBoolean(ON, true).apply()
+            // Restoring is free, but a free account only gets its old copy back: show it as paused, not On.
+            if (info != null) setPaused(!info.optBoolean("can_upload", true))
             _state.update { it.copy(on = true, note = if (n == 0) "Up to date." else "Restored $n files.", noteGood = true) }
             n
         } catch (e: CancellationException) {
