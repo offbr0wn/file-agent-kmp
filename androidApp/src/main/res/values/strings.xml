@@ -330,6 +330,8 @@
     <string name="settings_on">On</string>
     <string name="settings_phone_backup_sub">Free. Your chats go into your phone\'s Google backup. Your files aren\'t included.</string>
     <string name="settings_cloud_backup_sub">Plus. Chats and pictures, encrypted, back on any phone you sign into.</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_signed_out_note">You\'re not signed in. Sign out and Delete my data show up here once you sign in.</string>
     <string name="settings_account_and_privacy">Account and privacy</string>
     <string name="settings_not_signed_in">Not signed in</string>
     <string name="settings_signed_in_with_google">Signed in with Google</string>

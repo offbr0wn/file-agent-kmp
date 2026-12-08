@@ -290,41 +290,7 @@ internal fun SettingsScreen(
                         onIntent = updates.onIntent,
                     )
                 }
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SectionLabel(stringResource(R.string.settings_account_and_privacy))
-                        // Plan and messages are being fetched: a small spinner rather than stale numbers in silence.
-                        if (account.state.hosted.loading) {
-                            Spacer(Modifier.width(8.dp))
-                            Box(Modifier.padding(bottom = SuiSpace.inner)) { Spinner(c.textSoft, 12.dp) }
-                        }
-                    }
-                    ListCard {
-                        if (account.state.hosted.signedIn) {
-                            SettingRow(stringResource(R.string.settings_sign_out), "", icon = Icons.Outlined.Logout, chevron = false) {
-                                account.onIntent(AccountIntent.SignOut)
-                            }
-                            ListDivider()
-                        }
-                        SettingRow(
-                            stringResource(R.string.settings_delete_my_data),
-                            "",
-                            icon = Icons.Outlined.DeleteForever,
-                            danger = true,
-                            chevron = false,
-                            color = c.errorDark,
-                        ) { confirmDelete = true }
-                    }
-                    Text(
-                        stringResource(R.string.settings_delete_my_data_note),
-                        style = SuiType.bodySm,
-                        color = c.textSoft,
-                        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-                    )
-                    account.state.deleteNote?.let {
-                        Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-                    }
-                }
+                SettingsAccountSection(account) { confirmDelete = true }
                 Spacer(Modifier.height(SuiSpace.inner))
             }
         }
