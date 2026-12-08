@@ -54,7 +54,6 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalDrawerSheet
@@ -63,7 +62,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -97,7 +95,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.fileagent.app.FoundNas
 import dev.fileagent.app.HostedPlan
 import dev.fileagent.app.PlaceType
 import dev.fileagent.app.Provider
@@ -106,7 +103,6 @@ import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.ai.AiIntent
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
-import dev.fileagent.app.nas.NasIntent
 import kotlinx.coroutines.launch
 
 // ---- chat shell --------------------------------------------------------------------
@@ -223,7 +219,6 @@ internal fun ChatShell(
                     Home(
                         chat,
                         s,
-                        nas,
                         settings,
                         onSend = { send(it, emptyList()) },
                         onQuick = ::quick,
@@ -495,7 +490,6 @@ private fun UsagePill(hosted: dev.fileagent.app.HostedState, onClick: () -> Unit
 private fun Home(
     chat: ChatUi,
     s: ChatState,
-    nasUi: NasUi,
     settings: SettingsUi,
     onSend: (String) -> Unit,
     onQuick: () -> Unit,
@@ -506,22 +500,13 @@ private fun Home(
     val c = LocalSui.current
     val place = s.chatPlaces.firstOrNull()
     val cfg = s.places.firstOrNull { it.name == place }
-    val nas = nasUi.state.found.filter { f -> s.places.none { it.type == PlaceType.Smb && it.host == f.host } }
-    var connect by remember { mutableStateOf<FoundNas?>(null) }
 
-    // Both start once the page has slid in, so the network scan and the folder count don't take
-    // frames from the switch back from Files.
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(PAGE_MS.toLong())
-        nasUi.onIntent(NasIntent.StartScan)
-    }
     // Counts for the orange panel and Quick tidy. Again after an undo, since files moved back.
     LaunchedEffect(place, s.undo.size) {
         if (s.homeStats != null) kotlinx.coroutines.delay(PAGE_MS.toLong())
         chat.onIntent(ChatIntent.LoadHomeStats)
     }
     val stats = s.homeStats?.takeIf { place != null }
-    DisposableEffect(Unit) { onDispose { nasUi.onIntent(NasIntent.StopScan) } }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -608,41 +593,12 @@ private fun Home(
             }
         }
 
-        // NAS on the Wi-Fi
-        if (nas.isNotEmpty() || nasUi.state.scanning) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner)) {
-                    Text(stringResource(R.string.chat_on_your_wi_fi), style = SuiType.sub, color = c.textSoft)
-                    if (nasUi.state.scanning) {
-                        Spacer(Modifier.width(8.dp))
-                        CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
-                    }
-                }
-                if (nas.isNotEmpty()) {
-                    ListCard {
-                        nas.forEachIndexed { i, f ->
-                            if (i > 0) ListDivider()
-                            ListRow(
-                                f.name,
-                                f.host,
-                                leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
-                                onClick = { connect = f },
-                                trailing = { PillButton(stringResource(R.string.chat_connect), { connect = f }, small = true) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         if (!s.hasApiKey) {
             PillButton(stringResource(R.string.chat_set_up_ai_to_chat), {
                 chat.onIntent(ChatIntent.ShowSettings(true))
             }, icon = Icons.Outlined.ChatBubbleOutline)
         }
     }
-
-    connect?.let { f -> NasConnectSheet(chat, s, nasUi, f.name, f.host, onClose = { connect = null }) }
 }
 
 /** A Quick tidy row's end: how many were found (when known and not zero), then an arrow. */
