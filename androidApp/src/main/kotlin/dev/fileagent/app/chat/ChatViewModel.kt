@@ -116,6 +116,7 @@ class ChatViewModel(
                 val cur = current.chatPlaces
                 session.setPlaces(if (intent.name in cur) cur - intent.name else cur + intent.name)
             }
+            is ChatIntent.PickChatPlace -> if (current.chatPlaces != listOf(intent.name)) session.setPlaces(listOf(intent.name))
             is ChatIntent.TogglePhoneFolder -> togglePhoneFolder(intent.folder)
             is ChatIntent.Toggle -> setState {
                 copy(selected = if (intent.index in selected) selected - intent.index else selected + intent.index)
@@ -141,7 +142,7 @@ class ChatViewModel(
                 memoryStore.remove(intent.fact)
                 setState { copy(memory = memoryStore.load()) }
             }
-            is ChatIntent.AddPlace -> addPlace(intent.place)
+            is ChatIntent.AddPlace -> addPlace(intent.place, intent.only)
             is ChatIntent.RemovePlace -> removePlace(intent.name)
             is ChatIntent.TestPlace -> testPlace(intent.place)
             is ChatIntent.ShareIn -> shareIn(intent.uris)
@@ -433,11 +434,14 @@ class ChatViewModel(
     }
 
     /** Names start every path, so keep them simple. */
-    private fun addPlace(place: PlaceConfig) {
+    private fun addPlace(place: PlaceConfig, only: Boolean = false) {
         if (placeProblem(place.name) != null) return
         val name = place.name.trim()
         savePlaces(current.places.filterNot { it.name == name } + place.copy(name = name))
-        if (name !in current.chatPlaces) session.setPlaces(current.chatPlaces + name)
+        when {
+            only -> if (current.chatPlaces != listOf(name)) session.setPlaces(listOf(name))
+            name !in current.chatPlaces -> session.setPlaces(current.chatPlaces + name)
+        }
     }
 
     private fun testPlace(place: PlaceConfig) {

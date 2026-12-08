@@ -672,6 +672,18 @@ fun RoundTick(on: Boolean, some: Boolean = false) {
     }
 }
 
+/** Round choice used when only one item can be picked: a ring, with a dot when picked. */
+@Composable
+fun RoundRadio(on: Boolean) {
+    val c = LocalSui.current
+    Box(
+        Modifier.size(28.dp).clip(CircleShape).border(1.5.dp, if (on) c.primary else c.textSoft, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (on) Box(Modifier.tickPop(true).size(14.dp).clip(CircleShape).background(c.primary))
+    }
+}
+
 /** A grouped list card: rows separated by hairlines inset past the icon. */
 @Composable
 fun ListCard(content: @Composable ColumnScope.() -> Unit) {

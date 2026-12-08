@@ -99,6 +99,9 @@ sealed interface ChatIntent {
     /** Turns a folder on or off for the open chat. */
     data class ToggleChatPlace(val name: String) : ChatIntent
 
+    /** Switches the open chat to this one folder, dropping the others. */
+    data class PickChatPlace(val name: String) : ChatIntent
+
     /** Ticks or unticks a phone folder in the first-run guide. */
     data class TogglePhoneFolder(val folder: String) : ChatIntent
 
@@ -135,8 +138,11 @@ sealed interface ChatIntent {
 
     data class RemoveMemory(val fact: String) : ChatIntent
 
-    /** Saves a place and turns it on for the open chat. Check [ChatViewModel.placeProblem] first. */
-    data class AddPlace(val place: PlaceConfig) : ChatIntent
+    /**
+     * Saves a place and turns it on for the open chat. Check [ChatViewModel.placeProblem] first.
+     * [only]: the chat switches to this place alone, as when picking one folder.
+     */
+    data class AddPlace(val place: PlaceConfig, val only: Boolean = false) : ChatIntent
 
     data class RemovePlace(val name: String) : ChatIntent
 
