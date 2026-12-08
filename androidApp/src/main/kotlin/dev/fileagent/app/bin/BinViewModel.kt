@@ -27,7 +27,10 @@ class BinViewModel(
     override fun onIntent(intent: BinIntent) {
         when (intent) {
             BinIntent.Load -> load()
-            BinIntent.Close -> if (!current.busy) setState { BinState() }
+            BinIntent.Close -> if (!current.busy) {
+                reads++ // a read still going belongs to the closed screen: drop its result
+                setState { BinState() }
+            }
             is BinIntent.Toggle -> setState {
                 val key = intent.item.placePath
                 copy(picked = if (key in picked) picked - key else picked + key)
@@ -44,9 +47,15 @@ class BinViewModel(
         }
     }
 
+    /** Counts opens and closes, so a slow read can tell the screen it was for has gone. */
+    private var reads = 0
+
     private fun load() {
+        val read = ++reads
         viewModelScope.launch {
-            val items = withContext(io) { store.list() }
+            // A read that fails shows an empty bin rather than the loading rows for ever.
+            val items = withContext(io) { runCatching { store.list() }.getOrDefault(emptyList()) }
+            if (read != reads) return@launch
             setState { copy(groups = group(items), picked = picked.filterTo(mutableSetOf()) { p -> items.any { it.placePath == p } }) }
         }
     }
@@ -91,7 +100,7 @@ class BinViewModel(
     }
 
     private suspend fun finish(note: BinNote) {
-        val items = withContext(io) { store.list() }
+        val items = withContext(io) { runCatching { store.list() }.getOrDefault(emptyList()) }
         setState { copy(groups = group(items), picked = emptySet(), busy = false, running = null, note = note) }
     }
 

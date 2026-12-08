@@ -49,6 +49,38 @@ class PlacesBinStoreTest {
     }
 
     @Test
+    fun aNasThatNeverAnswersDoesNotHoldUpThePhoneBin() {
+        file("a.jpg")
+        delete("a.jpg", at = 1000)
+        // A place whose every call hangs, like a NAS that is off.
+        val stuck = java.lang.reflect.Proxy.newProxyInstance(
+            javaClass.classLoader,
+            arrayOf(dev.fileagent.fs.RootBackend::class.java),
+        ) { _, _, _ -> Thread.sleep(60_000) } as dev.fileagent.fs.RootBackend
+        val both = PlacesBinStore { mapOf("NAS" to stuck, "Download" to phone) }
+
+        val started = System.currentTimeMillis()
+        val items = both.list()
+
+        assertEquals(listOf("a.jpg"), items.map { it.originalPath })
+        assertTrue(System.currentTimeMillis() - started < PLACE_LIMIT_MS + 3_000)
+    }
+
+    @Test
+    fun aPlaceThatFailsIsLeftOut() {
+        file("a.jpg")
+        delete("a.jpg", at = 1000)
+        val broken = java.lang.reflect.Proxy.newProxyInstance(
+            javaClass.classLoader,
+            arrayOf(dev.fileagent.fs.RootBackend::class.java),
+        ) { _, _, _ -> throw StackOverflowError() } as dev.fileagent.fs.RootBackend
+
+        val items = PlacesBinStore { mapOf("NAS" to broken, "Download" to phone) }.list()
+
+        assertEquals(listOf("a.jpg"), items.map { it.originalPath })
+    }
+
+    @Test
     fun putBackReturnsFilesAndTidiesTheBin() {
         file("Photos/b.jpg")
         delete("Photos/b.jpg", at = 1000)

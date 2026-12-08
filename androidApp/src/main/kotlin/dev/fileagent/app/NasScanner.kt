@@ -211,6 +211,7 @@ class NasScanner internal constructor(
             try {
                 Smb.client().connect(host.trim()).use { conn ->
                     val session = conn.authenticate(Smb.auth(user, password))
+                    Smb.markUp(host.trim())
                     val shares = runCatching {
                         val transport = SMBTransportFactories.SRVSVC.getTransport(session)
                         ServerService(transport).shares0
