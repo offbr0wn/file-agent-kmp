@@ -70,6 +70,9 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
     var page by remember { mutableStateOf("list") } // list, phone, nas
     var connect by remember { mutableStateOf<FoundNas?>(null) }
     val nas = nasUi.state.found.filter { f -> s.places.none { it.type == PlaceType.Smb && it.host == f.host } }
+    // One folder at a time: a tap switches to it. Several folders only once asked for, or already in use.
+    var manyAsked by remember { mutableStateOf(s.chatPlaces.size > 1) }
+    val many = manyAsked || s.chatPlaces.size > 1
 
     LaunchedEffect(Unit) { nasUi.onIntent(NasIntent.StartScan) }
     DisposableEffect(Unit) { onDispose { nasUi.onIntent(NasIntent.StopScan) } }
@@ -83,7 +86,7 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
             when (page) {
                 "phone" -> {
                     SheetHeader(stringResource(R.string.folders_add_a_phone_folder), onBack = { page = "list" })
-                    PhoneFolderPicker(chat) { page = "list" }
+                    PhoneFolderPicker(chat, only = !many) { page = "list" }
                 }
                 "nas" -> {
                     SheetHeader(
@@ -102,12 +105,24 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         // From Files it's the same ticks, worded for searching.
                         Text(
-                            stringResource(if (forFiles) R.string.folders_to_look_in else R.string.folders_folders_for_this_chat),
+                            stringResource(
+                                when {
+                                    forFiles -> R.string.folders_to_look_in
+                                    many -> R.string.folders_folders_for_this_chat
+                                    else -> R.string.chat_pick_a_folder
+                                },
+                            ),
                             style = SuiType.title,
                             color = c.text,
                         )
                         Text(
-                            stringResource(if (forFiles) R.string.folders_same_as_chat else R.string.folders_file_agent_only_sees_what),
+                            stringResource(
+                                when {
+                                    forFiles -> R.string.folders_same_as_chat
+                                    many -> R.string.folders_file_agent_only_sees_what
+                                    else -> R.string.folders_tap_one_to_switch
+                                },
+                            ),
                             style = SuiType.bodySm,
                             color = c.textSoft,
                         )
@@ -126,10 +141,20 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
                                     p.name,
                                     if (offline(p)) stringResource(R.string.folders_offline_not_on_this_network) else p.description,
                                     leading = { IconTile(if (p.type == PlaceType.Smb) Icons.Outlined.Dns else Icons.Outlined.PhoneAndroid) },
-                                    onClick = { chat.onIntent(ChatIntent.ToggleChatPlace(p.name)) },
-                                    trailing = { RoundTick(on) },
+                                    onClick = {
+                                        if (many) {
+                                            chat.onIntent(ChatIntent.ToggleChatPlace(p.name))
+                                        } else {
+                                            chat.onIntent(ChatIntent.PickChatPlace(p.name))
+                                            onClose()
+                                        }
+                                    },
+                                    trailing = { if (many) RoundTick(on) else RoundRadio(on) },
                                 )
                             }
+                        }
+                        if (!many) {
+                            UseMoreFolders { manyAsked = true }
                         }
                     }
                     if (hidden > 0) {
@@ -168,7 +193,11 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
                         PillButton(stringResource(R.string.folders_nas), { page = "nas" }, icon = Icons.Outlined.Dns)
                     }
                     PillButton(
-                        pluralStringResource(R.plurals.folders_done, s.chatPlaces.size, s.chatPlaces.size),
+                        if (many) {
+                            pluralStringResource(R.plurals.folders_done, s.chatPlaces.size, s.chatPlaces.size)
+                        } else {
+                            stringResource(R.string.folders_done)
+                        },
                         onClose,
                         Modifier.fillMaxWidth(),
                         primary = true,
@@ -179,7 +208,7 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
     }
 
     connect?.let { f ->
-        NasConnectSheet(chat, s, nasUi, f.name, f.host, onClose = {
+        NasConnectSheet(chat, s, nasUi, f.name, f.host, only = !many, onClose = {
             connect = null
             if (f.host.isNotEmpty()) page = "list"
         })
@@ -196,6 +225,20 @@ internal fun SheetHeader(title: String, sub: String? = null, onBack: () -> Unit)
             Text(title, style = SuiType.title, color = c.text)
             if (sub != null) Text(sub, style = SuiType.bodySm, color = c.textSoft)
         }
+    }
+}
+
+/** "Use more than one folder": turns the one-folder picker into ticks. */
+@Composable
+private fun UseMoreFolders(onClick: () -> Unit) {
+    val c = LocalSui.current
+    Row(
+        Modifier.heightIn(min = 44.dp).clip(SuiShape.pill).clickable(onClick = onClick).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Add, null, tint = c.primary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.folders_use_more_than_one), style = SuiType.labelSm, color = c.primary)
     }
 }
 
@@ -265,7 +308,16 @@ private fun NasScanList(scanning: Boolean, nas: List<FoundNas>, onPick: (FoundNa
 /** Sign in to a NAS, tick the shares to use, save them as places. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: String, foundHost: String, onClose: () -> Unit) {
+internal fun NasConnectSheet(
+    chat: ChatUi,
+    s: ChatState,
+    nas: NasUi,
+    foundName: String,
+    foundHost: String,
+    /** Picking one folder: the chat switches to the (first) new share instead of adding it. */
+    only: Boolean = false,
+    onClose: () -> Unit,
+) {
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(foundName.ifBlank { "NAS" }) }
@@ -299,7 +351,7 @@ internal fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: 
         // The NAS's own name (like SHASHANK-NAS), never a bare address when we can help it.
         val isAddress = name.trim().all { it.isDigit() || it == '.' }
         val server = nas.state.serverName ?: name.trim().takeIf { !isAddress && it != "NAS" }.orEmpty()
-        chosen.forEach { share ->
+        chosen.forEachIndexed { i, share ->
             // Folders are called by their share name. Add the NAS name only if that name is taken.
             val clash = s.places.any { it.name == share && !(it.type == PlaceType.Smb && it.host == host.trim() && it.share == share) }
             val placeName = if (clash) "${server.ifBlank { host.trim() }} $share" else share
@@ -316,6 +368,7 @@ internal fun NasConnectSheet(chat: ChatUi, s: ChatState, nas: NasUi, foundName: 
                         password = password,
                         server = server,
                     ),
+                    only = only && i == 0,
                 ),
             )
         }
@@ -458,7 +511,7 @@ internal fun Field(
 }
 
 @Composable
-private fun PhoneFolderPicker(chat: ChatUi, onAdded: () -> Unit) {
+private fun PhoneFolderPicker(chat: ChatUi, only: Boolean, onAdded: () -> Unit) {
     val c = LocalSui.current
     var custom by remember { mutableStateOf("") }
     val folders = remember { chat.phoneFolders() }
@@ -468,7 +521,7 @@ private fun PhoneFolderPicker(chat: ChatUi, onAdded: () -> Unit) {
             stringResource(R.string.folders_all_folders_app_data_stays),
             leading = { IconTile(Icons.Outlined.PhoneAndroid) },
             onClick = {
-                chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = "Phone", type = PlaceType.Local, localPath = "")))
+                chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = "Phone", type = PlaceType.Local, localPath = ""), only))
                 onAdded()
             },
             trailing = { Icon(Icons.Outlined.Add, null, tint = c.textSoft) },
@@ -478,7 +531,7 @@ private fun PhoneFolderPicker(chat: ChatUi, onAdded: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             PillButton(stringResource(R.string.settings_add), {
                 val path = custom.trim().trim('/')
-                chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = path.substringAfterLast('/'), type = PlaceType.Local, localPath = path)))
+                chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = path.substringAfterLast('/'), type = PlaceType.Local, localPath = path), only))
                 onAdded()
             }, small = true, enabled = custom.isNotBlank())
         }
@@ -488,7 +541,7 @@ private fun PhoneFolderPicker(chat: ChatUi, onAdded: () -> Unit) {
                 null,
                 leading = { IconTile(Icons.Outlined.Folder) },
                 onClick = {
-                    chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = folder, type = PlaceType.Local, localPath = folder)))
+                    chat.onIntent(ChatIntent.AddPlace(PlaceConfig(name = folder, type = PlaceType.Local, localPath = folder), only))
                     onAdded()
                 },
                 trailing = { Icon(Icons.Outlined.Add, null, tint = c.textSoft) },

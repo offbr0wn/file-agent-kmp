@@ -430,6 +430,9 @@
     <string name="folders_looking_for_drives_on_your">Looking for drives on your Wi-Fi</string>
     <string name="folders_folders_for_this_chat">Folders for this chat</string>
     <string name="folders_file_agent_only_sees_what">File Agent only sees what you tick.</string>
+    <string name="folders_tap_one_to_switch">Tap one to switch. File Agent only sees this folder.</string>
+    <string name="folders_use_more_than_one">Use more than one folder</string>
+    <string name="folders_done">Done</string>
     <string name="folders_to_look_in">Folders to look in</string>
     <string name="folders_same_as_chat">The same folders your chat uses.</string>
     <string name="folders_offline_not_on_this_network">Offline. Not on this network.</string>

@@ -485,6 +485,18 @@ class ChatViewModelTest {
         assertTrue(savedPlaces.isEmpty())
     }
 
+    @Test fun `picking a folder switches the chat to it instead of adding it`() {
+        val vm = vm()
+        vm.send(ChatIntent.ToggleChatPlace("Phone"))
+        assertEquals(listOf("Downloads", "Phone"), session.state.value.places)
+        vm.send(ChatIntent.PickChatPlace("Alarms"))
+        assertEquals(listOf("Alarms"), session.state.value.places)
+        // A new folder added while picking one folder replaces the old one too.
+        vm.send(ChatIntent.AddPlace(PlaceConfig("Camera", PlaceType.Local, localPath = "DCIM/Camera"), only = true))
+        assertEquals(listOf("Camera"), session.state.value.places)
+        assertTrue(savedPlaces.any { it.name == "Camera" })
+    }
+
     @Test fun `memory, settings and a place test`() {
         val vm = vm()
         vm.send(ChatIntent.AddMemory("Keeps receipts"))
