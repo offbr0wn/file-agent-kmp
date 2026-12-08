@@ -135,6 +135,9 @@ internal fun ChatShell(
     }
 
     BackHandler(drawer.isOpen) { close() }
+    // Back in a chat goes to the chat home first, like the side menu's New chat, instead of
+    // leaving the app. While the AI is still working the chat can't be left, so Back works as usual.
+    BackHandler(!drawer.isOpen && s.items.isNotEmpty() && !s.busy) { chat.onIntent(ChatIntent.NewChat) }
 
     // No folders yet: ask first. No AI key yet: open Settings (the key is optional for Quick sort).
     fun send(text: String, images: List<Uri>) {
