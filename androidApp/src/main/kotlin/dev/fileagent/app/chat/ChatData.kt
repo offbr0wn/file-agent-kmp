@@ -36,7 +36,8 @@ interface ChatSession {
 
     fun setPlaces(names: List<String>)
 
-    fun send(text: String, images: List<String>)
+    /** [shared]: place paths of files another app shared, shown with the message and told to the AI. */
+    fun send(text: String, images: List<String>, shared: List<String> = emptyList())
 
     /** [outcome] is [ChatStatus.Applied] or [ChatStatus.Discarded]. [undoAt] goes on the result note, so its change can be undone from it. */
     fun planDone(outcome: ChatStatus, note: String, undoAt: Long? = null, made: List<String> = emptyList())
@@ -63,8 +64,8 @@ class RunnerSession(private val runner: AgentRunner) : ChatSession {
 
     override fun setPlaces(names: List<String>) = runner.setPlaces(names)
 
-    override fun send(text: String, images: List<String>) {
-        runner.send(text, images)
+    override fun send(text: String, images: List<String>, shared: List<String>) {
+        runner.send(text, images, shared)
     }
 
     override fun planDone(outcome: ChatStatus, note: String, undoAt: Long?, made: List<String>) = runner.planDone(outcome, note, undoAt, made)

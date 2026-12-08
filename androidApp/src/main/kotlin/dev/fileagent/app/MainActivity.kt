@@ -17,14 +17,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatViewModel
 import dev.fileagent.app.settings.SettingsViewModel
 import dev.fileagent.app.ui.AgentScreen
 import dev.fileagent.app.ui.SuiTheme
+import dev.fileagent.app.viewer.ViewerIntent
+import dev.fileagent.app.viewer.ViewerViewModel
 
 class MainActivity : ComponentActivity() {
     private val chat: ChatViewModel by viewModels { ChatViewModel.Factory }
     private val settings: SettingsViewModel by viewModels { SettingsViewModel.Factory }
+    private val viewer: ViewerViewModel by viewModels { ViewerViewModel.Factory }
     private var hasAccess by mutableStateOf(false)
     private var askedNotifications = false
     private val askNotifications =
@@ -49,6 +53,8 @@ class MainActivity : ComponentActivity() {
         if (before !is CrashSaver) Thread.setDefaultUncaughtExceptionHandler(CrashSaver(crashFile, before))
         enableEdgeToEdge()
         askedNotifications = savedInstanceState?.getBoolean(ASKED_NOTIFICATIONS) == true
+        // Opened from another app's "Open with" or "Share". Not again when the screen is only rebuilt (turning the phone).
+        if (savedInstanceState == null) handleIncoming(intent)
         setContent {
             val prefs by settings.state.collectAsStateWithLifecycle()
             // Ask after the first-run guide, not over its first screen, and only once per app open
@@ -56,9 +62,33 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(prefs.onboarded) { if (prefs.onboarded) askNotificationsOnce() }
             SuiTheme(prefs.theme, prefs.font) {
                 dev.fileagent.app.ui.FlyAwayHost {
-                    AgentScreen(chatVm = chat, hasAccess = hasAccess, onGrantAccess = ::requestAllFilesAccess, settingsVm = settings)
+                    AgentScreen(
+                        chatVm = chat,
+                        hasAccess = hasAccess,
+                        onGrantAccess = ::requestAllFilesAccess,
+                        viewer = viewer,
+                        settingsVm = settings,
+                    )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncoming(intent)
+    }
+
+    /** "Open with" shows the file in the viewer; "Share" starts a chat with the files. */
+    private fun handleIncoming(intent: Intent?) {
+        when (val incoming = incomingFrom(intent)) {
+            is Incoming.View -> viewer.onIntent(ViewerIntent.OpenExternal(incoming.uri))
+            is Incoming.Share -> {
+                viewer.onIntent(ViewerIntent.Close)
+                chat.onIntent(ChatIntent.ShareIn(incoming.uris))
+            }
+            null -> Unit
         }
     }
 
@@ -122,5 +152,35 @@ private class CrashSaver(private val file: java.io.File, private val next: Threa
     override fun uncaughtException(t: Thread, e: Throwable) {
         runCatching { file.writeText(android.util.Log.getStackTraceString(e).take(6000)) }
         next?.uncaughtException(t, e)
+    }
+}
+
+/** What another app sent: one file to open, or files to share. */
+internal sealed interface Incoming {
+    data class View(val uri: String) : Incoming
+
+    data class Share(val uris: List<String>) : Incoming
+}
+
+/** Reads an "Open with" (VIEW) or "Share" (SEND, SEND_MULTIPLE) intent. Null for anything else, like the launcher. */
+internal fun incomingFrom(intent: Intent?): Incoming? {
+    intent ?: return null
+    fun ok(u: Uri?) = u != null && (u.scheme == "content" || u.scheme == "file")
+    return when (intent.action) {
+        Intent.ACTION_VIEW -> intent.data?.takeIf(::ok)?.let { Incoming.View(it.toString()) }
+        Intent.ACTION_SEND -> {
+            @Suppress("DEPRECATION")
+            val u = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            u?.takeIf(::ok)?.let { Incoming.Share(listOf(it.toString())) }
+        }
+        Intent.ACTION_SEND_MULTIPLE -> {
+            @Suppress("DEPRECATION")
+            val list = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty().ifEmpty {
+                val clip = intent.clipData
+                if (clip == null) emptyList() else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+            }
+            list.filter(::ok).map { it.toString() }.distinct().takeIf { it.isNotEmpty() }?.let { Incoming.Share(it) }
+        }
+        else -> null
     }
 }

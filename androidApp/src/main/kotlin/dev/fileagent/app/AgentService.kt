@@ -119,9 +119,12 @@ class AgentRunner(
         scope.launch { persist() }
     }
 
-    /** Sends a message (and any pictures) in the open chat. The AI keeps the whole conversation as context. */
-    fun send(text: String, images: List<String> = emptyList()): Boolean {
-        if (_state.value.busy || (text.isBlank() && images.isEmpty())) return false
+    /**
+     * Sends a message (and any pictures) in the open chat. The AI keeps the whole conversation as context.
+     * [shared] are place paths of files another app shared: they show above the message and the AI is told about them.
+     */
+    fun send(text: String, images: List<String> = emptyList(), shared: List<String> = emptyList()): Boolean {
+        if (_state.value.busy || (text.isBlank() && images.isEmpty() && shared.isEmpty())) return false
         val id = _state.value.chatId ?: store.newId()
         onNewMessage(id)
         val places = _state.value.places
@@ -130,11 +133,14 @@ class AgentRunner(
         val typed = text.trim().ifBlank { "(The user sent a picture.)" }
         // Ticks in the latest picture grid, so "the ones I selected" means something.
         val ticked = _state.value.items.lastOrNull { it.kind == ChatKind.Files && it.picked.isNotEmpty() }?.picked.orEmpty()
-        val said = if (ticked.isEmpty()) {
-            typed
-        } else {
-            "(In the picture grid the user has ticked these ${ticked.size} files. \"Selected\", \"ticked\" or \"picked\" " +
-                "means these: ${ticked.joinToString(", ")})\n$typed"
+        val said = when {
+            shared.isNotEmpty() ->
+                "(The user shared these ${shared.size} files from another app. \"These\", \"this\", \"it\" or \"them\" " +
+                    "means these: ${shared.joinToString(", ")})\n$typed"
+            ticked.isEmpty() -> typed
+            else ->
+                "(In the picture grid the user has ticked these ${ticked.size} files. \"Selected\", \"ticked\" or \"picked\" " +
+                    "means these: ${ticked.joinToString(", ")})\n$typed"
         }
         val prompt = if (sentPlaces != null && sentPlaces != places) {
             "(Folders you can use now: ${places.joinToString()}. Call list_dir with \"\" to see them.)\n$said"
@@ -156,7 +162,8 @@ class AgentRunner(
                 chatId = id,
                 error = null,
                 title = if (it.items.isEmpty()) text.trim().ifBlank { "Picture" }.take(40) else it.title,
-                items = it.items + ChatItem(ChatKind.User, text.trim(), images = images) + ChatItem(ChatKind.Activity, "", ChatStatus.Running),
+                items = it.items + (if (shared.isEmpty()) emptyList() else listOf(ChatItem(ChatKind.Files, "", images = shared))) +
+                    ChatItem(ChatKind.User, text.trim(), images = images) + ChatItem(ChatKind.Activity, "", ChatStatus.Running),
             )
         }
         val existing = session

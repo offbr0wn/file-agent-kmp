@@ -1,6 +1,8 @@
 package dev.fileagent.app.viewer
 
 import dev.fileagent.app.MediaKind
+import dev.fileagent.app.data.FakeIncomingFiles
+import dev.fileagent.app.data.IncomingFile
 import android.media.MediaDataSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -40,12 +42,13 @@ class ViewerViewModelTest {
     }
 
     private val repo = FakeRepo()
+    private val incoming = FakeIncomingFiles()
     private lateinit var vm: ViewerViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        vm = ViewerViewModel(repo, io = dispatcher)
+        vm = ViewerViewModel(repo, incoming, io = dispatcher)
     }
 
     @After
@@ -106,5 +109,45 @@ class ViewerViewModelTest {
     fun openWithIsAnEffect() = runTest(dispatcher) {
         vm.onIntent(ViewerIntent.OpenWith(File("/cache/doc.pdf")))
         assertEquals(ViewerEffect.OpenWith(File("/cache/doc.pdf")), vm.effects.first())
+    }
+
+    @Test
+    fun aFileFromAnotherAppLoadsAndSaysWhereItCameFrom() = runTest(dispatcher) {
+        val f = IncomingFile("content://x/1", "IMG_1.jpg", 3_000_000)
+        incoming.known[f.uri] = f
+        vm.onIntent(ViewerIntent.OpenExternal(f.uri))
+        assertEquals(true, viewing?.loading)
+        advanceUntilIdle()
+        assertEquals("IMG_1.jpg", viewing?.name)
+        assertEquals(MediaKind.Image, viewing?.kind)
+        assertEquals(f, viewing?.external)
+        assertEquals(false, viewing?.loading)
+        assertEquals(File("/cache/incoming/IMG_1.jpg"), viewing?.file)
+    }
+
+    @Test
+    fun askAboutClosesAndHandsTheFileToTheChat() = runTest(dispatcher) {
+        val f = IncomingFile("content://x/1", "a.pdf")
+        incoming.known[f.uri] = f
+        vm.onIntent(ViewerIntent.OpenExternal(f.uri))
+        advanceUntilIdle()
+        vm.onIntent(ViewerIntent.AskAbout)
+        assertNull(viewing)
+        assertEquals(ViewerEffect.AskAbout(f), vm.effects.first())
+    }
+
+    @Test
+    fun saveCopyKeepsACopyOnce() = runTest(dispatcher) {
+        val f = IncomingFile("content://x/1", "a.pdf")
+        incoming.known[f.uri] = f
+        vm.onIntent(ViewerIntent.OpenExternal(f.uri))
+        advanceUntilIdle()
+        vm.onIntent(ViewerIntent.SaveCopy)
+        assertEquals(true, viewing?.saving)
+        advanceUntilIdle()
+        assertEquals("From other apps/a.pdf", viewing?.savedTo)
+        vm.onIntent(ViewerIntent.SaveCopy)
+        advanceUntilIdle()
+        assertEquals(1, incoming.copied.size)
     }
 }

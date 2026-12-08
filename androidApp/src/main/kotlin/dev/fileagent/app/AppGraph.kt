@@ -398,6 +398,11 @@ class AppGraph(context: Context) {
     /** The saved places, shared by every feature. */
     val placesRepository by lazy { PlacesRepository(::loadPlaces, ::savePlaces) }
 
+    /** Files other apps send with "Open with" and "Share", for the viewer and the chat. */
+    val incomingFiles: dev.fileagent.app.data.IncomingFiles by lazy {
+        dev.fileagent.app.data.GraphIncomingFiles(context.applicationContext as android.app.Application, placesRepository)
+    }
+
     /** The active AI, shared by the chat and the AI settings. */
     val aiRepository by lazy { AiRepository(GraphAiSettings(this)) }
 

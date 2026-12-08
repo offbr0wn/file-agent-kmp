@@ -6,6 +6,7 @@ import dev.fileagent.app.ChatItem
 import dev.fileagent.app.ChatMeta
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.Provider
+import dev.fileagent.app.data.IncomingFile
 
 /** Everything the chat screen draws: the open chat, its plan, places, memory and which screen is open. */
 data class ChatState(
@@ -45,7 +46,27 @@ data class ChatState(
     val applyingCanStop: Boolean = false,
     /** Counts for the home screen's first folder. Null until loaded or when it can't be read. */
     val homeStats: HomeStats? = null,
+    // ---- files another app shared
+    /** Waiting in the message box, to go with the next message. */
+    val shared: List<IncomingFile> = emptyList(),
+    /** Names and places of shared files are still being looked up. */
+    val sharedLoading: Boolean = false,
+    /** A message about shared files that aren't in any place, waiting for [SharedChoice]. */
+    val sharedAsk: String? = null,
+    /** Which choice is running for [sharedAsk]. */
+    val sharedWorking: SharedChoice? = null,
+    /** The last choice didn't work (the folder couldn't be added or the files copied). */
+    val sharedFailed: Boolean = false,
 )
+
+/** What to do with shared files that aren't in any of the places. */
+enum class SharedChoice {
+    /** Save their folders as places, then work on the originals. */
+    AddFolder,
+
+    /** Copy them into Download/From other apps and work on the copies. */
+    UseCopies,
+}
 
 sealed interface ChatIntent {
     /** Sends a message with any pictures. Runs in a foreground service so it keeps going in the background. */
@@ -120,6 +141,15 @@ sealed interface ChatIntent {
     data class RemovePlace(val name: String) : ChatIntent
 
     data class TestPlace(val place: PlaceConfig) : ChatIntent
+
+    /** Another app shared files (or the viewer's Ask about it): a new chat starts with them in the message box. */
+    data class ShareIn(val uris: List<String>) : ChatIntent
+
+    /** Takes the shared files out of the message box. */
+    data object ClearShared : ChatIntent
+
+    /** Answers the question about shared files that aren't in any place. */
+    data class ChooseShared(val choice: SharedChoice) : ChatIntent
 }
 
 /** The change a result note can undo: its [undoAt] is the newest change in [undo]. Null if none. */

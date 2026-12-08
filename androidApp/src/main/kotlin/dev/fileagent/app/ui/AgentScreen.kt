@@ -176,7 +176,7 @@ fun AgentScreen(
             // or the plan card in Settings, so it sits over every screen.
             if (account.state.usageSheet) KeySheet(ai, account) { account.onIntent(AccountIntent.CloseUsage) }
             // The built-in viewer sits over whatever screen opened it.
-            ViewerRoute(viewer)
+            ViewerRoute(viewer, onAsk = { f -> chat.onIntent(ChatIntent.ShareIn(listOf(f.uri))) })
             settings.state.crash?.let { CrashNote(it, onClose = { settings.onIntent(SettingsIntent.ClearCrash) }) }
             // In its own window, so it shows over the plan sheet that opened it (Get Plus, Top up).
             account.state.signInFor?.let { reason ->

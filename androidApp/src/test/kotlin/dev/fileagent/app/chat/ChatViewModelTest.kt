@@ -17,7 +17,9 @@ import dev.fileagent.app.account.AccountApi
 import dev.fileagent.app.account.AccountRepository
 import dev.fileagent.app.ai.AiRepository
 import dev.fileagent.app.ai.AiSettings
+import dev.fileagent.app.data.FakeIncomingFiles
 import dev.fileagent.app.data.FileWorkRunner
+import dev.fileagent.app.data.IncomingFile
 import dev.fileagent.app.data.PlacesRepository
 import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.fs.FileEntry
@@ -50,6 +52,7 @@ class ChatViewModelTest {
         override val state = MutableStateFlow(RunState(places = listOf("Downloads")))
         override val folderRequests = MutableSharedFlow<String>(extraBufferCapacity = 1)
         val sent = mutableListOf<String>()
+        val sentShared = mutableListOf<List<String>>()
         val quickPlans = mutableListOf<Plan>()
         val notes = mutableListOf<String>()
         var done: Pair<ChatStatus, String>? = null
@@ -64,8 +67,9 @@ class ChatViewModelTest {
 
         override fun setPlaces(names: List<String>) = state.update { it.copy(places = names) }
 
-        override fun send(text: String, images: List<String>) {
+        override fun send(text: String, images: List<String>, shared: List<String>) {
             sent += text
+            sentShared += shared
         }
 
         var undoAt: Long? = null
@@ -208,6 +212,7 @@ class ChatViewModelTest {
     private var savedPlaces = listOf(PlaceConfig("Downloads", PlaceType.Local, localPath = "Download"))
     private val places = PlacesRepository({ savedPlaces }, { savedPlaces = it })
     private val undo = UndoHistory({ emptyList() }, {})
+    private val incoming = FakeIncomingFiles()
     private val work = object : FileWorkRunner {
         override fun run(label: String, onFailure: () -> Unit, block: suspend () -> String) {
             scope.launch { block() }
@@ -220,7 +225,7 @@ class ChatViewModelTest {
 
     private fun vm(provider: Provider = Provider.Claude, api: FakeApi = FakeApi(5)): ChatViewModel {
         val vm =
-            ChatViewModel(session, files, memory, places, undo, work, AccountRepository(api), AiRepository(FakeAi(provider)), dispatcher)
+            ChatViewModel(session, files, memory, places, undo, work, AccountRepository(api), AiRepository(FakeAi(provider)), incoming, dispatcher)
         scope.advanceUntilIdle()
         return vm
     }
@@ -268,7 +273,7 @@ class ChatViewModelTest {
     @Test fun `out of File Agent AI messages opens the plan sheet instead of sending`() {
         val api = FakeApi(left = 0)
         val repo = AccountRepository(api)
-        val vm = ChatViewModel(session, files, memory, places, undo, work, repo, AiRepository(FakeAi(Provider.Hosted)), dispatcher)
+        val vm = ChatViewModel(session, files, memory, places, undo, work, repo, AiRepository(FakeAi(Provider.Hosted)), incoming, dispatcher)
         scope.launch { repo.refresh() }
         scope.advanceUntilIdle()
         vm.send(ChatIntent.Send("hello"))
@@ -511,5 +516,70 @@ class ChatViewModelTest {
         vm.send(ChatIntent.Report("bad reply") { ok = it })
         assertEquals("bad reply", api.reported)
         assertEquals(true, ok)
+    }
+    @Test fun `shared files start a new chat waiting in the box`() {
+        incoming.known["content://a/1"] = IncomingFile("content://a/1", "IMG_1.jpg", 10, "Downloads/IMG_1.jpg", "Download")
+        val vm = vm()
+        vm.send(ChatIntent.ShowFiles(true))
+        vm.send(ChatIntent.ShareIn(listOf("content://a/1")))
+        val s = vm.state.value
+        assertFalse(s.showFiles)
+        assertFalse(s.sharedLoading)
+        assertEquals(listOf("IMG_1.jpg"), s.shared.map { it.name })
+    }
+
+    @Test fun `shared files already in a place go straight to the AI`() {
+        incoming.known["content://a/1"] = IncomingFile("content://a/1", "IMG_1.jpg", 10, "Pictures/IMG_1.jpg", "Pictures")
+        val vm = vm()
+        vm.send(ChatIntent.ShareIn(listOf("content://a/1")))
+        vm.send(ChatIntent.Send("Zip these"))
+        assertEquals(listOf("Zip these"), session.sent)
+        assertEquals(listOf(listOf("Pictures/IMG_1.jpg")), session.sentShared)
+        // The file's place is turned on for the chat.
+        assertTrue("Pictures" in vm.state.value.chatPlaces)
+        assertTrue(vm.state.value.shared.isEmpty())
+    }
+
+    @Test fun `files outside the places wait for a choice, then use copies`() {
+        incoming.known["content://w/1"] = IncomingFile("content://w/1", "a.jpg", 10, null, "WhatsApp/Media")
+        val vm = vm()
+        vm.send(ChatIntent.ShareIn(listOf("content://w/1")))
+        vm.send(ChatIntent.Send("Zip these"))
+        assertTrue(session.sent.isEmpty())
+        assertEquals("Zip these", vm.state.value.sharedAsk)
+        vm.send(ChatIntent.ChooseShared(SharedChoice.UseCopies))
+        assertEquals(listOf("a.jpg"), incoming.copied.map { it.name })
+        assertEquals(listOf(listOf("From other apps/a.jpg")), session.sentShared)
+        assertNull(vm.state.value.sharedAsk)
+        assertTrue("From other apps" in vm.state.value.chatPlaces)
+    }
+
+    @Test fun `adding the folder works on the originals`() {
+        incoming.known["content://w/1"] = IncomingFile("content://w/1", "a.jpg", 10, null, "WhatsApp/Media")
+        incoming.known["content://d/2"] = IncomingFile("content://d/2", "doc.pdf", 10, null, null)
+        val vm = vm()
+        vm.send(ChatIntent.ShareIn(listOf("content://w/1", "content://d/2")))
+        vm.send(ChatIntent.Send("Tidy these"))
+        vm.send(ChatIntent.ChooseShared(SharedChoice.AddFolder))
+        assertEquals(listOf("WhatsApp/Media"), incoming.foldersAdded)
+        // A file whose folder can't be told is copied.
+        assertEquals(listOf("doc.pdf"), incoming.copied.map { it.name })
+        assertEquals(listOf(listOf("Media/a.jpg", "From other apps/doc.pdf")), session.sentShared)
+    }
+
+    @Test fun `a failed copy says so and keeps the files`() {
+        incoming.known["content://w/1"] = IncomingFile("content://w/1", "a.jpg", 10, null, null)
+        incoming.failCopies = true
+        val vm = vm()
+        vm.send(ChatIntent.ShareIn(listOf("content://w/1")))
+        vm.send(ChatIntent.Send("Zip these"))
+        vm.send(ChatIntent.ChooseShared(SharedChoice.UseCopies))
+        assertTrue(vm.state.value.sharedFailed)
+        assertNull(vm.state.value.sharedWorking)
+        assertEquals("Zip these", vm.state.value.sharedAsk)
+        assertTrue(session.sent.isEmpty())
+        vm.send(ChatIntent.ClearShared)
+        assertTrue(vm.state.value.shared.isEmpty())
+        assertNull(vm.state.value.sharedAsk)
     }
 }
