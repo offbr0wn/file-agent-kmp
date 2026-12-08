@@ -41,6 +41,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import dev.fileagent.rules.TidyCheck
 import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -89,8 +90,11 @@ class ChatViewModelTest {
             picks[index] = picked
         }
 
-        override fun showQuickPlan(request: String, plan: Plan) {
+        val tidyReplies = mutableListOf<String?>()
+
+        override fun showQuickPlan(request: String, plan: Plan, tidy: String?) {
             quickPlans += plan
+            tidyReplies += tidy
             state.update { it.copy(plan = plan) }
         }
 
@@ -109,8 +113,15 @@ class ChatViewModelTest {
 
         override fun localFileFor(placePath: String): File? = null
 
-        override fun quickSortPlan(place: String) =
+        var sortPlan: (String) -> Plan = { place ->
             Plan("sort", "Sorted", listOf(PlannedAction.Move("$place/a.jpg", "$place/Sorted/image/a.jpg", "image")))
+        }
+
+        override fun quickSortPlan(place: String) = sortPlan(place)
+
+        var tidy = TidyCheck(filesInFolders = 3, moreThan = false, folders = 1, hidden = 0, sortedBefore = false, kinds = emptyList())
+
+        override fun tidyCheck(place: String) = tidy
 
         var stats: HomeStats? = HomeStats(toSort = 84, installers = 12, duplicates = 8, bigFiles = 5)
         val statsAsked = mutableListOf<String>()
@@ -320,6 +331,59 @@ class ChatViewModelTest {
         val vm = vm()
         vm.send(ChatIntent.QuickSortFolder("Downloads/Old"))
         assertEquals("Downloads/Old/a.jpg", (session.quickPlans.single().actions.single() as PlannedAction.Move).from)
+    }
+
+    @Test fun `quick sort with nothing to move says why`() {
+        files.sortPlan = { Plan("sort", "Sorted", listOf(PlannedAction.Mkdir("$it/Sorted", "root"))) }
+        val vm = vm()
+        vm.send(ChatIntent.QuickSortFolder("Downloads"))
+        scope.advanceUntilIdle()
+        assertEquals(
+            "Downloads is already tidy. Every file is inside a folder.\n" +
+                "::stat 0 loose files | 3 files in your folder\n" +
+                "::tags Your folders stay as they are\n" +
+                "::choices Tidy inside the folders | Show folder sizes",
+            session.tidyReplies.single(),
+        )
+    }
+
+    @Test fun `quick sort with moves has no tidy reply`() {
+        val vm = vm()
+        vm.send(ChatIntent.QuickSortFolder("Downloads"))
+        scope.advanceUntilIdle()
+        assertNull(session.tidyReplies.single())
+    }
+
+    @Test fun `tidy reply after an earlier quick sort shows kinds`() {
+        val check = TidyCheck(
+            filesInFolders = 148,
+            moreThan = false,
+            folders = 6,
+            hidden = 2,
+            sortedBefore = true,
+            kinds = listOf("Images" to 92, "Documents" to 31, "Videos" to 17, "Audio" to 5, "Other" to 3),
+        )
+        assertEquals(
+            "Download is already tidy, so nothing needs to move.\n" +
+                "::stat 0 loose files | 148 files already sit in 6 folders\n" +
+                "::bar Images 92 | Documents 31 | Videos 17 | Other 8\n" +
+                "::tags Checked all of Download | Nothing moved | 2 hidden files left alone\n" +
+                "::choices Tidy inside the folders | Find big files | Show folder sizes",
+            ChatViewModel.tidyReply("Download", check),
+        )
+    }
+
+    @Test fun `tidy reply for an empty folder`() {
+        val check = TidyCheck(0, moreThan = false, folders = 0, hidden = 1, sortedBefore = false, kinds = emptyList())
+        assertEquals(
+            "Telegram is empty, so there's nothing to sort.\n::tags 1 hidden file left alone\n::choices Find big files | Show folder sizes",
+            ChatViewModel.tidyReply("Telegram", check),
+        )
+    }
+
+    @Test fun `tidy reply for a huge folder says more than`() {
+        val check = TidyCheck(5000, moreThan = true, folders = 12, hidden = 0, sortedBefore = false, kinds = emptyList())
+        assertTrue(ChatViewModel.tidyReply("DCIM", check).contains("::stat 0 loose files | 5,000+ files in 12 of your folders"))
     }
 
     @Test fun `ticks survive and applying runs only the ticked actions`() {

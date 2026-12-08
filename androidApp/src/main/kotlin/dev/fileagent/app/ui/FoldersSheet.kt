@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -27,13 +26,14 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,14 +67,20 @@ import dev.fileagent.app.nas.NasIntent
 internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Boolean = false, onClose: () -> Unit) {
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var page by remember { mutableStateOf("list") } // list, phone, nas
+    var page by remember { mutableStateOf("list") } // list, phone
     var connect by remember { mutableStateOf<FoundNas?>(null) }
+    // The Wi-Fi is only searched when they ask, and only this sheet's search is shown.
+    var searched by remember { mutableStateOf(false) }
     val nas = nasUi.state.found.filter { f -> s.places.none { it.type == PlaceType.Smb && it.host == f.host } }
     // One folder at a time: a tap switches to it. Several folders only once asked for, or already in use.
     var manyAsked by remember { mutableStateOf(s.chatPlaces.size > 1) }
     val many = manyAsked || s.chatPlaces.size > 1
+    val scanning = searched && nasUi.state.scanning
+    fun search() {
+        searched = true
+        nasUi.onIntent(NasIntent.StartScan)
+    }
 
-    LaunchedEffect(Unit) { nasUi.onIntent(NasIntent.StartScan) }
     DisposableEffect(Unit) { onDispose { nasUi.onIntent(NasIntent.StopScan) } }
 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
@@ -87,19 +93,6 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
                 "phone" -> {
                     SheetHeader(stringResource(R.string.folders_add_a_phone_folder), onBack = { page = "list" })
                     PhoneFolderPicker(chat, only = !many) { page = "list" }
-                }
-                "nas" -> {
-                    SheetHeader(
-                        stringResource(
-                            R.string.folders_local_network,
-                        ),
-                        stringResource(R.string.folders_looking_for_drives_on_your),
-                        onBack = {
-                            page =
-                                "list"
-                        },
-                    )
-                    NasScanList(nasUi.state.scanning, nas, onPick = { connect = it }, onManual = { connect = FoundNas("", "") })
                 }
                 else -> {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -164,33 +157,14 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
                             color = c.textSoft,
                         )
                     }
-                    if (nas.isNotEmpty() || nasUi.state.scanning) {
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(start = 4.dp, bottom = SuiSpace.inner),
-                            ) {
-                                Text(stringResource(R.string.chat_on_your_wi_fi), style = SuiType.sub, color = c.textSoft)
-                                if (nasUi.state.scanning) {
-                                    Spacer(Modifier.width(8.dp))
-                                    CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
-                                }
-                            }
-                            nas.forEachIndexed { i, f ->
-                                if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
-                                PlainRow(
-                                    f.name,
-                                    f.host,
-                                    leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
-                                    onClick = { connect = f },
-                                    trailing = { PillButton(stringResource(R.string.chat_connect), { connect = f }, small = true) },
-                                )
-                            }
-                        }
+                    if (searched && nas.isNotEmpty()) {
+                        FoundOnWifi(nas, scanning, onSearch = ::search, onPick = { connect = it })
+                    } else {
+                        FindNasRow(scanning, nothingFound = searched && !scanning, onSearch = ::search)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                         PillButton(stringResource(R.string.folders_phone_folder), { page = "phone" }, icon = Icons.Outlined.Add)
-                        PillButton(stringResource(R.string.folders_nas), { page = "nas" }, icon = Icons.Outlined.Dns)
+                        PillButton(stringResource(R.string.folders_type_nas_address), { connect = FoundNas("", "") }, icon = Icons.Outlined.Dns)
                     }
                     PillButton(
                         if (many) {
@@ -208,10 +182,7 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
     }
 
     connect?.let { f ->
-        NasConnectSheet(chat, s, nasUi, f.name, f.host, only = !many, onClose = {
-            connect = null
-            if (f.host.isNotEmpty()) page = "list"
-        })
+        NasConnectSheet(chat, s, nasUi, f.name, f.host, only = !many, onClose = { connect = null })
     }
 }
 
@@ -274,34 +245,61 @@ internal fun PlainRow(
     }
 }
 
+/** Searches the Wi-Fi for NAS drives, only when tapped. */
 @Composable
-private fun NasScanList(scanning: Boolean, nas: List<FoundNas>, onPick: (FoundNas) -> Unit, onManual: () -> Unit) {
+private fun FindNasRow(scanning: Boolean, nothingFound: Boolean, onSearch: () -> Unit) {
     val c = LocalSui.current
-    Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.section)) {
-        if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = c.successDark, trackColor = c.tile)
-        Column {
-            SectionLabel(
-                if (nas.isEmpty() &&
-                    !scanning
-                ) {
-                    stringResource(R.string.folders_nothing_found)
-                } else {
-                    stringResource(R.string.folders_found)
-                },
+    PlainRow(
+        stringResource(R.string.folders_find_nas),
+        stringResource(
+            when {
+                scanning -> R.string.folders_find_nas_looking
+                nothingFound -> R.string.folders_find_nas_none
+                else -> R.string.folders_find_nas_hint
+            },
+        ),
+        leading = { IconTile(Icons.Outlined.Wifi, c.successDark, c.successLighter) },
+        onClick = if (scanning) null else onSearch,
+        trailing = {
+            if (scanning) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = c.textSoft, strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft)
+            }
+        },
+    )
+}
+
+/** What the search found, each with Connect, and a way to search again. */
+@Composable
+private fun FoundOnWifi(nas: List<FoundNas>, scanning: Boolean, onSearch: () -> Unit, onPick: (FoundNas) -> Unit) {
+    val c = LocalSui.current
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 4.dp)) {
+            Text(
+                stringResource(R.string.folders_found_on_wifi),
+                style = SuiType.sub,
+                color = c.textSoft,
+                modifier = Modifier.weight(1f),
             )
-            nas.forEachIndexed { i, f ->
-                if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
-                PlainRow(
-                    f.name,
-                    stringResource(R.string.folders_file_sharing, f.host),
-                    leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
-                    onClick = { onPick(f) },
-                    trailing = { Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft) },
-                )
+            if (scanning) {
+                CircularProgressIndicator(Modifier.size(14.dp), color = c.textSoft, strokeWidth = 2.dp)
+            } else {
+                TextButton(onClick = onSearch) {
+                    Text(stringResource(R.string.folders_search_again), style = SuiType.label, color = c.brandDark)
+                }
             }
         }
-        Text(stringResource(R.string.folders_not_listed_check_it_s), style = SuiType.bodySm, color = c.textSoft)
-        PillButton(stringResource(R.string.folders_type_address), onManual, Modifier.fillMaxWidth())
+        nas.forEachIndexed { i, f ->
+            if (i > 0) ListDivider(inset = 40.dp + SuiSpace.inner)
+            PlainRow(
+                f.name,
+                f.host,
+                leading = { IconTile(Icons.Outlined.Dns, c.successDark, c.successLighter) },
+                onClick = { onPick(f) },
+                trailing = { PillButton(stringResource(R.string.chat_connect), { onPick(f) }, small = true) },
+            )
+        }
     }
 }
 

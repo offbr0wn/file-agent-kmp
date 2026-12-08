@@ -24,6 +24,7 @@ import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.app.data.IncomingFile
 import dev.fileagent.app.data.IncomingFiles
 import dev.fileagent.app.mvi.MviViewModel
+import dev.fileagent.rules.TidyCheck
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -263,7 +264,13 @@ class ChatViewModel(
         val place = path ?: return
         viewModelScope.launch {
             val plan = withContext(io) { files.quickSortPlan(place) } ?: return@launch
-            session.showQuickPlan("Quick sort ${place.substringAfterLast('/')}", plan.copy(summary = "Sorted by type, no AI"))
+            val name = place.substringAfterLast('/')
+            val tidy = if (plan.actions.any { it !is PlannedAction.Mkdir }) {
+                null
+            } else {
+                withContext(io) { files.tidyCheck(place) }?.let { tidyReply(name, it) }
+            }
+            session.showQuickPlan("Quick sort $name", plan.copy(summary = "Sorted by type, no AI"), tidy)
         }
     }
 
@@ -456,6 +463,43 @@ class ChatViewModel(
             if (old == null) return new.actions.indices.toSet()
             val unticked = old.actions.filterIndexed { i, _ -> i !in selected }.toSet()
             return new.actions.indices.filter { new.actions[it] !in unticked }.toSet()
+        }
+
+        /**
+         * The reply when Quick sort finds nothing to move in [name]: why it's already tidy, with
+         * real counts, and next steps to tap. Quick sort only moves loose files at the top.
+         */
+        internal fun tidyReply(name: String, check: TidyCheck): String {
+            fun count(n: Int, one: String, many: String = one + "s") = "%,d %s".format(n, if (n == 1) one else many)
+            val hidden = if (check.hidden > 0) "${count(check.hidden, "hidden file")} left alone" else null
+            if (check.folders == 0 && check.filesInFolders == 0) {
+                return listOfNotNull(
+                    "$name is empty, so there's nothing to sort.",
+                    hidden?.let { "::tags $it" },
+                    "::choices Find big files | Show folder sizes",
+                ).joinToString("\n")
+            }
+            val files = if (check.moreThan) "%,d+ files".format(check.filesInFolders) else count(check.filesInFolders, "file")
+            val folders = count(check.folders, "folder")
+            val lines = mutableListOf<String>()
+            if (check.sortedBefore) {
+                lines += "$name is already tidy, so nothing needs to move."
+                lines += "::stat 0 loose files | $files already sit in $folders"
+                val kinds = check.kinds.take(3) + listOfNotNull(
+                    check.kinds.drop(3).sumOf { it.second }.takeIf { it > 0 }?.let { "Other" to it },
+                )
+                val merged = kinds.groupBy({ it.first }, { it.second }).map { (k, v) -> "$k ${v.sum()}" }
+                if (merged.size > 1) lines += "::bar " + merged.joinToString(" | ")
+                lines += "::tags " + listOfNotNull("Checked all of $name", "Nothing moved", hidden).joinToString(" | ")
+                lines += "::choices Tidy inside the folders | Find big files | Show folder sizes"
+            } else {
+                lines += "$name is already tidy. Every file is inside a folder."
+                val your = if (check.folders == 1) "your folder" else "${"%,d".format(check.folders)} of your folders"
+                lines += "::stat 0 loose files | $files in $your"
+                lines += "::tags " + listOfNotNull("Your folders stay as they are", hidden).joinToString(" | ")
+                lines += "::choices Tidy inside the folders | Show folder sizes"
+            }
+            return lines.joinToString("\n")
         }
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {

@@ -118,7 +118,6 @@
     <string name="chat_same_file_saved_twice">Same file saved twice</string>
     <string name="chat_big_files">Big files</string>
     <string name="chat_what_takes_up_the_most">100 MB or more</string>
-    <string name="chat_on_your_wi_fi">On your Wi-Fi</string>
     <string name="chat_connect">Connect</string>
     <string name="chat_set_up_ai_to_chat">Set up AI to chat</string>
 
@@ -426,8 +425,6 @@
 
     <!-- folders -->
     <string name="folders_add_a_phone_folder">Add a phone folder</string>
-    <string name="folders_local_network">Local network</string>
-    <string name="folders_looking_for_drives_on_your">Looking for drives on your Wi-Fi</string>
     <string name="folders_folders_for_this_chat">Folders for this chat</string>
     <string name="folders_file_agent_only_sees_what">File Agent only sees what you tick.</string>
     <string name="folders_tap_one_to_switch">Tap one to switch. File Agent only sees this folder.</string>
@@ -437,12 +434,6 @@
     <string name="folders_same_as_chat">The same folders your chat uses.</string>
     <string name="folders_offline_not_on_this_network">Offline. Not on this network.</string>
     <string name="folders_phone_folder">Phone folder</string>
-    <string name="folders_nas">NAS</string>
-    <string name="folders_nothing_found">Nothing found</string>
-    <string name="folders_found">Found</string>
-    <string name="folders_file_sharing">%1$s · file sharing</string>
-    <string name="folders_not_listed_check_it_s">Not listed? Check it\'s on the same Wi-Fi, or type its address.</string>
-    <string name="folders_type_address">Type address</string>
     <string name="folders_connect_a_nas">Connect a NAS</string>
     <string name="folders_name">Name</string>
     <string name="folders_address_e_g_192_168">Address, e.g. 192.168.1.20</string>
@@ -501,12 +492,16 @@
     <string name="welcome_change_these_any_time_in">Change these any time in Settings.</string>
     <string name="welcome_your_ai_is">Your AI is</string>
     <string name="welcome_ready">ready.</string>
-    <string name="welcome_works_straight_away">It works straight away. You can change it later in Settings.</string>
+    <string name="welcome_change_any_time">Change it any time in Settings.</string>
     <string name="welcome_start_tidying">Start tidying</string>
     <string name="welcome_no_account_needed">No account or payment needed to start.</string>
     <string name="welcome_file_agent_ai">File Agent AI</string>
     <string name="welcome_recommended">Recommended</string>
-    <string name="welcome_free_to_start">Free to start: 25 messages.\nNo sign-in, no key, nothing to set up.</string>
+    <string name="welcome_runs_online">Runs online, on our servers.</string>
+    <string name="welcome_online_quick">Quick, with the smartest answers</string>
+    <string name="welcome_online_no_setup">Nothing to set up</string>
+    <string name="welcome_online_sees">Sees file names, and photos you ask about</string>
+    <string name="welcome_online_free">25 free messages, then Plus</string>
     <string name="welcome_your_own_key">Your own key</string>
     <string name="welcome_my_own_api_key">My own API key</string>
     <string name="welcome_i_have_my_own_api_key">I have my own API key</string>
@@ -514,7 +509,11 @@
     <string name="welcome_key_saved">%1$s key saved</string>
     <string name="welcome_developer_key_note">For people with a developer key from Claude, OpenAI, Gemini and more.</string>
     <string name="welcome_on_this_phone">On this phone</string>
-    <string name="welcome_private_offline">Private, works without internet. Slower, 2.6 GB download.</string>
+    <string name="welcome_runs_on_phone">Runs on your phone.</string>
+    <string name="welcome_phone_private">Fully private, works offline</string>
+    <string name="welcome_phone_slower">Slower, simpler answers</string>
+    <string name="welcome_phone_download">2.6 GB download first</string>
+    <string name="welcome_for_developers">· for developers</string>
 
     <!-- ai -->
     <string name="ai_provider">Provider</string>
@@ -699,4 +698,11 @@
     <string name="shared_copying">Copying…</string>
     <string name="shared_choice_failed">That didn\'t work. Try again, or pick the other way.</string>
     <string name="shared_cancel">Cancel</string>
+    <string name="folders_find_nas">Find a NAS on my Wi-Fi</string>
+    <string name="folders_find_nas_hint">Only searches when you tap</string>
+    <string name="folders_find_nas_looking">Looking on your Wi-Fi…</string>
+    <string name="folders_find_nas_none">Nothing found. Check it\'s on the same Wi-Fi.</string>
+    <string name="folders_found_on_wifi">Found on your Wi-Fi</string>
+    <string name="folders_search_again">Search again</string>
+    <string name="folders_type_nas_address">Type NAS address</string>
 </resources>

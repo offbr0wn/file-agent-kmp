@@ -311,7 +311,7 @@ class AgentRunner(
         scope.launch { persist() }
     }
 
-    fun showQuickPlan(request: String, plan: Plan) {
+    fun showQuickPlan(request: String, plan: Plan, tidy: String? = null) {
         if (_state.value.busy) return
         val id = _state.value.chatId ?: store.newId()
         _state.update { st ->
@@ -319,7 +319,7 @@ class AgentRunner(
                 if (plan.actions.any { it !is dev.fileagent.agent.PlannedAction.Mkdir }) {
                     ChatItem(ChatKind.Plan, plan.summary, ChatStatus.Pending)
                 } else {
-                    ChatItem(ChatKind.Assistant, "Already tidy. Nothing to sort.")
+                    ChatItem(ChatKind.Assistant, tidy ?: "Already tidy. Nothing to sort.")
                 }
             st.copy(
                 chatId = id,
