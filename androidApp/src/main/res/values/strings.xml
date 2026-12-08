@@ -100,6 +100,7 @@
     <string name="chat_delete_this_chat">Delete this chat?</string>
     <string name="chat_its_messages_are_removed_files">Its messages are removed. Files are not touched.</string>
     <string name="chat_open_chats">Open chats</string>
+    <string name="chat_go_home">Go to Home</string>
     <string name="chat_get_more">Get more</string>
     <string name="chat_plus_left">Plus · %1$s left</string>
     <string name="chat_left">%1$s left</string>
