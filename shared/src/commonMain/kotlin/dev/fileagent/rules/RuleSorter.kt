@@ -43,6 +43,46 @@ class RuleSorter(
         return Plan("Auto-sort $sourceDir", "Sorted ${actions.count { it is PlannedAction.Move }} files", actions)
     }
 
+    /**
+     * Why [sourceDir] has nothing to sort: what sits in it, so the app can explain an "already
+     * tidy" result. Looks inside subfolders up to [maxFiles] files, so a huge folder stays quick.
+     */
+    fun tidyCheck(sourceDir: String, maxFiles: Int = 5000): TidyCheck {
+        val top = fs.list(sourceDir)
+        val sortedRoot = join(sourceDir, "Sorted")
+        val hidden = top.count { !it.isDir && it.name.startsWith(".") }
+        val dirs = top.filter { it.isDir && !it.name.startsWith(".") }
+        val sortedDirs = if (dirs.any { it.path == sortedRoot }) fs.list(sortedRoot).count { it.isDir && !it.name.startsWith(".") } else 0
+        val folders = dirs.size - (if (sortedDirs > 0) 1 else 0) + sortedDirs
+        val kinds = mutableMapOf<String, Int>()
+        var files = 0
+        var skipped = false
+        val queue = ArrayDeque(dirs.map { it.path })
+        while (queue.isNotEmpty() && files < maxFiles) {
+            val entries = runCatching { fs.list(queue.removeFirst()) }.getOrDefault(emptyList())
+            for (e in entries) {
+                if (e.name.startsWith(".")) continue
+                if (e.isDir) {
+                    queue.addLast(e.path)
+                } else if (files >= maxFiles) {
+                    skipped = true
+                } else {
+                    files++
+                    val kind = categories.entries.firstOrNull { e.extension in it.value }?.key ?: "Other"
+                    kinds[kind] = (kinds[kind] ?: 0) + 1
+                }
+            }
+        }
+        return TidyCheck(
+            filesInFolders = files,
+            moreThan = skipped || queue.isNotEmpty(),
+            folders = folders,
+            hidden = hidden,
+            sortedBefore = sortedDirs > 0,
+            kinds = kinds.entries.sortedByDescending { it.value }.map { it.key to it.value },
+        )
+    }
+
     private fun uniqueName(dir: String, name: String, taken: Set<String>): String {
         val base = name.substringBeforeLast('.', name)
         val ext = name.substringAfterLast('.', "").let { if (it.isEmpty() || it == name) "" else ".$it" }
@@ -68,3 +108,16 @@ class RuleSorter(
         )
     }
 }
+
+/**
+ * What a folder Quick sort found nothing to move in holds. [kinds] counts files by kind,
+ * biggest first. [moreThan] is true when there were more files than were counted.
+ */
+data class TidyCheck(
+    val filesInFolders: Int,
+    val moreThan: Boolean,
+    val folders: Int,
+    val hidden: Int,
+    val sortedBefore: Boolean,
+    val kinds: List<Pair<String, Int>>,
+)

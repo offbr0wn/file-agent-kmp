@@ -243,6 +243,36 @@ class ComponentSnapshotTest {
     }
 
     @Test
+    fun chatAlreadyTidy() = snap("chat_already_tidy") { AlreadyTidyChat() }
+
+    @Test
+    fun chatAlreadyTidyDark() = snap("chat_already_tidy_dark", dark = true) { AlreadyTidyChat() }
+
+    @Composable
+    private fun AlreadyTidyChat() = Column(
+        Modifier.background(LocalSui.current.canvas).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        UserBubble("Quick sort Download")
+        AssistantText(
+            dev.fileagent.app.chat.ChatViewModel.tidyReply(
+                "Download",
+                dev.fileagent.rules.TidyCheck(
+                    filesInFolders = 148,
+                    moreThan = false,
+                    folders = 6,
+                    hidden = 0,
+                    sortedBefore = true,
+                    kinds = listOf("Images" to 92, "Documents" to 31, "Videos" to 17, "Other" to 8),
+                ),
+            ),
+            speak = {},
+            onReport = { _, _ -> },
+            onChoice = {},
+        )
+    }
+
+    @Test
     fun composerFolderChip() = snap("composer_folder_chip") {
         Composer(ChatState(chatPlaces = listOf("Download")), "Ask File Agent", onSend = { _, _ -> }, onFolders = {}, onSwitchModel = {})
     }

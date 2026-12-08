@@ -145,6 +145,37 @@ class FileAgentTest {
     }
 
     @Test
+    fun tidyCheckCountsWhatSitsInFolders() {
+        val fs = FakeFs(
+            listOf(
+                "Download/.nomedia",
+                "Download/Sorted/Images/a.jpg",
+                "Download/Sorted/Images/b.png",
+                "Download/Sorted/Documents/c.pdf",
+                "Download/Trips/Rome/d.jpg",
+                "Download/Trips/.hidden.jpg",
+            ),
+            dirs = listOf("Download", "Download/Sorted", "Download/Trips"),
+        )
+        val check = RuleSorter(fs, minAgeMillis = 0).tidyCheck("Download")
+        assertEquals(4, check.filesInFolders)
+        assertEquals(3, check.folders) // Images, Documents (inside Sorted) and Trips
+        assertEquals(1, check.hidden)
+        assertTrue(check.sortedBefore)
+        assertEquals(listOf("Images" to 3, "Documents" to 1), check.kinds)
+        assertTrue(RuleSorter(fs, minAgeMillis = 0).plan("Download", 1).actions.none { it is PlannedAction.Move })
+    }
+
+    @Test
+    fun tidyCheckStopsCountingAtTheLimit() {
+        val fs = FakeFs((1..10).map { "Pics/Old/$it.jpg" }, dirs = listOf("Pics"))
+        val check = RuleSorter(fs, minAgeMillis = 0).tidyCheck("Pics", maxFiles = 4)
+        assertEquals(4, check.filesInFolders)
+        assertTrue(check.moreThan)
+        assertEquals(false, check.sortedBefore)
+    }
+
+    @Test
     fun chatSurvivesSaveAndRestore() = runTest {
         val fs = FakeFs(listOf("Download/cv.pdf"))
         val remembered = mutableListOf<String>()
