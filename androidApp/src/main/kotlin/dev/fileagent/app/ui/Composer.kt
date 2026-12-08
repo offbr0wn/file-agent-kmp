@@ -67,6 +67,8 @@ internal fun Composer(
     showPlaces: Boolean = true,
     /** Sits to the left of the message box, bottom-aligned (the round Files button in the chat). */
     leading: (@Composable () -> Unit)? = null,
+    /** Takes files another app shared out of the box. */
+    onClearShared: () -> Unit = {},
 ) {
     val c = LocalSui.current
     var text by remember { mutableStateOf("") }
@@ -81,7 +83,7 @@ internal fun Composer(
     fun send() {
         if (!ready) return
         onSend(text, images)
-        if (s.chatPlaces.isNotEmpty() && s.hasApiKey) {
+        if ((s.chatPlaces.isNotEmpty() || s.shared.isNotEmpty()) && s.hasApiKey) {
             text = ""
             images = emptyList()
         }
@@ -92,7 +94,16 @@ internal fun Composer(
         else -> stringResource(R.string.composer_places_more, s.chatPlaces.first(), s.chatPlaces.size - 1)
     }
     val shape = RoundedCornerShape(28.dp)
+    val sharing = s.shared.isNotEmpty() && s.sharedAsk == null
+    val sharedHint = if (sharing) stringResource(R.string.shared_ask_about, sharedNoun(s.shared)) else null
     Column(Modifier.fillMaxWidth().padding(start = SuiSpace.inner, end = SuiSpace.inner, bottom = SuiSpace.pad, top = 8.dp)) {
+        if (sharing) {
+            SharedQuickActions(
+                enabled = enabled && !s.sharedLoading,
+                onSend = { onSend(it, emptyList()) },
+                onDraft = { text = it },
+            )
+        }
         if (blind) {
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(SuiShape.row).background(c.brandLighter)
@@ -117,7 +128,11 @@ internal fun Composer(
             Box(m) {
                 if (text.isEmpty()) {
                     Text(
-                        if (images.isNotEmpty()) stringResource(R.string.composer_ask_about_the_picture) else placeholder,
+                        when {
+                            sharedHint != null -> sharedHint
+                            images.isNotEmpty() -> stringResource(R.string.composer_ask_about_the_picture)
+                            else -> placeholder
+                        },
                         style = SuiType.body,
                         color = c.textSoft,
                     )
@@ -138,7 +153,7 @@ internal fun Composer(
         val attach: @Composable () -> Unit = {
             Box(
                 Modifier.size(SuiSpace.tapSm).clip(CircleShape).border(1.dp, c.stroke, CircleShape)
-                    .clickable(enabled = enabled && images.size < 4, onClickLabel = stringResource(R.string.composer_add_a_picture)) {
+                    .clickable(enabled = enabled && images.size < 4 && !sharing, onClickLabel = stringResource(R.string.composer_add_a_picture)) {
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
                 contentAlignment = Alignment.Center,
@@ -183,6 +198,7 @@ internal fun Composer(
                 Modifier.weight(1f).clip(shape).background(c.card).border(1.dp, c.stroke, shape)
                     .padding(8.dp),
             ) {
+                if (sharing) SharedTray(s.shared, onClearShared)
                 if (images.isNotEmpty()) {
                     Row(
                         Modifier.padding(bottom = SuiSpace.inner).horizontalScroll(rememberScrollState()),

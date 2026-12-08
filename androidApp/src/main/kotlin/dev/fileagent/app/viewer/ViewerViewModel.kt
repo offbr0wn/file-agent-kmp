@@ -7,6 +7,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.MediaKind
+import dev.fileagent.app.data.IncomingFile
+import dev.fileagent.app.data.IncomingFiles
 import dev.fileagent.app.fileKind
 import dev.fileagent.app.mvi.MviViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -16,7 +18,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The built-in viewer: photos, video, audio, text and PDF, from the phone or a NAS. */
-class ViewerViewModel(private val repo: ViewerRepository, private val io: CoroutineDispatcher = Dispatchers.IO) :
+class ViewerViewModel(
+    private val repo: ViewerRepository,
+    private val incoming: IncomingFiles,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) :
     MviViewModel<ViewerState, ViewerIntent, ViewerEffect>(ViewerState()) {
     private var job: Job? = null
 
@@ -28,6 +34,13 @@ class ViewerViewModel(private val repo: ViewerRepository, private val io: Corout
                 setState { copy(viewing = null) }
             }
             is ViewerIntent.OpenWith -> sendEffect(ViewerEffect.OpenWith(intent.file))
+            is ViewerIntent.OpenExternal -> openExternal(intent.uri)
+            ViewerIntent.AskAbout -> current.viewing?.external?.let { f ->
+                job?.cancel()
+                setState { copy(viewing = null) }
+                sendEffect(ViewerEffect.AskAbout(f))
+            }
+            ViewerIntent.SaveCopy -> saveCopy()
         }
     }
 
@@ -56,6 +69,34 @@ class ViewerViewModel(private val repo: ViewerRepository, private val io: Corout
         }
     }
 
+    /** A file from another app: its name and size first, then a copy to show (or the file itself, when it's on the phone). */
+    private fun openExternal(uri: String) {
+        job?.cancel()
+        val bare = IncomingFile(uri, "")
+        setState { copy(viewing = Viewing(uri, "", MediaKind.Other, loading = true, external = bare)) }
+        job = viewModelScope.launch {
+            val f = withContext(io) { runCatching { incoming.describe(listOf(uri)).first() }.getOrDefault(bare) }
+            update(uri) { copy(name = f.name, kind = fileKind(f.name), external = f) }
+            val r = withContext(io) {
+                runCatching { incoming.viewCopy(f) { pct -> update(uri) { copy(percent = pct) } } }
+            }
+            update(uri) {
+                copy(file = r.getOrNull(), loading = false, percent = null, failed = r.isFailure, error = r.exceptionOrNull()?.message)
+            }
+        }
+    }
+
+    private fun saveCopy() {
+        val v = current.viewing ?: return
+        val f = v.external ?: return
+        if (v.saving || v.savedTo != null) return
+        update(v.path) { copy(saving = true, saveFailed = false) }
+        viewModelScope.launch {
+            val r = withContext(io) { runCatching { incoming.saveCopies(listOf(f)).first() } }
+            update(v.path) { copy(saving = false, savedTo = r.getOrNull()?.placePath ?: r.getOrNull()?.folder, saveFailed = r.isFailure) }
+        }
+    }
+
     /** Changes the open file only if it is still [path] (the user may have opened another). */
     private fun update(path: String, change: Viewing.() -> Viewing) = setState {
         val v = viewing
@@ -67,7 +108,10 @@ class ViewerViewModel(private val repo: ViewerRepository, private val io: Corout
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]!!
                 val graph = AppGraph.get(app)
-                ViewerViewModel(PlacesViewerRepository({ graph.placesFs() }, graph::localFileFor, app.cacheDir))
+                ViewerViewModel(
+                    PlacesViewerRepository({ graph.placesFs() }, graph::localFileFor, app.cacheDir),
+                    graph.incomingFiles,
+                )
             }
         }
     }

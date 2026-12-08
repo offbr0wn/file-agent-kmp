@@ -140,11 +140,13 @@ internal fun ChatShell(
     val canGoHome = s.items.isNotEmpty() && !s.busy
     fun goHome() = chat.onIntent(ChatIntent.NewChat)
     BackHandler(!drawer.isOpen && canGoHome) { goHome() }
+    // Files another app shared: Back takes them out of the box first.
+    BackHandler(!drawer.isOpen && s.shared.isNotEmpty() && s.sharedWorking == null) { chat.onIntent(ChatIntent.ClearShared) }
 
     // No folders yet: ask first. No AI key yet: open Settings (the key is optional for Quick sort).
     fun send(text: String, images: List<Uri>) {
         when {
-            s.chatPlaces.isEmpty() -> showFolders = true
+            s.chatPlaces.isEmpty() && s.shared.isEmpty() -> showFolders = true
             !s.hasApiKey -> chat.onIntent(ChatIntent.ShowSettings(true))
             else -> chat.onIntent(ChatIntent.Send(text, images))
         }
@@ -213,7 +215,11 @@ internal fun ChatShell(
             val density = LocalDensity.current
             var composerHeight by remember { mutableStateOf(0.dp) }
             Box(Modifier.weight(1f)) {
-                if (s.items.isEmpty() && !s.busy) {
+                if (s.sharedAsk != null) {
+                    SharedAsk(chat, s, bottom = composerHeight)
+                } else if (s.items.isEmpty() && !s.busy && s.shared.isNotEmpty()) {
+                    SharedIntro(s, bottom = composerHeight)
+                } else if (s.items.isEmpty() && !s.busy) {
                     Home(
                         chat,
                         s,
@@ -241,9 +247,10 @@ internal fun ChatShell(
                         onFolders = { showFolders = true },
                         onSwitchModel = ::switchToVision,
                         // Home already has the folder picker at the top.
-                        showPlaces = s.items.isNotEmpty() || s.busy,
+                        showPlaces = (s.items.isNotEmpty() || s.busy) && s.shared.isEmpty(),
                         // The Chat/Files pill shrinks to a round Files button beside the message box.
                         leading = { MainTabsButton { chat.onIntent(ChatIntent.ShowFiles(true)) } },
+                        onClearShared = { chat.onIntent(ChatIntent.ClearShared) },
                     )
                 }
             }

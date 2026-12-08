@@ -1,6 +1,7 @@
 package dev.fileagent.app.viewer
 
 import dev.fileagent.app.MediaKind
+import dev.fileagent.app.data.IncomingFile
 
 import java.io.File
 
@@ -21,6 +22,14 @@ data class Viewing(
     /** It couldn't be opened. [error] is the short reason, when there is one. */
     val failed: Boolean = false,
     val error: String? = null,
+    /** Set when another app opened it ("Open with"): then the viewer offers Ask about it and Save a copy. */
+    val external: IncomingFile? = null,
+    /** Save a copy is running. */
+    val saving: Boolean = false,
+    /** Where the saved copy went, as a place path. Null until saved. */
+    val savedTo: String? = null,
+    /** Save a copy didn't work. */
+    val saveFailed: Boolean = false,
 )
 
 /** What the built-in viewer shows: nothing, or one file over any screen. */
@@ -32,10 +41,22 @@ sealed interface ViewerIntent {
 
     data object Close : ViewerIntent
 
+    /** Shows a file another app sent with "Open with". [uri] is the link it sent. */
+    data class OpenExternal(val uri: String) : ViewerIntent
+
+    /** Starts a chat about the file another app sent. */
+    data object AskAbout : ViewerIntent
+
+    /** Copies the file another app sent into Download/From other apps. */
+    data object SaveCopy : ViewerIntent
+
     /** Hands the file to another app (gallery, player, PDF reader). */
     data class OpenWith(val file: File) : ViewerIntent
 }
 
 sealed interface ViewerEffect {
     data class OpenWith(val file: File) : ViewerEffect
+
+    /** Start a new chat with this file attached. */
+    data class AskAbout(val file: IncomingFile) : ViewerEffect
 }

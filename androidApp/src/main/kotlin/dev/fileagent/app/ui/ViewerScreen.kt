@@ -79,6 +79,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.fileagent.app.MediaKind
+import dev.fileagent.app.data.IncomingFile
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.foundation.border
 import dev.fileagent.app.R
 import dev.fileagent.app.viewer.ViewerEffect
 import dev.fileagent.app.viewer.ViewerIntent
@@ -96,13 +103,14 @@ val LocalFileViewer = compositionLocalOf<(String) -> Unit> { {} }
 
 /** Shows the viewer over whatever screen opened it, while a file is open. */
 @Composable
-fun ViewerRoute(vm: ViewerViewModel) {
+fun ViewerRoute(vm: ViewerViewModel, onAsk: (IncomingFile) -> Unit = {}) {
     val s by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(vm) {
         vm.effects.collect { effect ->
             when (effect) {
                 is ViewerEffect.OpenWith -> openWith(context, effect.file)
+                is ViewerEffect.AskAbout -> onAsk(effect.file)
             }
         }
     }
@@ -153,6 +161,24 @@ fun ViewerScreen(v: Viewing, onIntent: (ViewerIntent) -> Unit, mediaSource: (Str
                 }
             }
         }
+        // Opened from another app: say so, with its size.
+        v.external?.let { ext ->
+            Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+                Row(
+                    Modifier.clip(SuiShape.pill).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Info, null, tint = ViewerSoftWhite, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        ext.size?.let { stringResource(R.string.viewer_from_another_app_size, sizeLabel(it)) }
+                            ?: stringResource(R.string.viewer_from_another_app),
+                        style = SuiType.labelSm,
+                        color = ViewerSoftWhite,
+                    )
+                }
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val file = v.file
             when {
@@ -185,6 +211,60 @@ fun ViewerScreen(v: Viewing, onIntent: (ViewerIntent) -> Unit, mediaSource: (Str
                 }
             }
         }
+        if (v.external != null) ExternalBar(v, onIntent)
+    }
+}
+
+private val ViewerSoftWhite = Color(0xFFE6E6E6)
+
+/** Under a file from another app: start a chat about it, or keep a copy. */
+@Composable
+private fun ExternalBar(v: Viewing, onIntent: (ViewerIntent) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = SuiSpace.inner, end = SuiSpace.inner, top = SuiSpace.inner, bottom = SuiSpace.pad),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton(
+                stringResource(R.string.viewer_ask_about_it),
+                { onIntent(ViewerIntent.AskAbout) },
+                modifier = Modifier.weight(1f),
+                icon = Icons.Outlined.AutoAwesome,
+                primary = true,
+            )
+            val saved = v.savedTo != null
+            val label = when {
+                v.saving -> stringResource(R.string.viewer_saving_copy)
+                saved -> stringResource(R.string.viewer_saved_copy)
+                else -> stringResource(R.string.viewer_save_a_copy)
+            }
+            Row(
+                Modifier.weight(1f).height(SuiSpace.tap).clip(SuiShape.pill).border(1.dp, Color.White.copy(alpha = 0.35f), SuiShape.pill)
+                    .clickable(enabled = !v.saving && !saved, onClickLabel = label) { onIntent(ViewerIntent.SaveCopy) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                if (v.saving) {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                } else {
+                    Icon(if (saved) Icons.Outlined.Check else Icons.Outlined.Download, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(label, style = SuiType.label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        val note = when {
+            v.saveFailed -> stringResource(R.string.viewer_save_failed)
+            v.savedTo != null -> stringResource(R.string.viewer_saved_in, v.savedTo.substringBeforeLast('/').replace("/", " › "))
+            else -> stringResource(R.string.viewer_external_note)
+        }
+        Text(
+            note,
+            style = SuiType.labelSm,
+            color = if (v.saveFailed) Color(0xFFFFB184) else Color(0xFFB3B3B3),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

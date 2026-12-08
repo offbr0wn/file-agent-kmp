@@ -36,6 +36,9 @@ import dev.fileagent.app.bin.BinNote
 import dev.fileagent.app.bin.BinSource
 import dev.fileagent.app.bin.BinState
 import dev.fileagent.app.update.UpdateStep
+import dev.fileagent.app.MediaKind
+import dev.fileagent.app.data.IncomingFile
+import dev.fileagent.app.viewer.Viewing
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -474,5 +477,51 @@ class ComponentSnapshotTest {
     @Test
     fun planCardUnzipDark() = snap("plan_card_unzip_dark", dark = true) {
         PlanCard(ChatUi({}, { emptyList() }, { null }), unzipPlan, setOf(0), true, null, false, {})
+    }
+
+    private val sharedPhotos = listOf(
+        IncomingFile("content://x/1", "IMG_2041.jpg", 3_100_000, null, "WhatsApp/Media"),
+        IncomingFile("content://x/2", "IMG_2040.jpg", 2_800_000, null, "WhatsApp/Media"),
+        IncomingFile("content://x/3", "IMG_2033.jpg", 3_400_000, null, "WhatsApp/Media"),
+    )
+
+    private fun sharedChat(dark: Boolean = false) = snap(if (dark) "shared_chat_dark" else "shared_chat", dark) {
+        val s = ChatState(hasApiKey = true, shared = sharedPhotos)
+        Box(Modifier.height(700.dp)) {
+            SharedIntro(s, bottom = 0.dp)
+            Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
+                Composer(s, "Ask File Agent", onSend = { _, _ -> }, onFolders = {}, onSwitchModel = {})
+            }
+        }
+    }
+
+    @Test
+    fun sharedChatLight() = sharedChat()
+
+    @Test
+    fun sharedChatDark() = sharedChat(dark = true)
+
+    private fun sharedAsk(dark: Boolean = false) = snap(if (dark) "shared_ask_dark" else "shared_ask", dark) {
+        Box(Modifier.height(640.dp)) {
+            SharedAsk(ChatUi({}, { emptyList() }, { null }), ChatState(shared = sharedPhotos, sharedAsk = "Zip these"), bottom = 0.dp)
+        }
+    }
+
+    @Test
+    fun sharedAskLight() = sharedAsk()
+
+    @Test
+    fun sharedAskDark() = sharedAsk(dark = true)
+
+    @Test
+    fun viewerFromAnotherApp() = snap("viewer_from_another_app") {
+        val f = IncomingFile("content://x/1", "lease-2026.docx", 1_200_000)
+        Box(Modifier.height(640.dp)) {
+            ViewerScreen(
+                Viewing(f.uri, f.name, MediaKind.Other, java.io.File("/nope/lease-2026.docx"), external = f),
+                onIntent = {},
+                mediaSource = { null },
+            )
+        }
     }
 }

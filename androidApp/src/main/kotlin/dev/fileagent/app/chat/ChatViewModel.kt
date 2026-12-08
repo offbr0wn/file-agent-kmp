@@ -21,6 +21,8 @@ import dev.fileagent.app.ai.AiRepository
 import dev.fileagent.app.data.FileWorkRunner
 import dev.fileagent.app.data.PlacesRepository
 import dev.fileagent.app.data.UndoHistory
+import dev.fileagent.app.data.IncomingFile
+import dev.fileagent.app.data.IncomingFiles
 import dev.fileagent.app.mvi.MviViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +39,7 @@ class ChatViewModel(
     private val fileWork: FileWorkRunner,
     private val account: AccountRepository,
     private val ai: AiRepository,
+    private val incoming: IncomingFiles,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : MviViewModel<ChatState, ChatIntent, Nothing>(
     ChatState(
@@ -140,6 +143,9 @@ class ChatViewModel(
             is ChatIntent.AddPlace -> addPlace(intent.place)
             is ChatIntent.RemovePlace -> removePlace(intent.name)
             is ChatIntent.TestPlace -> testPlace(intent.place)
+            is ChatIntent.ShareIn -> shareIn(intent.uris)
+            ChatIntent.ClearShared -> setState { copy(shared = emptyList(), sharedAsk = null, sharedWorking = null, sharedFailed = false) }
+            is ChatIntent.ChooseShared -> chooseShared(intent.choice)
         }
     }
 
@@ -150,7 +156,7 @@ class ChatViewModel(
     fun localFileFor(placePath: String) = files.localFileFor(placePath)
 
     private fun send(text: String, images: List<android.net.Uri>) {
-        if ((text.isBlank() && images.isEmpty()) || current.busy) return
+        if ((text.isBlank() && images.isEmpty()) || current.busy || current.sharedLoading || current.sharedAsk != null) return
         val h = account.hosted.value
         if (current.provider == Provider.Hosted && h.signedUp && h.left <= 0) {
             // Out of File Agent AI messages: check once more (maybe just paid), else show how to get more.
@@ -168,6 +174,7 @@ class ChatViewModel(
     }
 
     private fun sendNow(text: String, images: List<android.net.Uri>) {
+        if (current.shared.isNotEmpty()) return sendShared(text)
         if (images.isEmpty()) {
             session.send(text, emptyList())
             return
@@ -176,6 +183,71 @@ class ChatViewModel(
             val paths = withContext(io) { images.mapNotNull { files.savePicture(it) } }
             session.send(text, paths)
         }
+    }
+
+    /** Files from another app: a fresh chat, with them waiting in the message box. */
+    private fun shareIn(uris: List<String>) {
+        if (uris.isEmpty()) return
+        session.newChat()
+        setState {
+            copy(
+                showFiles = false,
+                showSettings = false,
+                shared = uris.map { IncomingFile(it, "") },
+                sharedLoading = true,
+                sharedAsk = null,
+                sharedWorking = null,
+                sharedFailed = false,
+            )
+        }
+        viewModelScope.launch {
+            val found = withContext(io) { runCatching { incoming.describe(uris) }.getOrNull() }
+            setState { if (shared.map { it.uri } == uris) copy(shared = found ?: shared, sharedLoading = false) else this }
+        }
+    }
+
+    /** Files in the places go straight to the AI; any outside them wait for [SharedChoice]. */
+    private fun sendShared(text: String) {
+        val files = current.shared
+        if (files.all { it.placePath != null }) {
+            deliverShared(text, files)
+        } else {
+            setState { copy(sharedAsk = text, sharedFailed = false) }
+        }
+    }
+
+    private fun chooseShared(choice: SharedChoice) {
+        val text = current.sharedAsk ?: return
+        if (current.sharedWorking != null) return
+        val files = current.shared
+        setState { copy(sharedWorking = choice, sharedFailed = false) }
+        viewModelScope.launch {
+            val ready = withContext(io) {
+                runCatching {
+                    val added = if (choice == SharedChoice.AddFolder) incoming.addFolders(files) else files
+                    // Files whose folder can't be told (a cloud app's file, say) are copied either way.
+                    val outside = added.filter { it.placePath == null }
+                    val copies = if (outside.isEmpty()) emptyList() else incoming.saveCopies(outside)
+                    var next = 0
+                    added.map { if (it.placePath == null) copies[next++] else it }
+                }.getOrNull()
+            }
+            if (ready == null || ready.any { it.placePath == null }) {
+                setState { copy(sharedWorking = null, sharedFailed = true) }
+            } else {
+                deliverShared(text, ready)
+            }
+        }
+    }
+
+    /** Ticks the shared files' places for this chat and sends the message with them. */
+    private fun deliverShared(text: String, files: List<IncomingFile>) {
+        val paths = files.mapNotNull { it.placePath }
+        val needed = paths.map { it.substringBefore('/') }
+        val chatPlaces = (current.chatPlaces + needed).distinct()
+        if (chatPlaces != current.chatPlaces) session.setPlaces(chatPlaces)
+        setState { copy(shared = emptyList(), sharedAsk = null, sharedWorking = null, sharedFailed = false) }
+        session.send(text, emptyList(), paths)
     }
 
     private fun loadHomeStats() {
@@ -376,6 +448,7 @@ class ChatViewModel(
                     graph.fileWork,
                     graph.accountRepository,
                     graph.aiRepository,
+                    graph.incomingFiles,
                 )
             }
         }
