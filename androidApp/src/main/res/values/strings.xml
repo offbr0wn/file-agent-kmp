@@ -495,18 +495,22 @@
     <string name="welcome_make_it">Make it</string>
     <string name="welcome_yours">yours.</string>
     <string name="welcome_change_these_any_time_in">Change these any time in Settings.</string>
-    <string name="welcome_pick_your">Pick your</string>
-    <string name="welcome_ai">AI.</string>
-    <string name="welcome_quick_tidy_works_without_it">Quick tidy works without it. To chat, pick one.</string>
+    <string name="welcome_your_ai_is">Your AI is</string>
+    <string name="welcome_ready">ready.</string>
+    <string name="welcome_works_straight_away">It works straight away. You can change it later in Settings.</string>
     <string name="welcome_start_tidying">Start tidying</string>
-    <string name="welcome_skip_for_now">Skip for now</string>
+    <string name="welcome_no_account_needed">No account or payment needed to start.</string>
     <string name="welcome_file_agent_ai">File Agent AI</string>
-    <string name="welcome_25_free_messages_no_sign">25 free messages, no sign-in needed</string>
+    <string name="welcome_recommended">Recommended</string>
+    <string name="welcome_free_to_start">Free to start: 25 messages.\nNo sign-in, no key, nothing to set up.</string>
     <string name="welcome_your_own_key">Your own key</string>
+    <string name="welcome_my_own_api_key">My own API key</string>
+    <string name="welcome_i_have_my_own_api_key">I have my own API key</string>
+    <string name="welcome_advanced">Advanced</string>
     <string name="welcome_key_saved">%1$s key saved</string>
-    <string name="welcome_claude_openai_gemini_and_more">Claude, OpenAI, Gemini and more</string>
+    <string name="welcome_developer_key_note">For people with a developer key from Claude, OpenAI, Gemini and more.</string>
     <string name="welcome_on_this_phone">On this phone</string>
-    <string name="welcome_free_and_private_slower">Free and private, slower</string>
+    <string name="welcome_private_offline">Private, works without internet. Slower, 2.6 GB download.</string>
 
     <!-- ai -->
     <string name="ai_provider">Provider</string>
