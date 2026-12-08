@@ -83,25 +83,39 @@ class BinViewModel(
             forgetUndo(back)
             val folders = result.restored.map { parentOf(it) }.distinct()
             val note = BinNote.PutBack(result.restored.size, folders.singleOrNull()?.replace("/", " › "), result.failed.size)
-            finish(note)
+            finish(note, back)
         }
     }
 
     private fun delete(items: List<BinItem>, all: Boolean, intent: BinIntent) {
         if (items.isEmpty() || current.busy) return
-        setState { copy(busy = true, running = intent, note = null) }
+        // The rows go as the shredder starts, not once the disk work and a fresh read are done.
+        // Any file that can't be removed comes back with the read in finish().
+        setState { copy(busy = true, running = intent, note = null, groups = groups?.without(items), picked = emptySet()) }
         viewModelScope.launch {
             val failed = withContext(io) { store.deleteForGood(items) }
             val gone = items.filter { it !in failed.map { f -> f.first } }
             forgetUndo(gone)
             if (all && failed.isEmpty()) onBinEmptied()
-            finish(BinNote.Deleted(gone.size, failed.size))
+            finish(BinNote.Deleted(gone.size, failed.size), gone)
         }
     }
 
-    private suspend fun finish(note: BinNote) {
-        val items = withContext(io) { runCatching { store.list() }.getOrDefault(emptyList()) }
-        setState { copy(groups = group(items), picked = emptySet(), busy = false, running = null, note = note) }
+    /**
+     * The work is done: show the result straight away without the [left] files, then read the
+     * bins again in the background (a slow NAS can take seconds) to catch anything else.
+     */
+    private suspend fun finish(note: BinNote, left: List<BinItem>) {
+        setState { copy(groups = groups?.without(left), picked = emptySet(), busy = false, running = null, note = note) }
+        val read = reads
+        val items = withContext(io) { runCatching { store.list() }.getOrNull() } ?: return
+        if (read == reads) setState { copy(groups = group(items), picked = picked.filterTo(mutableSetOf()) { p -> items.any { it.placePath == p } }) }
+    }
+
+    private fun List<BinGroup>.without(items: List<BinItem>): List<BinGroup> {
+        if (items.isEmpty()) return this
+        val gone = items.toSet()
+        return mapNotNull { g -> g.copy(items = g.items.filterNot { it in gone }).takeIf { it.items.isNotEmpty() } }
     }
 
     /**
