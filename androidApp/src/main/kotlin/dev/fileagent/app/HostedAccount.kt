@@ -81,12 +81,21 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         JSONObject(text).getString("token").also { setToken(it) }
     }
 
-    suspend fun refresh(): HostedState = withContext(Dispatchers.IO) {
+    suspend fun refresh(): HostedState = refresh(retry = true)
+
+    private suspend fun refresh(retry: Boolean): HostedState = withContext(Dispatchers.IO) {
         val t = token
         if (t.isBlank()) return@withContext HostedState()
         val res = http.get("$SERVER/v1/account") { header("authorization", "Bearer $t") }
         val text = res.bodyAsText()
-        if (res.status.value == 401) return@withContext HostedState(signedUp = true, error = "This account key isn't valid.")
+        if (res.status.value == 401) {
+            // The server no longer knows this key (deleted on the web page, or a stale key).
+            // Keeping it would make every sign-in fail with "Sign in again", so start afresh.
+            forgetKey()
+            if (!retry) return@withContext HostedState()
+            ensure()
+            return@withContext refresh(retry = false)
+        }
         if (!res.status.isSuccess()) error(message(text) ?: "Can't reach File Agent AI")
         val o = JSONObject(text)
         HostedState(
@@ -141,6 +150,12 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         if (!res.status.isSuccess()) error(message(text) ?: "That code didn't work. Try again.")
         JSONObject(text).optString("token").takeIf { it.startsWith("fa_") }?.let { setToken(it) }
         prefs.edit().putString(EMAIL_KEY, email.trim().lowercase()).apply()
+    }
+
+    /** Drops a key the server no longer accepts, so a fresh private account can be made. */
+    private fun forgetKey() {
+        sessionToken = ""
+        prefs.edit().remove(KEY).remove(EMAIL_KEY).remove(PLAY_KEY).apply()
     }
 
     /** Signs this phone out. The account, Plus and backup stay for when you sign in again. */
