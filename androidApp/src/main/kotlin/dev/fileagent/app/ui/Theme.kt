@@ -93,19 +93,19 @@ data class SuiColors(
     val segmentOn: Color,
 )
 
-// Light also uses plain neutral greys (no blue tint). Nothing is pure white, so it doesn't glare (2026-12-05).
+// Light: white cards on a near-white page (2026-12-08, less grey). The page stays a touch off-white so it does not glare.
 val SuiLight = SuiColors(
-    page = Color(0xFFE3E3E3), card = Color(0xFFF3F3F3), tile = Color(0xFFD8D8D8),
-    canvas = Color(0xFFE3E3E3), recess = Color(0xFFD4D4D4), strong = Color(0xFF1A1A1A),
+    page = Color(0xFFF6F6F4), card = Color(0xFFFFFFFF), tile = Color(0xFFECECEA),
+    canvas = Color(0xFFF6F6F4), recess = Color(0xFFE6E6E4), strong = Color(0xFF1A1A1A),
     onStrong = Color(0xFFFFFFFF), primary = Color(0xFFD9570A), brand = Color(0xFFE5620F),
-    brandLighter = Color(0xFFFFF0E6), brandDark = Color(0xFF8A3207), sidebar = Color(0xFFE3E3E3),
-    sidebarItem = Color(0xFFF3F3F3), text = Color(0xFF1A1A1A), textSub = Color(0xFF5C5C5C),
-    textSoft = Color(0xFF5E5E5E), stroke = Color(0xFFCCCCCC), accent = Color(0xFF335CFF),
+    brandLighter = Color(0xFFFFF0E6), brandDark = Color(0xFF8A3207), sidebar = Color(0xFFF6F6F4),
+    sidebarItem = Color(0xFFFFFFFF), text = Color(0xFF1A1A1A), textSub = Color(0xFF5C5C5C),
+    textSoft = Color(0xFF5E5E5E), stroke = Color(0xFFDEDEDC), accent = Color(0xFF335CFF),
     successLighter = Color(0xFFE3F7EC), successDark = Color(0xFF0B4627),
     errorLighter = Color(0xFFFFEBEC), errorDark = Color(0xFF8B1822),
     infoLighter = Color(0xFFEBF1FF), infoDark = Color(0xFF182F8B),
-    cardEdge = Color(0xFFD0D0D0),
-    segmentOn = Color(0xFFF3F3F3),
+    cardEdge = Color(0xFFE2E2E0),
+    segmentOn = Color(0xFFFFFFFF),
 )
 
 // Dark uses plain neutral greys (no blue tint), as chosen for the app.
