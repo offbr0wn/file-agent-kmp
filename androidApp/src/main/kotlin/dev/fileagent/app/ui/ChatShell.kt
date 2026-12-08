@@ -135,9 +135,11 @@ internal fun ChatShell(
     }
 
     BackHandler(drawer.isOpen) { close() }
-    // Back in a chat goes to the chat home first, like the side menu's New chat, instead of
-    // leaving the app. While the AI is still working the chat can't be left, so Back works as usual.
-    BackHandler(!drawer.isOpen && s.items.isNotEmpty() && !s.busy) { chat.onIntent(ChatIntent.NewChat) }
+    // Home is the empty chat screen. Back, the logo in the top bar and the logo in the side menu all
+    // go there. While the AI is still working the chat can't be left, so Back works as usual.
+    val canGoHome = s.items.isNotEmpty() && !s.busy
+    fun goHome() = chat.onIntent(ChatIntent.NewChat)
+    BackHandler(!drawer.isOpen && canGoHome) { goHome() }
 
     // No folders yet: ask first. No AI key yet: open Settings (the key is optional for Quick sort).
     fun send(text: String, images: List<Uri>) {
@@ -168,6 +170,10 @@ internal fun ChatShell(
             ) {
                 Sidebar(
                     s,
+                    onHome = {
+                        if (canGoHome) goHome()
+                        close()
+                    },
                     onNew = {
                         chat.onIntent(ChatIntent.NewChat)
                         close()
@@ -194,6 +200,7 @@ internal fun ChatShell(
             TopBar(
                 title = if (s.items.isEmpty()) "" else s.title,
                 onMenu = { scope.launch { drawer.open() } },
+                onHome = ::goHome.takeIf { canGoHome },
                 // Nothing to rename on the empty home screen.
                 onRename = { renaming = true }.takeIf { s.chatId != null && s.items.isNotEmpty() },
                 usage = if (s.provider == dev.fileagent.app.Provider.Hosted && account.state.hosted.signedUp) {
@@ -289,12 +296,19 @@ private fun RenameChatBox(start: String, onClose: () -> Unit, onSave: (String) -
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Sidebar(s: ChatState, onNew: () -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit, onSettings: () -> Unit) {
+private fun Sidebar(s: ChatState, onHome: () -> Unit, onNew: () -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit, onSettings: () -> Unit) {
     val c = LocalSui.current
     var confirm by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxHeight().safeDrawingPadding().padding(horizontal = SuiSpace.inner, vertical = 8.dp)) {
-        Row(Modifier.padding(SuiSpace.inner), verticalAlignment = Alignment.CenterVertically) {
+        // The logo goes Home, like the one in the top bar.
+        val homeLabel = stringResource(R.string.chat_go_home)
+        Row(
+            Modifier.fillMaxWidth().clip(SuiShape.row).clickable(onClickLabel = homeLabel, onClick = onHome)
+                .semantics { contentDescription = homeLabel }
+                .padding(SuiSpace.inner),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Image(
                 painterResource(R.drawable.ic_logo),
                 contentDescription = null,
@@ -386,19 +400,41 @@ internal fun IconButton(icon: ImageVector, label: String, enabled: Boolean = tru
     ) { Icon(icon, contentDescription = label, tint = if (enabled) c.textSub else c.textSoft, modifier = Modifier.size(22.dp)) }
 }
 
+/**
+ * Menu, the app logo (tap: back to Home; [onHome] is null on Home itself), the chat's name,
+ * messages left and the Rename pen.
+ */
 @Composable
-private fun TopBar(title: String, onMenu: () -> Unit, onRename: (() -> Unit)?, usage: (@Composable () -> Unit)? = null) {
+internal fun TopBar(
+    title: String,
+    onMenu: () -> Unit,
+    onHome: (() -> Unit)?,
+    onRename: (() -> Unit)?,
+    usage: (@Composable () -> Unit)? = null,
+) {
     val c = LocalSui.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(Icons.Outlined.Menu, stringResource(R.string.chat_open_chats), onClick = onMenu)
+        val homeLabel = stringResource(R.string.chat_go_home)
+        Box(
+            Modifier.size(SuiSpace.tap).clip(CircleShape)
+                .clickable(enabled = onHome != null, onClickLabel = homeLabel) { onHome?.invoke() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_logo),
+                contentDescription = homeLabel.takeIf { onHome != null },
+                tint = Color.Unspecified,
+                modifier = Modifier.size(30.dp),
+            )
+        }
         Text(
             title,
             style = SuiType.label,
             color = c.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
         )
         usage?.invoke()
         // The pen renames the open chat. New chat lives in the side menu.

@@ -67,6 +67,16 @@ class ComponentSnapshotTest {
     }
 
     @Test
+    fun chatTopBar() = snap("chat_top_bar") {
+        TopBar("Clean up my Downloads", onMenu = {}, onHome = {}, onRename = {})
+    }
+
+    @Test
+    fun chatTopBarDark() = snap("chat_top_bar_dark", dark = true) {
+        TopBar("Clean up my Downloads", onMenu = {}, onHome = {}, onRename = {})
+    }
+
+    @Test
     fun fontPicker() = snap("font_picker") { FontPicker(AppFont.Original, onPick = {}) }
 
     @Test
