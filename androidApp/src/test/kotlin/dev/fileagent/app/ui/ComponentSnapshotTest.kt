@@ -100,6 +100,22 @@ class ComponentSnapshotTest {
         BoldAccess(granted = true, onGrant = {}, step = 2)
     }
 
+    private val planPrices = mapOf(dev.fileagent.app.Product.Plus to "£4.99", dev.fileagent.app.Product.TopUp to "£2.99")
+
+    @Test
+    fun planPanel() = snap("plan_panel") {
+        Box(Modifier.padding(24.dp)) {
+            PlanPanel(HostedState(signedUp = true, monthlyLeft = 25), planPrices, payNote = null, canBuy = true, onIntent = {})
+        }
+    }
+
+    @Test
+    fun planPanelDark() = snap("plan_panel_dark", dark = true) {
+        Box(Modifier.padding(24.dp)) {
+            PlanPanel(HostedState(signedUp = true, monthlyLeft = 9), planPrices, payNote = null, canBuy = true, onIntent = {})
+        }
+    }
+
     private fun backupUi(backup: BackupState) =
         AccountUi(AccountState(hosted = HostedState(signedUp = true, signedIn = true), backup = backup), onIntent = {})
 

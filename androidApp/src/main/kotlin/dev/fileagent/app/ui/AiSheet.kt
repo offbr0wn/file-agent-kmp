@@ -130,14 +130,14 @@ internal fun KeySheet(ai: AiUi, account: AccountUi, start: Provider? = null, onC
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.settings_ai), style = SuiType.title, color = c.text)
-                Text(stringResource(R.string.ai_pick_how_file_agent_thinks), style = SuiType.bodySm, color = c.textSoft)
+                Text(stringResource(R.string.ai_choose_what_powers), style = SuiType.bodySm, color = c.textSoft)
             }
             // Three ways to get AI: ours (paid), your own key, or on the phone.
             Column {
                 AiChoice(
                     Icons.Outlined.AutoAwesome,
                     stringResource(R.string.welcome_file_agent_ai),
-                    stringResource(R.string.ai_no_setup_monthly_plan_or),
+                    stringResource(R.string.ai_ready_to_use_no_setup),
                     provider == Provider.Hosted,
                 ) {
                     provider = Provider.Hosted
@@ -423,15 +423,12 @@ internal fun AiChoice(icon: ImageVector, title: String, meta: String, on: Boolea
     )
 }
 
-/** File Agent AI: messages left, the plan and top-up, and the account backup. */
+/** File Agent AI: sets the account up, then shows [PlanPanel]. */
 @Composable
 private fun HostedPanel(account: AccountUi) {
     val c = LocalSui.current
     val h = account.state.hosted
     val ctx = LocalContext.current
-    var restore by remember { mutableStateOf(false) }
-    var restoreKey by remember { mutableStateOf("") }
-    var problem by remember { mutableStateOf<String?>(null) }
     // Coming back from the payment page: load the new balance.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -458,97 +455,9 @@ private fun HostedPanel(account: AccountUi) {
                 Text(stringResource(R.string.ai_setting_up), style = SuiType.label, color = c.textSub)
             }
             h.error != null && !h.signedUp -> Text(h.error, style = SuiType.bodySm, color = c.errorDark)
-            else -> Column(
-                Modifier.fillMaxWidth().clip(SuiShape.card).background(c.tile).padding(SuiSpace.pad),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                BoldHeadline(
-                    pluralStringResource(R.plurals.ai_messages, h.left, h.left),
-                    stringResource(R.string.ai_left),
-                    size = 34,
-                )
-                if (h.plan == HostedPlan.Plus) {
-                    val until = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(h.planUntil * 1000))
-                    Text(stringResource(R.string.ai_plus_renews, until), style = SuiType.labelSm, color = c.successDark)
-                }
-                h.error?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
-            }
-        }
-        if (h.signedUp) {
-            val prices = account.state.prices
-            val activity = ctx.findActivity()
-            // Not signed in: the buttons open sign-in first (buying needs an account).
+            // Not signed in: the button opens sign-in first (buying needs an account).
             // Always tappable: a tap opens sign-in, the payment, or says why it can't (never nothing).
-            val canPlus = activity != null
-            val canTop = activity != null
-            if (h.plan != HostedPlan.Plus) {
-                OrangePanel {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            stringResource(R.string.ai_plus),
-                            style = TextStyle(fontFamily = SuiType.family, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold),
-                            color = Ink,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            prices[dev.fileagent.app.Product.Plus]?.let {
-                                stringResource(R.string.ai_month, it)
-                            } ?: "",
-                            style = TextStyle(fontFamily = SuiType.family, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold),
-                            color = Ink,
-                        )
-                    }
-                    listOf(
-                        stringResource(R.string.ai_messages_every_month, h.planMessages),
-                        stringResource(R.string.ai_cloud_backup_of_your_chats),
-                        stringResource(R.string.ai_cancel_any_time),
-                    ).forEach {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Check, null, tint = Ink, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text(it, style = SuiType.label, color = Ink)
-                        }
-                    }
-                    InkButton(stringResource(R.string.settings_get_plus), {
-                        account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus))
-                    }, enabled = canPlus)
-                }
-            }
-            PillButton(
-                prices[dev.fileagent.app.Product.TopUp]?.let { stringResource(R.string.ai_top_up_for, it, h.packMessages) }
-                    ?: stringResource(R.string.ai_top_up, h.packMessages),
-                { account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.TopUp)) },
-                Modifier.fillMaxWidth(),
-                enabled = canTop,
-            )
-            Text(stringResource(R.string.ai_top_ups_never_expire_one), style = SuiType.bodySm, color = c.textSoft)
-            account.state.payNote?.let { Text(it, style = SuiType.bodySm, color = c.textSub) }
-
-            // Backup, so a reinstall or a new phone keeps what was paid for.
-            Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                PillButton(stringResource(R.string.ai_copy_account_key), {
-                    account.onIntent(AccountIntent.CopyAccountKey)
-                }, small = true)
-                PillButton(stringResource(R.string.ai_restore), { restore = !restore }, small = true)
-            }
-            Text(stringResource(R.string.ai_save_your_account_key_you), style = SuiType.bodySm, color = c.textSoft)
-            if (restore) {
-                Field(restoreKey, {
-                    restoreKey = it
-                    problem = null
-                }, stringResource(R.string.ai_paste_account_key), secret = true)
-                problem?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
-                PillButton(
-                    stringResource(R.string.ai_restore_account),
-                    {
-                        problem = AccountViewModel.keyProblem(restoreKey)
-                        if (problem == null) account.onIntent(AccountIntent.RestoreKey(restoreKey))
-                        if (problem == null) restore = false
-                    },
-                    Modifier.fillMaxWidth(),
-                    enabled = restoreKey.isNotBlank(),
-                )
-            }
+            else -> PlanPanel(h, account.state.prices, account.state.payNote, canBuy = ctx.findActivity() != null, onIntent = account.onIntent)
         }
     }
 }
