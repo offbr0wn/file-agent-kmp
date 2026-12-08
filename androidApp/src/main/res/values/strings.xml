@@ -385,7 +385,7 @@
     <string name="settings_bringing_back_chats">Bringing back your chats…</string>
     <string name="settings_turning_off">Turning off…</string>
     <string name="settings_last_backup">Last backup: %1$s</string>
-    <string name="settings_of"> · %1$s of %2$s</string>
+    <string name="settings_of">\u0020· %1$s of %2$s</string>
     <string name="settings_back_up_now">Back up now</string>
     <string name="settings_turn_off">Turn off</string>
     <string name="settings_restore_from_cloud">Restore from cloud</string>

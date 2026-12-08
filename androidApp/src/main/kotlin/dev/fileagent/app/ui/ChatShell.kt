@@ -641,7 +641,7 @@ internal fun QuickSortRow(title: String, detail: String, onQuick: () -> Unit) {
             Text(
                 detail,
                 style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
-                color = Ink.copy(alpha = 0.78f),
+                color = Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -264,13 +264,13 @@ internal fun PlanCard(
                         Text(
                             stringResource(R.string.plan_keeps_going),
                             style = SuiType.bodySm,
-                            color = Ink.copy(alpha = 0.8f),
+                            color = Ink,
                             modifier = Modifier.weight(1f),
                         )
                         InkTextButton(stringResource(R.string.plan_stop), { chat.onIntent(ChatIntent.StopApply) })
                     }
                 } else {
-                    Text(stringResource(R.string.plan_keep_the_app_open_until), style = SuiType.bodySm, color = Ink.copy(alpha = 0.8f))
+                    Text(stringResource(R.string.plan_keep_the_app_open_until), style = SuiType.bodySm, color = Ink)
                 }
             } else {
                 InkButton(
@@ -307,7 +307,7 @@ internal fun PlanCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InkTextButton(stringResource(R.string.plan_not_now), { chat.onIntent(ChatIntent.DiscardPlan) })
                     Spacer(Modifier.weight(1f))
-                    Text(stringResource(R.string.plan_undo_any_time), style = SuiType.bodySm, color = Ink.copy(alpha = 0.75f))
+                    Text(stringResource(R.string.plan_undo_any_time), style = SuiType.bodySm, color = Ink)
                 }
             }
         }
