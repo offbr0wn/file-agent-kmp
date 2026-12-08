@@ -241,6 +241,7 @@ class ChatViewModel(
                 if (result.failures.isNotEmpty()) append(", ${result.failures.size} failed: $why")
             }
             session.planDone(ChatStatus.Applied, msg, result.batch.appliedAtMillis.takeIf { result.batch.changesFiles })
+            untickMoved(result.batch.done)
             setState { copy(applying = null) }
             msg
         }
@@ -310,6 +311,24 @@ class ChatViewModel(
             val note = if (problems.isEmpty()) "Undid it" else "Undid it, ${problems.size} stuck"
             session.addNote(note)
             note
+        }
+    }
+
+    /**
+     * Files that were moved or binned leave the ticks of the picture grids they were picked in,
+     * so the grid's "Move to bin" bar goes away instead of offering to bin them again.
+     */
+    private fun untickMoved(done: List<PlannedAction>) {
+        val gone = done.mapNotNull {
+            when (it) {
+                is PlannedAction.Move -> it.from
+                is PlannedAction.Delete -> it.path
+                else -> null
+            }
+        }.toSet()
+        if (gone.isEmpty()) return
+        session.state.value.items.forEachIndexed { i, item ->
+            if (item.kind == ChatKind.Files && item.picked.any { it in gone }) session.setPicked(i, item.picked.filterNot { it in gone })
         }
     }
 
