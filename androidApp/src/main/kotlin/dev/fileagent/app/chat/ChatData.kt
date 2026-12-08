@@ -15,6 +15,7 @@ import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.RunState
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.rules.RuleSorter
+import dev.fileagent.rules.TidyCheck
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -44,7 +45,8 @@ interface ChatSession {
 
     fun setPicked(index: Int, picked: List<String>)
 
-    fun showQuickPlan(request: String, plan: Plan)
+    /** [tidy] is the reply shown when the plan moves nothing, saying why the folder is already tidy. */
+    fun showQuickPlan(request: String, plan: Plan, tidy: String? = null)
 
     fun addNote(note: String)
 }
@@ -72,7 +74,7 @@ class RunnerSession(private val runner: AgentRunner) : ChatSession {
 
     override fun setPicked(index: Int, picked: List<String>) = runner.setPicked(index, picked)
 
-    override fun showQuickPlan(request: String, plan: Plan) = runner.showQuickPlan(request, plan)
+    override fun showQuickPlan(request: String, plan: Plan, tidy: String?) = runner.showQuickPlan(request, plan, tidy)
 
     override fun addNote(note: String) = runner.addNote(note)
 }
@@ -89,6 +91,9 @@ interface ChatFiles {
 
     /** [place] is a place name or a folder inside one ("Downloads/Old"). */
     fun quickSortPlan(place: String): Plan?
+
+    /** What [place] holds, to explain why Quick sort found nothing to move. */
+    fun tidyCheck(place: String): TidyCheck?
 
     /** Counts for the home screen, from the files right inside [place]. Null when it can't be read. */
     fun homeStats(place: String): HomeStats?
@@ -113,6 +118,10 @@ class GraphChatFiles(private val app: Application, private val graph: AppGraph) 
 
     override fun quickSortPlan(place: String) = runCatching {
         RuleSorter(graph.placesFs(listOf(place.substringBefore('/'))), minAgeMillis = 0).plan(place, System.currentTimeMillis())
+    }.getOrNull()
+
+    override fun tidyCheck(place: String) = runCatching {
+        RuleSorter(graph.placesFs(listOf(place.substringBefore('/'))), minAgeMillis = 0).tidyCheck(place)
     }.getOrNull()
 
     override fun homeStats(place: String) = runCatching {
