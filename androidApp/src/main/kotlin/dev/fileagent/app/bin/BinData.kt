@@ -46,18 +46,16 @@ interface BinStore {
 /** Reads and changes the "FileAgent Bin" folder at the top of each place. */
 class PlacesBinStore(private val places: () -> Map<String, RootBackend>) : BinStore {
 
-    override fun list(): List<BinItem> = places().flatMap { (place, b) ->
-        runCatching {
-            if (!b.exists(BIN_FOLDER)) return@runCatching emptyList()
-            b.list(BIN_FOLDER).filter { it.isDir }.flatMap { batch ->
-                val at = batch.name.toLongOrNull() ?: return@flatMap emptyList()
-                val prefix = "$BIN_FOLDER/${batch.name}/"
-                files(b, batch.path).map { f ->
-                    BinItem(place, f.path, f.path.removePrefix(prefix), f.sizeBytes, at)
-                }
+    override fun list(): List<BinItem> = eachPlace(places().entries.toList()) { (place, b) ->
+        if (!b.exists(BIN_FOLDER)) return@eachPlace emptyList()
+        b.list(BIN_FOLDER).filter { it.isDir }.flatMap { batch ->
+            val at = batch.name.toLongOrNull() ?: return@flatMap emptyList()
+            val prefix = "$BIN_FOLDER/${batch.name}/"
+            files(b, batch.path).map { f ->
+                BinItem(place, f.path, f.path.removePrefix(prefix), f.sizeBytes, at)
             }
-        }.getOrDefault(emptyList()) // a NAS that is off: its bin just isn't shown
-    }.sortedWith(compareByDescending<BinItem> { it.deletedAtMillis }.thenBy { it.originalPath.lowercase() })
+        }
+    }.flatten().sortedWith(compareByDescending<BinItem> { it.deletedAtMillis }.thenBy { it.originalPath.lowercase() })
 
     private fun files(b: RootBackend, path: String): List<dev.fileagent.fs.FileEntry> = b.list(path).flatMap {
         if (it.isDir) files(b, it.path) else listOf(it)
@@ -141,20 +139,14 @@ class PlacesBin(private val graph: AppGraph) : Bin {
     }
 
     override fun count(): Pair<Int, Long> {
-        var files = 0
-        var bytes = 0L
-        fun walk(b: RootBackend, path: String) {
-            b.list(path).forEach { e ->
-                if (e.isDir) {
-                    walk(b, e.path)
-                } else {
-                    files++
-                    bytes += e.sizeBytes
-                }
-            }
+        fun walk(b: RootBackend, path: String): Pair<Int, Long> = b.list(path).fold(0 to 0L) { (n, size), e ->
+            if (e.isDir) walk(b, e.path).let { (n2, s2) -> n + n2 to size + s2 } else n + 1 to size + e.sizeBytes
         }
-        forEachBin { walk(it, BIN_FOLDER) }
-        return files to bytes
+        val counts = eachPlace(graph.loadPlaces()) { p ->
+            val b = graph.backendFor(p)
+            if (b.exists(BIN_FOLDER)) listOf(walk(b, BIN_FOLDER)) else emptyList()
+        }.flatten()
+        return counts.sumOf { it.first } to counts.sumOf { it.second }
     }
 
     override fun empty() = forEachBin { it.delete(BIN_FOLDER) }
@@ -164,6 +156,31 @@ class PlacesBin(private val graph: AppGraph) : Bin {
         forEachBin { b ->
             b.list(BIN_FOLDER).filter { it.isDir && (it.name.toLongOrNull() ?: Long.MAX_VALUE) < cutoff }
                 .forEach { runCatching { b.delete(it.path) } }
+        }
+    }
+}
+
+/** How long the bin waits for one saved folder (a NAS that is off or slow) before showing the rest. */
+internal const val PLACE_LIMIT_MS = 8_000L
+
+private val placeReaders = java.util.concurrent.Executors.newCachedThreadPool { r ->
+    Thread(r, "bin-reader").apply { isDaemon = true }
+}
+
+/**
+ * Runs [read] for every place at the same time and returns what came back within [limitMs].
+ * A place that fails, or is still going at the limit (a NAS that is off), counts as empty,
+ * so one slow folder never keeps the phone's own bins from showing.
+ */
+internal fun <P, T> eachPlace(places: List<P>, limitMs: Long = PLACE_LIMIT_MS, read: (P) -> List<T>): List<List<T>> {
+    val jobs = places.map { p -> placeReaders.submit(java.util.concurrent.Callable { read(p) }) }
+    val deadline = System.nanoTime() + limitMs * 1_000_000
+    return jobs.map { job ->
+        try {
+            job.get((deadline - System.nanoTime()).coerceAtLeast(0), java.util.concurrent.TimeUnit.NANOSECONDS)
+        } catch (e: Exception) {
+            job.cancel(true)
+            emptyList()
         }
     }
 }

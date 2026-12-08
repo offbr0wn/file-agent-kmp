@@ -275,6 +275,37 @@ object Smb {
 
     fun client(): SMBClient = SMBClient(config)
 
+    /** A NAS on the network answers in well under a second; one that is off or out of reach never does. */
+    private const val PROBE_MS = 3_000
+
+    /** After a failed probe, every call to that NAS fails straight away for this long. */
+    private const val DOWN_MS = 30_000L
+
+    /** Host -> when it last failed to answer. */
+    private val down = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * Throws quickly when [host] can't be reached, instead of letting smbj wait 20 seconds per try.
+     * A NAS that is off would otherwise hold up every screen that reads the saved folders.
+     */
+    fun checkReachable(host: String, now: Long = System.currentTimeMillis()) {
+        down[host]?.let { at ->
+            if (now - at < DOWN_MS) throw IOException("$host is not answering")
+            down.remove(host, at)
+        }
+        try {
+            java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, 445), PROBE_MS) }
+        } catch (e: IOException) {
+            down[host] = now
+            throw IOException("$host is not answering", e)
+        }
+    }
+
+    /** The NAS answered (or was signed in to again): stop treating it as down. */
+    fun markUp(host: String) {
+        down.remove(host)
+    }
+
     /**
      * Login details. A blank user signs in as guest.
      * "WORKGROUP\\name" and "name@domain" set the domain.
@@ -311,6 +342,7 @@ class SmbFileSystem(
         share?.takeIf { runCatching { it.isConnected && it.treeConnect.session.connection.isConnected }.getOrDefault(false) }
             ?.let { return it }
         share = null
+        Smb.checkReachable(host)
         val connection = client.connect(host)
         val session = connection.authenticate(Smb.auth(user, password, domain))
         return (session.connectShare(shareName) as DiskShare).also { share = it }

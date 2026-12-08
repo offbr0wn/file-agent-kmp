@@ -30,8 +30,9 @@ class BinViewModelTest {
         val putBack = mutableListOf<BinItem>()
         val deleted = mutableListOf<BinItem>()
         var failNext = false
+        var listFails = false
 
-        override fun list() = items
+        override fun list() = if (listFails) throw IllegalStateException("can't read") else items
 
         override fun putBack(items: List<BinItem>): PutBackResult {
             if (failNext) return PutBackResult(emptyList(), items.map { it to "busy" })
@@ -173,5 +174,22 @@ class BinViewModelTest {
         send(BinIntent.Load)
         assertTrue(state.picked.isEmpty())
         assertNull(state.note)
+    }
+
+    @Test
+    fun aBinThatCannotBeReadShowsEmptyNotLoadingForEver() {
+        send(BinIntent.Close)
+        store.listFails = true
+        send(BinIntent.Load)
+        assertEquals(emptyList<BinGroup>(), state.groups)
+    }
+
+    @Test
+    fun aReadThatFinishesAfterCloseIsDropped() {
+        send(BinIntent.Close)
+        vm.onIntent(BinIntent.Load) // still reading…
+        vm.onIntent(BinIntent.Close) // …when the screen closes
+        scope.advanceUntilIdle()
+        assertNull(state.groups)
     }
 }
