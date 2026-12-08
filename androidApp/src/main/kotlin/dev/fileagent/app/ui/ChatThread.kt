@@ -965,6 +965,8 @@ private fun ErrorButton(label: String, onClick: () -> Unit, filled: Boolean = fa
 internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null, onUndo: (() -> Unit)? = null) {
     val c = LocalSui.current
     var confirm by remember { mutableStateOf(false) }
+    // Emptying a big bin takes a moment: show it running from the tap until the card goes.
+    var emptying by remember { mutableStateOf(false) }
     val (icon, tint) = when {
         "failed" in text -> Icons.Outlined.Close to c.errorDark
         text.startsWith("Applied") || text.startsWith("Moved") || text.startsWith("Renamed") || "in bin" in text -> Icons.Outlined.Check to c.successDark
@@ -1002,9 +1004,14 @@ internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null, onUndo: (()
             ) {
                 Text(stringResource(R.string.chat_space_you_can_free), style = SuiType.label, color = c.text)
                 Text(stringResource(R.string.chat_the_bin_clears_itself_in), style = SuiType.bodySm, color = c.textSoft)
-                PillButton(stringResource(R.string.chat_delete_for_good), {
-                    confirm = true
-                }, Modifier.fillMaxWidth(), icon = Icons.Outlined.DeleteOutline, danger = true)
+                PillButton(
+                    stringResource(if (emptying) R.string.bin_deleting else R.string.chat_delete_for_good),
+                    { confirm = true },
+                    Modifier.fillMaxWidth(),
+                    icon = Icons.Outlined.DeleteOutline,
+                    danger = true,
+                    loading = emptying,
+                )
             }
         }
     }
@@ -1016,6 +1023,7 @@ internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null, onUndo: (()
             text = { Text(stringResource(R.string.chat_empties_the_bin_you_can), style = SuiType.body, color = c.textSub) },
             confirmButton = {
                 PillButton(stringResource(R.string.model_delete), {
+                    emptying = true
                     onEmptyBin()
                     confirm = false
                 }, primary = true, small = true)

@@ -192,4 +192,15 @@ class BinViewModelTest {
         scope.advanceUntilIdle()
         assertNull(state.groups)
     }
+
+    @Test
+    fun deletedRowsGoAsSoonAsDeleteForGoodIsTapped() {
+        vm.onIntent(BinIntent.Toggle(invoice))
+        vm.onIntent(BinIntent.DeletePicked) // disk work not run yet
+        assertTrue(state.groups!!.flatMap { it.items }.none { it == invoice })
+        assertEquals(BinIntent.DeletePicked, state.running)
+        scope.advanceUntilIdle()
+        assertEquals(listOf(invoice), store.deleted)
+        assertEquals(dupes.toSet(), state.groups!!.flatMap { it.items }.toSet())
+    }
 }

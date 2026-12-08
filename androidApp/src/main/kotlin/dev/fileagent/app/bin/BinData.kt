@@ -149,7 +149,14 @@ class PlacesBin(private val graph: AppGraph) : Bin {
         return counts.sumOf { it.first } to counts.sumOf { it.second }
     }
 
-    override fun empty() = forEachBin { it.delete(BIN_FOLDER) }
+    /** All bins at once, so one slow NAS doesn't make the phone's bins wait. */
+    override fun empty() {
+        eachPlace(graph.loadPlaces(), limitMs = EMPTY_LIMIT_MS, stopLate = false) { p ->
+            val b = graph.backendFor(p)
+            if (b.exists(BIN_FOLDER)) b.delete(BIN_FOLDER)
+            emptyList<Unit>()
+        }
+    }
 
     override fun purgeOlderThan(maxAgeMillis: Long, nowMillis: Long) {
         val cutoff = nowMillis - maxAgeMillis
@@ -163,6 +170,9 @@ class PlacesBin(private val graph: AppGraph) : Bin {
 /** How long the bin waits for one saved folder (a NAS that is off or slow) before showing the rest. */
 internal const val PLACE_LIMIT_MS = 8_000L
 
+/** Emptying waits longer: a big bin on a NAS takes a while, and it keeps going in the background after. */
+private const val EMPTY_LIMIT_MS = 60_000L
+
 private val placeReaders = java.util.concurrent.Executors.newCachedThreadPool { r ->
     Thread(r, "bin-reader").apply { isDaemon = true }
 }
@@ -172,14 +182,20 @@ private val placeReaders = java.util.concurrent.Executors.newCachedThreadPool { 
  * A place that fails, or is still going at the limit (a NAS that is off), counts as empty,
  * so one slow folder never keeps the phone's own bins from showing.
  */
-internal fun <P, T> eachPlace(places: List<P>, limitMs: Long = PLACE_LIMIT_MS, read: (P) -> List<T>): List<List<T>> {
+internal fun <P, T> eachPlace(
+    places: List<P>,
+    limitMs: Long = PLACE_LIMIT_MS,
+    /** Stop a place still going at the limit (reads); false lets it finish in the background (deletes). */
+    stopLate: Boolean = true,
+    read: (P) -> List<T>,
+): List<List<T>> {
     val jobs = places.map { p -> placeReaders.submit(java.util.concurrent.Callable { read(p) }) }
     val deadline = System.nanoTime() + limitMs * 1_000_000
     return jobs.map { job ->
         try {
             job.get((deadline - System.nanoTime()).coerceAtLeast(0), java.util.concurrent.TimeUnit.NANOSECONDS)
         } catch (e: Exception) {
-            job.cancel(true)
+            if (stopLate) job.cancel(true)
             emptyList()
         }
     }
