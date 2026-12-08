@@ -357,6 +357,21 @@ class ComponentSnapshotTest {
     }
 
     @Test
+    fun settingsAccountSignedOut() = snap("settings_account_signed_out") {
+        SettingsAccountSection(AccountUi(AccountState(hosted = HostedState(signedUp = true)), onIntent = {}), onDelete = {})
+    }
+
+    @Test
+    fun settingsAccountSignedOutDark() = snap("settings_account_signed_out_dark", dark = true) {
+        SettingsAccountSection(AccountUi(AccountState(hosted = HostedState(signedUp = true)), onIntent = {}), onDelete = {})
+    }
+
+    @Test
+    fun settingsAccountSignedIn() = snap("settings_account_signed_in") {
+        SettingsAccountSection(AccountUi(AccountState(hosted = HostedState(signedUp = true, signedIn = true)), onIntent = {}), onDelete = {})
+    }
+
+    @Test
     fun sheetHeader() = snap("sheet_header") {
         SheetHeader("Folders", sub = "Pick what File Agent can tidy", onBack = {})
     }

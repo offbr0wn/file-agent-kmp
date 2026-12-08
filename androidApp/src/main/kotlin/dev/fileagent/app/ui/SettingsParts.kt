@@ -1,5 +1,10 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.Login
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -275,6 +280,62 @@ internal fun CloudBackupSheet(account: AccountUi, onTurnOff: () -> Unit, onDelet
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             CloudBackupSection(account, onTurnOff, onDeleteBackup)
+        }
+    }
+}
+
+/**
+ * The last section of Settings. Signed out: only a way to sign in, since there is no named
+ * account to sign out of or delete yet. Signed in: Sign out and Delete my data.
+ */
+@Composable
+internal fun SettingsAccountSection(account: AccountUi, onDelete: () -> Unit) {
+    val c = LocalSui.current
+    val h = account.state.hosted
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel(stringResource(if (h.signedIn) R.string.settings_account_and_privacy else R.string.settings_account))
+            // Plan and messages are being fetched: a small spinner rather than stale numbers in silence.
+            if (h.loading) {
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.padding(bottom = SuiSpace.inner)) { Spinner(c.textSoft, 12.dp) }
+            }
+        }
+        ListCard {
+            if (h.signedIn) {
+                SettingRow(stringResource(R.string.settings_sign_out), "", icon = Icons.Outlined.Logout, chevron = false) {
+                    account.onIntent(AccountIntent.SignOut)
+                }
+                ListDivider()
+                SettingRow(
+                    stringResource(R.string.settings_delete_my_data),
+                    "",
+                    icon = Icons.Outlined.DeleteForever,
+                    danger = true,
+                    chevron = false,
+                    color = c.errorDark,
+                    onClick = onDelete,
+                )
+            } else {
+                SettingRow(
+                    stringResource(
+                        if (account.state.usesEmailSignIn) R.string.settings_sign_in_with_email else R.string.settings_sign_in_with_google,
+                    ),
+                    "",
+                    icon = Icons.Outlined.Login,
+                    sub = stringResource(R.string.settings_for_plus_and_backup),
+                    accent = true,
+                ) { account.onIntent(AccountIntent.AskSignIn()) }
+            }
+        }
+        Text(
+            stringResource(if (h.signedIn) R.string.settings_delete_my_data_note else R.string.settings_signed_out_note),
+            style = SuiType.bodySm,
+            color = c.textSoft,
+            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+        )
+        account.state.deleteNote?.let {
+            Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
         }
     }
 }
