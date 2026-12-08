@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -46,6 +47,9 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -410,53 +414,79 @@ internal fun Welcome(
         else -> {
             val hosted = s.provider == Provider.Hosted
             val own = s.provider.ownKey
+            // Own keys are for developers: tucked behind a small link unless one is already in use.
+            var showKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(own) }
             BoldStep(
-                stringResource(R.string.welcome_pick_your),
-                stringResource(R.string.welcome_ai),
-                stringResource(R.string.welcome_quick_tidy_works_without_it),
+                stringResource(R.string.welcome_your_ai_is),
+                stringResource(R.string.welcome_ready),
+                stringResource(R.string.welcome_works_straight_away),
                 button = stringResource(R.string.welcome_start_tidying),
                 onButton = { settings.onIntent(SettingsIntent.FinishOnboarding) },
                 step = 5,
                 onBack = back,
-                alt = if (s.hasApiKey) {
-                    null
-                } else {
-                    stringResource(R.string.welcome_skip_for_now) to
-                        { settings.onIntent(SettingsIntent.FinishOnboarding) }
-                },
+                note = stringResource(R.string.welcome_no_account_needed),
             ) {
-                AiChoice(
-                    stringResource(R.string.welcome_file_agent_ai),
-                    stringResource(R.string.welcome_25_free_messages_no_sign),
-                    hosted,
-                ) {
-                    ai.onIntent(AiIntent.SaveKey(Provider.Hosted))
-                }
-                AiChoice(
-                    stringResource(R.string.welcome_your_own_key),
-                    if (own &&
-                        s.hasApiKey
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AiChoice(
+                        stringResource(R.string.welcome_file_agent_ai),
+                        stringResource(R.string.welcome_free_to_start),
+                        hosted,
+                        icon = Icons.Outlined.AutoAwesome,
+                        badge = stringResource(R.string.welcome_recommended),
                     ) {
-                        stringResource(R.string.welcome_key_saved, s.provider.label)
+                        ai.onIntent(AiIntent.SaveKey(Provider.Hosted))
+                    }
+                    AiChoice(
+                        stringResource(R.string.welcome_on_this_phone),
+                        stringResource(R.string.welcome_private_offline),
+                        s.provider == Provider.Local,
+                        icon = Icons.Outlined.PhoneAndroid,
+                    ) { keyStart = Provider.Local }
+                    if (showKey) {
+                        AiChoice(
+                            stringResource(R.string.welcome_my_own_api_key),
+                            if (own && s.hasApiKey) {
+                                stringResource(R.string.welcome_key_saved, s.provider.label)
+                            } else {
+                                stringResource(R.string.welcome_developer_key_note)
+                            },
+                            own,
+                            icon = Icons.Outlined.Key,
+                            badge = stringResource(R.string.welcome_advanced),
+                        ) { keyStart = if (own) s.provider else ai.state.ownKeyProvider }
                     } else {
-                        stringResource(R.string.welcome_claude_openai_gemini_and_more)
-                    },
-                    own,
-                ) { keyStart = if (own) s.provider else ai.state.ownKeyProvider }
-                AiChoice(
-                    stringResource(R.string.welcome_on_this_phone),
-                    stringResource(R.string.welcome_free_and_private_slower),
-                    s.provider == Provider.Local,
-                ) { keyStart = Provider.Local }
+                        Row(
+                            Modifier.heightIn(min = SuiSpace.tap).clip(SuiShape.pill)
+                                .clickable { showKey = true }.padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.Key, null, tint = c.textSub, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                stringResource(R.string.welcome_i_have_my_own_api_key),
+                                style = SuiType.label.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
+                                color = c.textSub,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
     keyStart?.let { start -> KeySheet(ai, account, start) { keyStart = null } }
 }
 
-/** A big tappable AI option with a round tick. */
+/** A big tappable AI option with a round tick, an optional icon tile and a small badge by the title. */
 @Composable
-internal fun AiChoice(title: String, sub: String, on: Boolean, onClick: () -> Unit) {
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+internal fun AiChoice(
+    title: String,
+    sub: String,
+    on: Boolean,
+    icon: ImageVector? = null,
+    badge: String? = null,
+    onClick: () -> Unit,
+) {
     val c = LocalSui.current
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -465,10 +495,22 @@ internal fun AiChoice(title: String, sub: String, on: Boolean, onClick: () -> Un
             .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = SuiType.label, color = c.text)
+        if (icon != null) {
+            IconTile(icon, tint = if (on) c.onStrong else c.text, bg = if (on) c.primary else c.card, size = 44.dp)
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, style = SuiType.label, color = c.text)
+                if (badge != null) SuiBadge(badge, BadgeTone.Highlight)
+            }
             Text(sub, style = SuiType.bodySm, color = c.textSub)
         }
+        Spacer(Modifier.width(12.dp))
         RoundTick(on)
     }
 }
