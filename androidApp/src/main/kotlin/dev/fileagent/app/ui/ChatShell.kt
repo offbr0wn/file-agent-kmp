@@ -427,7 +427,8 @@ internal fun TopBar(
                 painterResource(R.drawable.ic_logo),
                 contentDescription = homeLabel.takeIf { onHome != null },
                 tint = Color.Unspecified,
-                modifier = Modifier.size(30.dp),
+                // The splash logo flies into this one when the app opens.
+                modifier = Modifier.size(30.dp).splashTarget(),
             )
         }
         Text(

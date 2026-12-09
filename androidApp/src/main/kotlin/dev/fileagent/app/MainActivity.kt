@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,8 +46,23 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    // The app's part of the splash: covers the app until Android's splash animation ends, then plays.
+    private var splashShown by mutableStateOf(false)
+    private var splashGo by mutableStateOf(false)
+    private var splashLands = true
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        splashShown = savedInstanceState == null
+        splash.setOnExitAnimationListener { view ->
+            // Let the logo animation finish even if the app was ready sooner, then hand over.
+            val left = view.iconAnimationStartMillis + view.iconAnimationDurationMillis - android.os.SystemClock.uptimeMillis()
+            view.view.postDelayed({
+                view.remove()
+                splashGo = true
+            }, left.coerceIn(0L, 1000L))
+        }
         // If the app ever crashes, keep the reason so it can be shown (and sent) next time.
         val crashFile = java.io.File(filesDir, "last-crash.txt")
         val before = Thread.getDefaultUncaughtExceptionHandler()
@@ -54,21 +70,26 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         askedNotifications = savedInstanceState?.getBoolean(ASKED_NOTIFICATIONS) == true
         // Opened from another app's "Open with" or "Share". Not again when the screen is only rebuilt (turning the phone).
-        if (savedInstanceState == null) handleIncoming(intent)
+        if (savedInstanceState == null) {
+            splashLands = incomingFrom(intent) == null
+            handleIncoming(intent)
+        }
         setContent {
             val prefs by settings.state.collectAsStateWithLifecycle()
             // Ask after the first-run guide, not over its first screen, and only once per app open
             // (turning the phone used to ask again).
             LaunchedEffect(prefs.onboarded) { if (prefs.onboarded) askNotificationsOnce() }
             SuiTheme(prefs.theme, prefs.font) {
-                dev.fileagent.app.ui.FlyAwayHost {
-                    AgentScreen(
-                        chatVm = chat,
-                        hasAccess = hasAccess,
-                        onGrantAccess = ::requestAllFilesAccess,
-                        viewer = viewer,
-                        settingsVm = settings,
-                    )
+                dev.fileagent.app.ui.SplashHost(splashShown, splashGo, land = splashLands, onDone = { splashShown = false }) {
+                    dev.fileagent.app.ui.FlyAwayHost {
+                        AgentScreen(
+                            chatVm = chat,
+                            hasAccess = hasAccess,
+                            onGrantAccess = ::requestAllFilesAccess,
+                            viewer = viewer,
+                            settingsVm = settings,
+                        )
+                    }
                 }
             }
         }
