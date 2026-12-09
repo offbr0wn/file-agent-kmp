@@ -328,7 +328,8 @@
     <string name="settings_your_files">Your files</string>
     <string name="settings_bin_clears_after">Clears after 7 days</string>
     <string name="settings_on">On</string>
-    <string name="settings_phone_backup_sub">Free. Your chats go into your phone\'s Google backup. Your files aren\'t included.</string>
+    <string name="settings_phone_backup_sub">Your chats are saved on this phone only, not in the cloud. If you delete the app, they may be lost. Sign in and get Plus to back them up to the cloud.</string>
+    <string name="settings_phone_backup_sub_cloud_on">Your chats are saved on this phone and backed up to the cloud.</string>
     <string name="settings_cloud_backup_sub">Plus. Chats and pictures, encrypted, back on any phone you sign into.</string>
     <string name="settings_account">Account</string>
     <string name="settings_signed_out_note">You\'re not signed in. Sign out and Delete my data show up here once you sign in.</string>

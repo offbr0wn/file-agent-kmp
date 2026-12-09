@@ -255,19 +255,21 @@ internal fun SettingsScreen(
                 Column {
                     SectionLabel(stringResource(R.string.settings_backup))
                     ListCard {
-                        SettingRow(
-                            stringResource(R.string.settings_phone_backup),
-                            "",
-                            icon = Icons.Outlined.PhoneAndroid,
-                            sub = stringResource(R.string.settings_phone_backup_sub),
-                            chevron = false,
-                        )
-                        ListDivider()
                         val b = account.state.backup
                         val plus = account.state.hosted.plan == HostedPlan.Plus
                         // Free accounts can't add to the cloud, so a backup that's on reads Paused, never On.
                         // Until the account has loaded (plan unknown), go by what the server last said.
                         val paused = b.on && !plus && (account.state.hosted.signedIn || b.paused)
+                        SettingRow(
+                            stringResource(R.string.settings_phone_backup),
+                            "",
+                            icon = Icons.Outlined.PhoneAndroid,
+                            sub = stringResource(
+                                if (b.on && !paused) R.string.settings_phone_backup_sub_cloud_on else R.string.settings_phone_backup_sub,
+                            ),
+                            chevron = false,
+                        )
+                        ListDivider()
                         SettingRow(
                             stringResource(R.string.settings_cloud_backup),
                             "",
