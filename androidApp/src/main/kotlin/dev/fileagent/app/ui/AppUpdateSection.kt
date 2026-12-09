@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -190,7 +192,8 @@ fun UpdateNotice(version: String, onLater: () -> Unit, onUpdate: () -> Unit, mod
             stringResource(R.string.update_later),
             style = SuiType.labelSm,
             color = c.onStrong.copy(alpha = 0.8f),
-            modifier = Modifier.clip(SuiShape.pill).clickable(onClick = onLater).padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.clip(SuiShape.pill).clickable(role = Role.Button, onClick = onLater)
+                .heightIn(min = SuiSpace.tap).wrapContentHeight().padding(horizontal = 14.dp),
         )
         PillButton(stringResource(R.string.settings_update), onUpdate, primary = true, small = true)
     }
