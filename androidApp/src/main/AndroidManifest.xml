@@ -36,6 +36,7 @@
         android:requestLegacyExternalStorage="true">
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.FileAgent.Starting"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

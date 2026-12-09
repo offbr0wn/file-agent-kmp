@@ -152,6 +152,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.work.runtime)
+    implementation(libs.splashscreen) // animated splash on app start
     implementation(libs.profileinstaller) // installs baseline-prof.txt so the app starts fast
     implementation(libs.credentials) // Sign in with Google
     implementation(libs.googleid)

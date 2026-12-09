@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_bg">#121212</color>
+    <color name="splash_text">#F2F2F2</color>
+    <color name="splash_file_photo">#4A3A1C</color>
+    <color name="splash_file_photo_ink">#FFC870</color>
+    <color name="splash_file_pdf">#4A2622</color>
+    <color name="splash_file_pdf_ink">#FF8A80</color>
+    <color name="splash_file_doc">#22304F</color>
+    <color name="splash_file_doc_ink">#9DB4FF</color>
+</resources>
