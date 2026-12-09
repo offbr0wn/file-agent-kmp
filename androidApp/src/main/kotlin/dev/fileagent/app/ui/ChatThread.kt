@@ -1,8 +1,8 @@
 package dev.fileagent.app.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import android.net.Uri
 import android.speech.tts.TextToSpeech
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -30,11 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.Key
-import dev.fileagent.app.chat.ChatErrors
-import dev.fileagent.app.chat.ChatErrorKind
-import dev.fileagent.app.chat.ChatError
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -43,8 +39,10 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.AlertDialog
@@ -56,8 +54,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -73,6 +71,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +85,9 @@ import dev.fileagent.app.ChatKind
 import dev.fileagent.app.ChatStatus
 import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
+import dev.fileagent.app.chat.ChatError
+import dev.fileagent.app.chat.ChatErrorKind
+import dev.fileagent.app.chat.ChatErrors
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
 import dev.fileagent.app.chat.undoableChange
@@ -776,7 +778,8 @@ private fun FilesGrid(
                 style = SuiType.labelSm,
                 color = c.textSub,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().clip(SuiShape.pill).clickable { all = !all }.padding(vertical = SuiSpace.inner),
+                modifier = Modifier.fillMaxWidth().clip(SuiShape.pill).clickable(role = Role.Button) { all = !all }
+                    .heightIn(min = SuiSpace.tap).wrapContentHeight(),
             )
         }
         if (picked.isNotEmpty()) {
