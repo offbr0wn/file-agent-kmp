@@ -353,10 +353,11 @@ class AppGraph(context: Context) {
         newAgent = { names ->
             // The on-phone model is small: give it shorter folder listings and fewer steps.
             val small = provider == Provider.Local
+            val mediaLook = MediaLook({ placesFs(names) }, ::localFileFor)
             FileAgent(
                 llm, placesFs(names), maxSteps = if (small) 24 else 40, maxListing = if (small) 60 else 200,
                 memory = { loadMemory() }, onRemember = { addMemory(it) }, replyStyle = { replyStyle.key },
-                media = MediaLook({ placesFs(names) }, ::localFileFor),
+                media = mediaLook,
                 // File Agent AI (Claude Haiku) sees pictures; other models only if they say they can.
                 canSee = {
                     provider == Provider.Hosted ||
@@ -367,6 +368,7 @@ class AppGraph(context: Context) {
                 undo = HistoryUndo(undoHistory) { PlanExecutor(placesFs()).undo(it) },
                 placeWhere = { name -> loadPlaces().firstOrNull { it.name == name }?.let(::whereForAi) },
                 slowPlace = { name -> loadPlaces().firstOrNull { it.name == name }?.type == PlaceType.Smb },
+                pictures = mediaLook,
             )
         },
         store = chatStore,

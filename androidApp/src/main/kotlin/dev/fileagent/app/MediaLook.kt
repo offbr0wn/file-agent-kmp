@@ -2,11 +2,14 @@ package dev.fileagent.app
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.util.Base64
 import dev.fileagent.agent.FileAgent
 import dev.fileagent.agent.MediaInspector
+import dev.fileagent.agent.PictureFinder
+import dev.fileagent.agent.PicturePrint
 import dev.fileagent.app.data.NasMediaSource
 import dev.fileagent.fs.PlacesFileSystem
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +22,9 @@ import kotlin.math.max
  * Lets the AI look inside photos, videos and music, on the phone or a NAS.
  * Pictures are shrunk (longest side [PX]) before they're sent, to keep it fast and cheap.
  */
-class MediaLook(private val fs: () -> PlacesFileSystem, private val localFile: (String) -> File?) : MediaInspector {
+class MediaLook(private val fs: () -> PlacesFileSystem, private val localFile: (String) -> File?) :
+    MediaInspector,
+    PictureFinder {
 
     override suspend fun details(path: String): String? = withContext(Dispatchers.IO) {
         when (fileKind(path)) {
@@ -36,6 +41,39 @@ class MediaLook(private val fs: () -> PlacesFileSystem, private val localFile: (
             MediaKind.Audio -> withRetriever(path) { r -> listOfNotNull(r.embeddedPicture?.let { decodeScaled(it) }?.let(::jpeg)) }.orEmpty()
             else -> emptyList()
         }
+    }
+
+    /** Size and look hash of a picture file, decoded tiny so thousands can be compared quickly. */
+    override suspend fun print(path: String): PicturePrint? = withContext(Dispatchers.IO) {
+        runCatching {
+            val local = localFile(path)
+            val bytes = if (local == null) readBytes(path) ?: return@runCatching null else null
+            fun decode(o: BitmapFactory.Options): Bitmap? =
+                if (local != null) BitmapFactory.decodeFile(local.path, o) else BitmapFactory.decodeByteArray(bytes, 0, bytes!!.size, o)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            decode(bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            var sample = 1
+            while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= PRINT_PX) sample *= 2
+            val b = decode(BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
+            val exif = runCatching { if (local != null) ExifInterface(local.path) else ExifInterface(bytes!!.inputStream()) }.getOrNull()
+            val degrees = when (exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            val upright = if (degrees == 0f) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(degrees) }, true)
+            val hash = pictureHash(upright)
+            if (upright !== b) upright.recycle()
+            b.recycle()
+            val turned = degrees == 90f || degrees == 270f
+            PicturePrint(
+                if (turned) bounds.outHeight else bounds.outWidth,
+                if (turned) bounds.outWidth else bounds.outHeight,
+                hash,
+            )
+        }.getOrNull()
     }
 
     // ---- videos and music -----------------------------------------------------------------
@@ -203,6 +241,7 @@ class MediaLook(private val fs: () -> PlacesFileSystem, private val localFile: (
 
     companion object {
         private const val PX = 768
+        private const val PRINT_PX = 64
         private const val MAX_PHOTO_BYTES = 40L * 1024 * 1024
     }
 }

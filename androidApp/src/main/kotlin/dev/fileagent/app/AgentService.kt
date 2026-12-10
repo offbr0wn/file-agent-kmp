@@ -152,6 +152,7 @@ class AgentRunner(
                 FileAgent.ImageInput(
                     "image/jpeg",
                     android.util.Base64.encodeToString(java.io.File(path).readBytes(), android.util.Base64.NO_WRAP),
+                    PictureClues.load(java.io.File(path)),
                 )
             }.getOrNull()
         }
@@ -486,6 +487,7 @@ fun AgentEvent.describe() = when (this) {
         "look_at" -> "Watched $detail"
         "file_details" -> "Checked details of $detail"
         "folder_sizes" -> "Counted every file in $detail"
+        "find_picture" -> "Searched for the picture in $detail"
         else -> "Looked at $detail"
     }
     is AgentEvent.Proposed -> "Planned: ${action.label()}"

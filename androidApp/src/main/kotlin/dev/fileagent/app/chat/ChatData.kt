@@ -5,14 +5,18 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.provider.OpenableColumns
 import dev.fileagent.agent.ExecutionResult
+import dev.fileagent.agent.PictureClue
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.app.AgentRunner
 import dev.fileagent.app.AppGraph
+import dev.fileagent.app.PictureClues
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.RunState
+import dev.fileagent.app.pictureHash
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.rules.RuleSorter
 import dev.fileagent.rules.TidyCheck
@@ -133,12 +137,19 @@ class GraphChatFiles(private val app: Application, private val graph: AppGraph) 
 
     override fun undo(batch: UndoBatch) = PlanExecutor(graph.placesFs()).undo(batch, System.currentTimeMillis())
 
-    /** Shrunk to 1568 px on the long side (the size the AI reads best) and saved as JPEG. */
+    /**
+     * Shrunk to 1568 px on the long side (the size the AI reads best) and saved as JPEG. The original's
+     * name, size and look are kept beside it, so the AI can find where the picture is saved.
+     */
     override fun savePicture(uri: Uri): String? = runCatching {
         val src = ImageDecoder.createSource(app.contentResolver, uri)
+        var fullW = 0
+        var fullH = 0
         val bmp = ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
             val w = info.size.width
             val h = info.size.height
+            fullW = w
+            fullH = h
             val scale = minOf(1f, 1568f / maxOf(w, h))
             if (scale < 1f) decoder.setTargetSize((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -146,9 +157,20 @@ class GraphChatFiles(private val app: Application, private val graph: AppGraph) 
         val dir = File(app.filesDir, "chat-images").apply { mkdirs() }
         val file = File(dir, "${System.currentTimeMillis()}-${(1000..9999).random()}.jpg")
         file.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        val (name, size) = originalNameAndSize(uri)
+        PictureClues.save(file, PictureClue(name, size, fullW.takeIf { it > 0 }, fullH.takeIf { it > 0 }, runCatching { pictureHash(bmp) }.getOrNull()))
         bmp.recycle()
         file.absolutePath
     }.getOrNull()
+
+    private fun originalNameAndSize(uri: Uri): Pair<String?, Long?> = runCatching {
+        app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (!c.moveToFirst()) return@use null to null
+            val n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { c.getString(it) }
+            val sz = c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !c.isNull(it) }?.let { c.getLong(it) }
+            n to sz
+        }
+    }.getOrNull() ?: (null to null)
 
     override fun testPlace(place: PlaceConfig) = runCatching {
         val n = graph.backendFor(place).list("").size
