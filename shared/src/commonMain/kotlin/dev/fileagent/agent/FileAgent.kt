@@ -1,5 +1,6 @@
 package dev.fileagent.agent
 
+import dev.fileagent.fs.FileEntry
 import dev.fileagent.fs.FileSystemGateway
 import dev.fileagent.fs.parentOf
 import dev.fileagent.llm.AssistantTurn
@@ -102,10 +103,15 @@ class FileAgent(
     private val placeWhere: (String) -> String? = { null },
     /** True for places that are slow to read (a NAS), so the overview doesn't open them on every message. */
     private val slowPlace: (String) -> Boolean = { false },
+    /** Reads what picture files look like, to find a picture the user attached. Null: name and size only. */
+    private val pictures: PictureFinder? = null,
 ) {
 
-    /** A picture the user attached. [base64] is the image bytes; [mediaType] e.g. image/jpeg. */
-    data class ImageInput(val mediaType: String, val base64: String)
+    /**
+     * A picture the user attached. [base64] is the image bytes; [mediaType] e.g. image/jpeg.
+     * [clue] is what the app knows about the original (name, size, look) so find_picture can find it.
+     */
+    data class ImageInput(val mediaType: String, val base64: String, val clue: PictureClue? = null)
 
     /** One conversation with the AI. Kept so the user can ask follow-ups about the plan. */
     class Session internal constructor(val request: String) {
@@ -122,10 +128,16 @@ class FileAgent(
 
         /** The allowed folders and what's in them, read fresh for each message. */
         internal var overview = ""
+
+        /** Every picture the user attached in this chat, numbered from 1, for find_picture. */
+        internal val clues = mutableListOf<PictureClue>()
+
+        /** Index in [clues] where the pictures of the latest message start. */
+        internal var latestClues = 0
     }
 
     fun newSession(request: String, images: List<ImageInput> = emptyList()): Session =
-        Session(request).also { it.messages += userContent(request, images) }
+        Session(request).also { it.messages += userContent(request + noteClues(it, images), images) }
 
     suspend fun plan(request: String, onEvent: (AgentEvent) -> Unit = {}): Plan = run(newSession(request), onEvent)
 
@@ -146,7 +158,7 @@ class FileAgent(
                 "use list_dir, file_details or look_at first, never answer from memory. " +
                 "If they want file changes, use the tools (unpropose to remove planned " +
                 "changes, propose_move_matching / propose_moves / propose_move to add them, every file at once), " +
-                "then call finish with a one-line summary.",
+                "then call finish with a one-line summary." + noteClues(session, images),
             images,
         )
         session.nudged = true
@@ -215,6 +227,7 @@ class FileAgent(
                         }
                         "file_details" -> fileDetails(call, onEvent)
                         "folder_sizes" -> folderSizes(call.str("path").orEmpty(), onEvent)
+                        "find_picture" -> findPicture(call, session, onEvent)
                         "undo_last_change" -> {
                             val undo = undo ?: error("Undo isn't available here. Tell the user to tap Undo last change in Settings.")
                             onEvent(AgentEvent.ToolUsed("undo_last_change", ""))
@@ -415,6 +428,169 @@ class FileAgent(
         }
         require(blocks.isNotEmpty()) { notes.joinToString("\n") }
         return notes.joinToString("\n") + "\nDescribe what you see in plain words. Frames are a sample: say so if unsure." to blocks
+    }
+
+    /**
+     * Keeps what's known about newly attached pictures, for find_picture, and returns a line for the
+     * AI naming them (empty when no picture came with the message).
+     */
+    private fun noteClues(session: Session, images: List<ImageInput>): String {
+        if (images.isEmpty()) return ""
+        session.latestClues = session.clues.size
+        session.clues += images.map { it.clue ?: PictureClue() }
+        val lines = images.mapIndexed { i, img ->
+            val n = session.latestClues + i + 1
+            val c = img.clue
+            val about = listOfNotNull(
+                c?.name?.takeIf { it.isNotBlank() }?.let { "named $it" },
+                c?.sizeBytes?.takeIf { it > 0 }?.let { "original size ${readableSize(it)}" },
+            ).joinToString(", ")
+            "picture $n" + if (about.isBlank()) "" else " ($about)"
+        }
+        return "\n(Attached: ${lines.joinToString("; ")}. To find where it is saved, call find_picture.)"
+    }
+
+    /**
+     * Searches the allowed folders for the attached picture(s): first by original name and exact size,
+     * then by what the picture looks like, so shrunk or resent copies are found too.
+     */
+    private suspend fun findPicture(call: ToolCall, session: Session, onEvent: (AgentEvent) -> Unit): String {
+        require(session.clues.isNotEmpty()) {
+            "No picture was attached in this chat. Ask the user to attach the picture with the picture button."
+        }
+        val number = call.str("picture")?.filter { it.isDigit() }?.toIntOrNull()
+        val wanted = if (number != null) {
+            require(number in 1..session.clues.size) { "Pick a picture from 1 to ${session.clues.size}." }
+            listOf(number to session.clues[number - 1])
+        } else {
+            (session.latestClues until session.clues.size).map { it + 1 to session.clues[it] }
+                .ifEmpty { listOf(session.clues.size to session.clues.last()) }
+        }
+        val only = call.str("path")?.trim('/')?.takeIf { it.isNotBlank() }
+        val places = fs.list("").filter { it.isDir }.map { it.path }
+        val (starts, skipped) = when {
+            only != null -> {
+                require(fs.exists(only)) { "$only doesn't exist. Use a folder from list_dir." }
+                listOf(only) to emptyList()
+            }
+            else -> places.partition { !slowPlace(it) }
+        }
+        onEvent(AgentEvent.ToolUsed("find_picture", starts.joinToString().ifBlank { "/" }))
+
+        // Every picture file in the folders, newest first.
+        val files = mutableListOf<FileEntry>()
+        var budget = MAX_WALK
+        val stack = ArrayDeque(starts)
+        while (stack.isNotEmpty() && budget > 0) {
+            val here = stack.removeLast()
+            val list = try {
+                fs.list(here)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                continue
+            }
+            for (e in list) {
+                budget--
+                if (e.name.startsWith(".")) continue
+                if (e.isDir) {
+                    stack.addLast(e.path)
+                } else if (e.extension in PICTURE_TYPES) {
+                    files += e
+                }
+            }
+        }
+        files.sortByDescending { it.modifiedMillis }
+
+        val clock = kotlin.time.TimeSource.Monotonic.markNow()
+        val prints = mutableMapOf<String, PicturePrint?>()
+        var checked = 0
+        var outOfTime = false
+        suspend fun printOf(path: String): PicturePrint? {
+            if (path in prints) return prints[path]
+            val finder = pictures ?: return null
+            if (checked >= MAX_PRINTS || clock.elapsedNow() > FIND_TIME) {
+                outOfTime = true
+                return null
+            }
+            checked++
+            val p = try {
+                finder.print(path)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                null
+            }
+            prints[path] = p
+            return p
+        }
+
+        val out = StringBuilder()
+        for ((n, clue) in wanted) {
+            val name = clue.name?.trim()?.takeIf { it.isNotBlank() }
+            val stem = name?.substringBeforeLast('.')?.lowercase()
+            fun sameName(e: FileEntry) = name != null &&
+                (e.name.equals(name, ignoreCase = true) || e.name.substringBeforeLast('.').lowercase() == stem)
+            fun sameSize(e: FileEntry) = clue.sizeBytes != null && clue.sizeBytes > 0 && e.sizeBytes == clue.sizeBytes
+
+            val found = linkedMapOf<String, String>()
+            files.filter { sameName(it) && sameSize(it) }.forEach { found[it.path] = "same file" }
+            if (found.isEmpty() && clue.hash != null) {
+                // Likely ones first, then the rest, newest first.
+                val order = files.filter { sameName(it) || sameSize(it) } + files.filterNot { sameName(it) || sameSize(it) }
+                for (e in order) {
+                    if (found.size >= MAX_FOUND) break
+                    val p = printOf(e.path) ?: if (outOfTime) break else continue
+                    val d = PictureHash.distance(p.hash, clue.hash)
+                    when {
+                        d <= SAME_LOOK -> found[e.path] = "looks the same"
+                        d <= CLOSE_LOOK && sameShape(p, clue) -> found[e.path] = "looks very like it"
+                    }
+                }
+            }
+            if (found.isEmpty()) {
+                files.filter { sameName(it) }.forEach { found[it.path] = "same name, may be a different picture" }
+            }
+            val label = "Picture $n" + (name?.let { " ($it)" } ?: "")
+            if (found.isEmpty()) {
+                out.append("$label: not found in ${starts.joinToString().ifBlank { "any folder" }}.\n")
+            } else {
+                out.append("$label found:\n")
+                found.entries.take(MAX_FOUND).forEach { (path, how) ->
+                    val e = files.first { it.path == path }
+                    out.append(
+                        "- $path  ${readableSize(e.sizeBytes)}  modified ${readableTime(e.modifiedMillis)}  ($how, in folder ${parentOf(
+                            path,
+                        ).ifBlank { "/" }})\n",
+                    )
+                }
+            }
+        }
+        out.append("Searched ${countText(files.size).replace("file", "picture")} in ${starts.joinToString().ifBlank { "no folders" }}.")
+        if (skipped.isNotEmpty()) {
+            out.append(
+                " Not searched (slow network drive): ${skipped.joinToString()}. Pass its name as path to search it.",
+            )
+        }
+        if (budget <= 0) out.append(" Stopped walking at ${grouped(MAX_WALK.toLong())} items.")
+        if (outOfTime) out.append(" Stopped comparing after $checked pictures to stay quick; pass a folder as path to search it fully.")
+        if (pictures == null) out.append(" Only names and sizes were compared here.")
+        out.append(
+            "\nIf found: reply with a ::file line for each match (up to 4), name the folder, and offer ::choices Open the folder. " +
+                "If not found: say which folders you searched, and that the picture may be in a folder this chat can't see " +
+                "(they can add it with the folder button). Never plan moves for this.",
+        )
+        return out.toString()
+    }
+
+    /** Same shape (width to height), either way round, within a few percent. */
+    private fun sameShape(p: PicturePrint, c: PictureClue): Boolean {
+        val w = c.width ?: return true
+        val h = c.height ?: return true
+        if (w <= 0 || h <= 0 || p.width <= 0 || p.height <= 0) return true
+        val a = maxOf(w, h).toDouble() / minOf(w, h)
+        val b = maxOf(p.width, p.height).toDouble() / minOf(p.width, p.height)
+        return kotlin.math.abs(a - b) / a < 0.03
     }
 
     private fun pathsOf(call: ToolCall): List<String> {
@@ -797,7 +973,14 @@ class FileAgent(
         /** Saves a conversation so it can continue after the app restarts. */
         fun exportSession(s: Session): String = snapshotJson.encodeToString(
             SessionSnapshot.serializer(),
-            SessionSnapshot(s.request, s.messages.map(::withoutPictureData), s.actions.toList(), s.summary),
+            SessionSnapshot(
+                s.request,
+                s.messages.map(::withoutPictureData),
+                s.actions.toList(),
+                s.summary,
+                s.clues.toList(),
+                s.latestClues,
+            ),
         )
 
         /**
@@ -833,6 +1016,8 @@ class FileAgent(
                 messages += snap.messages
                 actions += snap.actions
                 summary = snap.summary
+                clues += snap.clues
+                latestClues = snap.latestClues.coerceIn(0, clues.size)
                 nudged = true
             }
         }
@@ -918,6 +1103,11 @@ class FileAgent(
         val SYSTEM_PROMPT = """
             You are a careful file organiser running on an Android phone, used like a chat assistant.
             The user may attach pictures, like screenshots. Look at them when they help with the request.
+            When the user attaches a picture and asks where it is, whether they have it, or to find it
+            ("where is this", "find this", "is this saved?"), call find_picture straight away. It searches their
+            folders for that same picture. This is a question, not a tidy request: never plan moves or ask which
+            folder to tidy. Answer with a ::file line for each match, say which folder it's in, and offer
+            ::choices Open the folder. If they say yes, call open_folder with the file's path.
             When the user wants to see, look through or pick files, call show_files. Never say you can't show files.
             When the user asks to go to, open or be taken to a folder, call open_folder. It switches the app to the
             Files tab at that folder. Never say you can't open folders.
@@ -996,8 +1186,9 @@ class FileAgent(
             When done, call finish with a short plain-English summary.
         """.trimIndent()
 
-        const val NUDGE = "Please use the tools now: call list_dir on the relevant folder, " +
-            "then propose_move_matching / propose_moves / propose_move for the changes, then finish."
+        const val NUDGE = "Please use the tools now. If the user asked where an attached picture is, call find_picture. " +
+            "If they asked a question, look with list_dir and answer it. If they asked for changes, call list_dir on the " +
+            "relevant folder, then propose_move_matching / propose_moves / propose_move for the changes, then finish."
 
         private fun schema(vararg props: Pair<String, String>, required: List<String>) = buildJsonObject {
             put("type", "object")
@@ -1021,6 +1212,12 @@ class FileAgent(
         private const val MAX_BATCH = 500
         private const val MAX_OVERVIEW_PLACES = 12
         private const val MAX_OVERVIEW_FOLDERS = 10
+        private const val MAX_PRINTS = 3_000
+        private const val MAX_FOUND = 8
+        private const val SAME_LOOK = 10
+        private const val CLOSE_LOOK = 16
+        private val FIND_TIME = kotlin.time.Duration.parse("40s")
+        private val PICTURE_TYPES = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp")
 
         val TOOLS = listOf(
             ToolSpec(
@@ -1190,6 +1387,17 @@ class FileAgent(
                 },
             ),
             ToolSpec(
+                "find_picture",
+                "Find where a picture the user attached is saved: searches their folders for the same picture by its " +
+                    "original name, file size and what it looks like (also finds shrunk or resent copies). Use it when " +
+                    "they attach a picture and ask where it is, if they have it, or to find it.",
+                schema(
+                    "picture" to "Which attached picture, counting from 1 in this chat. Leave out for the latest one(s)",
+                    "path" to "Only search this folder. Leave out to search all their folders",
+                    required = emptyList(),
+                ),
+            ),
+            ToolSpec(
                 "open_folder",
                 "Take the user to a folder in the app's Files tab, where they can browse it. Use it when they ask " +
                     "to go to, open or be taken to a folder. A file's path opens the folder it is in.",
@@ -1248,4 +1456,6 @@ private data class SessionSnapshot(
     val messages: List<JsonObject>,
     val actions: List<PlannedAction>,
     val summary: String,
+    val clues: List<PictureClue> = emptyList(),
+    val latestClues: Int = 0,
 )
