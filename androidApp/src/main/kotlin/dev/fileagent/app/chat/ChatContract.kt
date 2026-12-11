@@ -46,6 +46,8 @@ data class ChatState(
     val applyingCanStop: Boolean = false,
     /** Counts for the home screen's first folder. Null until loaded or when it can't be read. */
     val homeStats: HomeStats? = null,
+    /** Free up space is looking through a folder. Null when it isn't. */
+    val spaceCheck: SpaceCheck? = null,
     // ---- files another app shared
     /** Waiting in the message box, to go with the next message. */
     val shared: List<IncomingFile> = emptyList(),
@@ -58,6 +60,9 @@ data class ChatState(
     /** The last choice didn't work (the folder couldn't be added or the files copied). */
     val sharedFailed: Boolean = false,
 )
+
+/** A Free up space check that is running: which folder, what it looks for, how far it got. */
+data class SpaceCheck(val place: String, val kinds: Set<SpaceKind>, val progress: SpaceProgress = SpaceProgress())
 
 /** What to do with shared files that aren't in any of the places. */
 enum class SharedChoice {
@@ -86,6 +91,12 @@ sealed interface ChatIntent {
 
     /** Free sort with no AI: files in the chat's first folder go into Sorted/<type>. */
     data object QuickSort : ChatIntent
+
+    /**
+     * Free, no AI: finds copies, big old files and installers in the chat's first folder and its
+     * folders, then shows them as one card to send to the bin. [kinds]: only some of them.
+     */
+    data class FreeUpSpace(val kinds: Set<SpaceKind> = SpaceKind.entries.toSet()) : ChatIntent
 
     /** Counts the files in the chat's first folder for the home screen. */
     data object LoadHomeStats : ChatIntent

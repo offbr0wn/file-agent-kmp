@@ -95,6 +95,8 @@ import dev.fileagent.app.chat.ChatErrorKind
 import dev.fileagent.app.chat.ChatErrors
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
+import dev.fileagent.app.chat.ChatViewModel
+import dev.fileagent.app.chat.SpaceItem
 import dev.fileagent.app.chat.undoableChange
 import dev.fileagent.app.settings.SettingsIntent
 
@@ -123,7 +125,7 @@ internal fun Thread(
     val binEmptiedAfter = layout.binEmptiedAfter
 
     // A new message (or the AI starting/stopping) glides to the end once.
-    LaunchedEffect(s.items.size, s.busy) {
+    LaunchedEffect(s.items.size, s.busy, s.spaceCheck != null) {
         // Wait one frame so the list has laid out the new rows: read now, the count is still the
         // old one and the scroll stops short of them (a picked-files "Move to bin" card stayed
         // hidden below a tall picture grid, so the button seemed to do nothing).
@@ -213,7 +215,11 @@ internal fun Thread(
                     )
                 }
                 // A plan that came with a reply opens from that reply's Review button.
-                ChatKind.Plan -> if (index == pendingIndex && openPlan != null) {
+                ChatKind.Plan -> if (index == pendingIndex && openPlan != null && SpaceItem.isSpacePlan(openPlan)) {
+                    softItem(key = key, contentType = "spaceOpen", fadeOut = false) {
+                        FreeSpaceCard(chat, openPlan, s.selected, enabled = !s.busy && s.applying == null, applying = s.applying)
+                    }
+                } else if (index == pendingIndex && openPlan != null) {
                     softItem(key = key, contentType = "planOpen", fadeOut = false) {
                         PlanCard(
                             chat,
@@ -231,6 +237,10 @@ internal fun Thread(
                     softItem(key = key, contentType = item.kind, fadeOut = false) { PlanClosed(item) }
                 }
             }
+        }
+        s.spaceCheck?.let { check ->
+            softItem(key = "spaceAsk", contentType = ChatKind.User) { UserBubble(ChatViewModel.spaceRequest(check.kinds)) }
+            softItem(key = "spaceCheck", contentType = "spaceCheck") { SpaceChecking(check) }
         }
         if (s.busy && s.items.lastOrNull()?.kind != ChatKind.Assistant) softItem(key = "thinking", contentType = "thinking") { Thinking() }
     }

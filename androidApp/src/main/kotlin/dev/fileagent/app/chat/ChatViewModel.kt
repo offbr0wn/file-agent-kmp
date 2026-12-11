@@ -110,6 +110,7 @@ class ChatViewModel(
             is ChatIntent.RenameChat -> session.renameChat(intent.title)
             ChatIntent.QuickSort -> quickSort()
             ChatIntent.LoadHomeStats -> loadHomeStats()
+            is ChatIntent.FreeUpSpace -> freeUpSpace(intent.kinds)
             is ChatIntent.QuickSortFolder -> quickSort(intent.path)
             is ChatIntent.Report -> viewModelScope.launch { intent.done(account.api.report(intent.text)) }
             is ChatIntent.ToggleChatPlace -> {
@@ -274,6 +275,28 @@ class ChatViewModel(
         }
     }
 
+    private fun freeUpSpace(kinds: Set<SpaceKind>) {
+        val place = current.chatPlaces.firstOrNull() ?: return
+        if (kinds.isEmpty() || current.busy || current.spaceCheck != null || current.applying != null) return
+        setState { copy(spaceCheck = SpaceCheck(place, kinds)) }
+        viewModelScope.launch {
+            val found = withContext(io) {
+                files.freeSpace(place, kinds) { p ->
+                    setState { if (spaceCheck?.place == place) copy(spaceCheck = spaceCheck.copy(progress = p)) else this }
+                }
+            }
+            setState { copy(spaceCheck = null) }
+            val request = spaceRequest(kinds)
+            val none = Plan(request, "", emptyList())
+            val name = place.substringAfterLast('/')
+            when {
+                found == null -> session.showQuickPlan(request, none, "I couldn't read $name. Check it's still there, then try again.")
+                found.isEmpty -> session.showQuickPlan(request, none, nothingToFree(name, found.scanned, kinds))
+                else -> session.showQuickPlan(request, found.toPlan().copy(request = request))
+            }
+        }
+    }
+
     private fun togglePhoneFolder(folder: String) {
         val existing = current.places.firstOrNull { it.type == PlaceType.Local && it.localPath == folder }
         if (existing != null) {
@@ -315,10 +338,13 @@ class ChatViewModel(
             val binned = result.batch.done.count { it is PlannedAction.Move && "$BIN_FOLDER/" in it.to }
             val moved = result.batch.done.count { it !is PlannedAction.Mkdir } - binned
             val why = result.failures.firstOrNull()?.second?.take(90)
+            val gone = result.batch.done.mapNotNull { (it as? PlannedAction.Move)?.from }.toSet()
+            val freed = if (SpaceItem.isSpacePlan(plan)) chosen.mapNotNull { SpaceItem.of(it) }.filter { it.path in gone }.sumOf { it.size } else 0L
             val msg = buildString {
                 append(if (moved > 0 || binned == 0) "${if (renaming) "Renamed" else "Moved"} $moved" else "")
                 if (binned > 0) append(if (isEmpty()) "$binned in bin" else ", $binned in bin")
                 if (result.failures.isNotEmpty()) append(", ${result.failures.size} failed: $why")
+                if (freed > 0) insert(0, "Freed ${spaceSize(freed)}, ")
             }
             session.planDone(ChatStatus.Applied, msg, result.batch.appliedAtMillis.takeIf { result.batch.changesFiles })
             untickMoved(result.batch.done)
@@ -456,6 +482,25 @@ class ChatViewModel(
         /** Why [name] can't be a place name, or null when it's fine. */
         fun placeProblem(name: String): String? = name.trim().let {
             if (it.isEmpty() || it.contains('/')) "Give it a short name without /" else null
+        }
+
+        /** What the chat shows the user asked, for a Free up space check of [kinds]. */
+        internal fun spaceRequest(kinds: Set<SpaceKind>) = when (kinds) {
+            setOf(SpaceKind.Copies) -> "Find copies"
+            setOf(SpaceKind.BigOld) -> "Find big old files"
+            setOf(SpaceKind.Installers) -> "Find old installers"
+            else -> FreeSpaceFind.REQUEST
+        }
+
+        /** The reply when a check of [name] finds nothing to free, saying what it checked. */
+        internal fun nothingToFree(name: String, scanned: Int, kinds: Set<SpaceKind>): String {
+            val tags = listOfNotNull(
+                "Checked %,d %s".format(scanned, if (scanned == 1) "file" else "files"),
+                "No copies".takeIf { SpaceKind.Copies in kinds },
+                "No big old files".takeIf { SpaceKind.BigOld in kinds },
+                "No old installers".takeIf { SpaceKind.Installers in kinds },
+            )
+            return "Nothing to free up in $name.\n::tags " + tags.joinToString(" | ")
         }
 
         /** After a follow-up edits the plan, keep the user's unticks; tick anything new. */
