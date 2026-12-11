@@ -32,4 +32,12 @@ class LocalHistoryFitTest {
     fun emptyHistory() {
         assertEquals(0, fit(emptyList(), emptyList(), 10))
     }
+
+    @Test
+    fun oldWrappedFollowUpsBecomeTheQuestionAlone() {
+        val old = "New message from the user (the current plan has 0 changes): okay then tell me\nReply briefly. If the question " +
+            "is about files, use list_dir first. Then call finish with a one-line summary."
+        assertEquals("okay then tell me", LocalLlm.plainQuestion(old))
+        assertEquals("tidy Download", LocalLlm.plainQuestion("tidy Download"))
+    }
 }

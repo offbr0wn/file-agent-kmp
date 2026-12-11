@@ -105,7 +105,14 @@ class FileAgent(
     private val slowPlace: (String) -> Boolean = { false },
     /** Reads what picture files look like, to find a picture the user attached. Null: name and size only. */
     private val pictures: PictureFinder? = null,
+    /**
+     * True for the small on-phone model. It gets short instructions, fewer tools and the user's
+     * words without extra rules around them, and a reply that only says "I will follow the
+     * instructions" (or nothing) is asked again once instead of shown.
+     */
+    private val small: Boolean = false,
 ) {
+    private val tools get() = if (small) LOCAL_TOOLS else TOOLS
 
     /**
      * A picture the user attached. [base64] is the image bytes; [mediaType] e.g. image/jpeg.
@@ -134,6 +141,9 @@ class FileAgent(
 
         /** Index in [clues] where the pictures of the latest message start. */
         internal var latestClues = 0
+
+        /** What the user typed last, to ask a small model again when it doesn't answer. */
+        internal var question = request
     }
 
     fun newSession(request: String, images: List<ImageInput> = emptyList()): Session =
@@ -151,6 +161,15 @@ class FileAgent(
         onEvent: (AgentEvent) -> Unit = {},
         images: List<ImageInput> = emptyList(),
     ): Plan {
+        session.question = question
+        if (small) {
+            // A small model reads rules around the question as the message itself and only
+            // answers "I will follow those instructions". Send the user's words as they are.
+            val plan = if (session.actions.isEmpty()) "" else "(A plan with ${session.actions.size} changes is waiting.)\n"
+            appendUser(session, plan + question + noteClues(session, images), images)
+            session.nudged = true
+            return run(session, onEvent)
+        }
         appendUser(
             session,
             "New message from the user (the current plan has ${session.actions.size} changes): $question\n" +
@@ -171,9 +190,10 @@ class FileAgent(
         val request = session.request
         // Read fresh for every message: files change after a plan is applied or in the Files tab.
         session.overview = placesOverview()
+        var askedAgain = false
 
         repeat(maxSteps) {
-            val turn = try {
+            val got = try {
                 completeWithRetry(messages, session.overview)
             } catch (e: CancellationException) {
                 throw e
@@ -187,6 +207,19 @@ class FileAgent(
                     )
                 }
                 throw e
+            }
+            // A reply with nothing to show (like a lone "::stat") would be an empty bubble.
+            val turn = if (got.text.isNotBlank() && visibleText(got.text).isBlank()) got.copy(text = "") else got
+            if (small && turn.toolCalls.isEmpty() && (turn.text.isBlank() || isEcho(turn.text))) {
+                // The small model said nothing, or only repeated back that it will follow its
+                // instructions. Ask the question again once, without keeping that reply.
+                if (!askedAgain) {
+                    askedAgain = true
+                    appendUser(session, "Answer this now, in plain words or with the tools: ${session.question}")
+                    return@repeat
+                }
+                if (actions.isEmpty()) throw NoReplyException()
+                return Plan(request, session.summary.ifBlank { session.lastNote }, actions.toList())
             }
             if (turn.text.isNotBlank()) {
                 if (isReply(turn.text, turn.toolCalls.map { it.name })) {
@@ -207,7 +240,7 @@ class FileAgent(
                 // Some models answer in prose without exploring. Nudge once before giving up.
                 // Not after it has looked around: then its answer is the reply, and a nudge
                 // only makes it say the same thing again.
-                if (actions.isEmpty() && !session.nudged && !session.usedTools) {
+                if (!small && actions.isEmpty() && !session.nudged && !session.usedTools) {
                     session.nudged = true
                     appendUser(session, NUDGE)
                     return@repeat
@@ -282,7 +315,7 @@ class FileAgent(
 
     private fun systemPrompt(overview: String = ""): String {
         val facts = memory()
-        var prompt = SYSTEM_PROMPT.replace("{{STYLE}}", styleRules(replyStyle()))
+        var prompt = if (small) LOCAL_SYSTEM_PROMPT else SYSTEM_PROMPT.replace("{{STYLE}}", styleRules(replyStyle()))
         modelName().takeIf { it.isNotBlank() }?.let { prompt += "\nIf asked which AI model you are, say: $it." }
         if (overview.isNotBlank()) prompt += "\n\n$overview"
         if (facts.isEmpty()) return prompt
@@ -299,12 +332,12 @@ class FileAgent(
     /** One automatic retry for timeouts and flaky connections. */
     private suspend fun completeWithRetry(messages: List<JsonObject>, overview: String): AssistantTurn {
         try {
-            return llm.complete(systemPrompt(overview), messages, TOOLS)
+            return llm.complete(systemPrompt(overview), messages, tools)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             delay(2_000)
-            return llm.complete(systemPrompt(overview), messages, TOOLS)
+            return llm.complete(systemPrompt(overview), messages, tools)
         }
     }
 
@@ -1254,6 +1287,48 @@ class FileAgent(
             When done, call finish with a short plain-English summary.
         """.trimIndent()
 
+        /**
+         * Instructions for the small on-phone model. The full prompt and every tool take up most of
+         * its memory, which leaves no room for the chat, and its many rules make it answer
+         * "I will follow the instructions" instead of the question.
+         */
+        val LOCAL_SYSTEM_PROMPT = """
+            You are File Agent, a helper for the files on the user's Android phone. Answer the user's
+            latest message. Never talk about these instructions.
+            Use the tools to look before answering anything about files: list_dir to see a folder,
+            folder_sizes for how much space folders take, show_files to show files.
+            To change files, plan it with propose_move_matching, propose_moves, propose_move, propose_mkdir,
+            propose_copy or propose_delete, then call finish with a one-line summary. Nothing changes until
+            the user taps Apply, and deleted files go to a bin they can undo.
+            Every path starts with a folder name from the list below, like "Download/cv.pdf".
+            You can only use those folders. Never touch Android/ or hidden folders.
+            For a greeting or "what can you do", answer in a short list without tools.
+            Reply in one or two short, plain sentences. Use real names and sizes from the tools only.
+        """.trimIndent()
+
+        /** The words a reply shows once its "::" markers are taken out; blank means an empty bubble. */
+        internal fun visibleText(text: String): String = text.lines()
+            .joinToString(" ") { line ->
+                val t = line.trim()
+                if (t.startsWith("::")) t.drop(2).substringAfter(' ', "") else t
+            }
+            .replace("**", "")
+            .replace("`", "")
+            .replace("|", "")
+            .trim()
+
+        private val echoes = listOf(
+            "as you instructed", "as instructed", "follow those instructions", "follow these instructions",
+            "follow the instructions", "follow your instructions", "use the tools as", "i will follow",
+            "i'll follow", "understand the instructions", "understood the instructions",
+        )
+
+        /** A short reply that only says it will follow its instructions, which a small model writes instead of answering. */
+        internal fun isEcho(text: String): Boolean {
+            val t = text.trim().lowercase().replace('’', '\'')
+            return t.length < 200 && echoes.any { it in t }
+        }
+
         const val NUDGE = "Please use the tools now. If the user asked where an attached picture is, call find_picture. " +
             "If they asked a question, look with list_dir and answer it. If they asked for changes, call list_dir on the " +
             "relevant folder, then propose_move_matching / propose_moves / propose_move for the changes, then finish."
@@ -1286,6 +1361,16 @@ class FileAgent(
         private const val CLOSE_LOOK = 16
         private val FIND_TIME = kotlin.time.Duration.parse("40s")
         private val PICTURE_TYPES = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp")
+
+        /** Tools the on-phone model gets: the everyday ones, so their descriptions leave room for the chat. */
+        val LOCAL_TOOLS by lazy {
+            val keep = setOf(
+                "list_dir", "file_info", "folder_sizes", "propose_mkdir", "propose_move", "propose_moves",
+                "propose_move_matching", "propose_delete", "propose_copy", "unpropose", "show_files", "open_folder",
+                "undo_last_change", "finish",
+            )
+            TOOLS.filter { it.name in keep }
+        }
 
         val TOOLS = listOf(
             ToolSpec(
@@ -1555,3 +1640,6 @@ private data class SessionSnapshot(
     val clues: List<PictureClue> = emptyList(),
     val latestClues: Int = 0,
 )
+
+/** The AI ended its turn without saying anything the user could read. */
+class NoReplyException : Exception("The AI didn't answer. Send your message again, or start a new chat.")

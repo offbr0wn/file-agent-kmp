@@ -211,11 +211,11 @@ class LocalLlm(private val context: Context, private val model: LocalModel, priv
                         throw LocalAiException(e)
                     }
                     markGpuProven()
-                    return@withContext turn(recovered.text, recovered.calls)
+                    return@withContext turn(LocalToolCalls.cleanText(recovered.text), recovered.calls)
                 }
             }
             markGpuProven()
-            val text = reply!!.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }.trim()
+            val text = LocalToolCalls.cleanText(reply!!.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text })
             turn(text, reply!!.toolCalls.map { it.name to (toJson(it.arguments) as? JsonObject ?: JsonObject(emptyMap())) })
         }
     }
@@ -282,12 +282,13 @@ class LocalLlm(private val context: Context, private val model: LocalModel, priv
                 out += if (role == "assistant") {
                     LocalMessage(Message.model(content.content), content.content.length)
                 } else {
-                    LocalMessage(Message.user(content.content), content.content.length, startsTurn = true)
+                    val said = plainQuestion(content.content)
+                    LocalMessage(Message.user(said), said.length, startsTurn = true)
                 }
                 return@forEachIndexed
             }
             val parts = blocks(m)
-            val text = parts.filter { str(it, "type") == "text" }.joinToString("\n") { str(it, "text") }.trim()
+            val text = parts.filter { str(it, "type") == "text" }.joinToString("\n") { plainQuestion(str(it, "text")) }.trim()
             if (role == "assistant") {
                 val calls = parts.filter { str(it, "type") == "tool_use" }.map { b ->
                     toolNames[str(b, "id")] = str(b, "name")
@@ -363,6 +364,15 @@ class LocalLlm(private val context: Context, private val model: LocalModel, priv
         /** A careful guess: file names and paths split into more tokens than plain words. */
         private const val CHARS_PER_TOKEN = 3
         private const val MIN_BUDGET = 2000
+
+        /** How older versions wrapped a follow-up: the question, then a paragraph of rules. */
+        private val wrapped = Regex("""^New message from the user \(the current plan has \d+ changes?\): (.*?)\n.*""", RegexOption.DOT_MATCHES_ALL)
+
+        /**
+         * Chats saved before this fix carry rules after each follow-up. The on-phone model reads
+         * those as the message and only answers that it will follow them, so it gets the question alone.
+         */
+        internal fun plainQuestion(text: String): String = wrapped.matchEntire(text)?.groupValues?.get(1)?.trim() ?: text
 
         private fun isTooLong(e: Throwable) = generateSequence(e) { it.cause }.any { it.message.orEmpty().contains("too long", ignoreCase = true) }
 

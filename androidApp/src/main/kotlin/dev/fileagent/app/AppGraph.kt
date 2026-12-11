@@ -369,6 +369,7 @@ class AppGraph(context: Context) {
                 placeWhere = { name -> loadPlaces().firstOrNull { it.name == name }?.let(::whereForAi) },
                 slowPlace = { name -> loadPlaces().firstOrNull { it.name == name }?.type == PlaceType.Smb },
                 pictures = mediaLook,
+                small = small,
             )
         },
         store = chatStore,
@@ -376,7 +377,12 @@ class AppGraph(context: Context) {
         fixPlaces = { names -> placeRenames().let { r -> names.map { r[it] ?: it }.distinct() } },
         onPlacesChosen = { lastChatPlaces = it },
         errorText = { err ->
-            if (err is LocalAiException) context.getString(R.string.chat_local_ai_mixed_up) else err.message ?: err.toString()
+            when {
+                err is LocalAiException -> context.getString(R.string.chat_local_ai_mixed_up)
+                err is dev.fileagent.agent.NoReplyException && provider == Provider.Local ->
+                    context.getString(R.string.chat_local_ai_no_answer)
+                else -> err.message ?: err.toString()
+            }
         },
         onNewMessage = { chatId ->
             requestId = java.util.UUID.randomUUID().toString()
