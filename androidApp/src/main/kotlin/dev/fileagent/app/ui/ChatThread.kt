@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -72,7 +73,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -110,8 +113,12 @@ internal fun Thread(
     val openPlan = s.plan
     var expanded by remember(openPlan) { mutableStateOf(false) }
     var reviewing by remember(openPlan) { mutableStateOf(false) }
-    val lastBinNote = s.items.indexOfLast { it.kind == ChatKind.Note && "in bin" in it.text }
-    val binEmptiedAfter = lastBinNote >= 0 && s.items.drop(lastBinNote + 1).any { it.kind == ChatKind.Note && it.text.startsWith("Bin emptied") }
+    // Worked out again only when the rows change, not on every redraw (applying a plan redraws many times a second).
+    val layout = remember(s.items, pendingIndex, openPlan != null && reviewing) {
+        ChatLayout.of(s.items, pendingIndex, openPlan != null && reviewing)
+    }
+    val lastBinNote = layout.lastBinNote
+    val binEmptiedAfter = layout.binEmptiedAfter
 
     // A new message (or the AI starting/stopping) glides to the end once.
     LaunchedEffect(s.items.size, s.busy) {
@@ -142,66 +149,22 @@ internal fun Thread(
         contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = SuiSpace.inner, bottom = SuiSpace.inner + bottom),
         verticalArrangement = Arrangement.spacedBy(SuiSpace.pad),
     ) {
-        // One reply per turn: of the AI's texts between two user messages, only the newest is shown.
-        // (Older saved chats can hold several, which repeated each other.)
-        val replyAt = HashMap<Int, String>()
-        run {
-            var latest = ""
-            var last = -1
-            fun flush() {
-                if (last >= 0) replyAt[last] = latest
-                latest = ""
-                last = -1
-            }
-            s.items.forEachIndexed { i, it ->
-                when (it.kind) {
-                    ChatKind.Assistant -> if (it.text.isNotBlank()) {
-                        latest = it.text.trim()
-                        last = i
-                    }
-                    ChatKind.User, ChatKind.Plan, ChatKind.Files, ChatKind.Error -> flush()
-                    else -> {}
-                }
-            }
-            flush()
-        }
-        // Only the newest reply's choices can be tapped, and not while the AI is working.
-        val lastReply = replyAt.keys.maxOrNull()
-        val lastUser = s.items.indexOfLast { it.kind == ChatKind.User }
-        // Each reply is one card: its finished steps line and its plan's buttons sit inside it,
-        // so they aren't drawn again as rows of their own.
-        val stepsFor = HashMap<Int, ChatItem>()
-        val planFor = HashMap<Int, Int>()
-        val hidden = HashSet<Int>()
-        replyAt.keys.forEach { r ->
-            val turnStart = (r - 1 downTo 0).firstOrNull { s.items[it].kind == ChatKind.User } ?: -1
-            val turnEnd = (r + 1 until s.items.size).firstOrNull { s.items[it].kind == ChatKind.User } ?: s.items.size
-            (r - 1 downTo turnStart + 1).firstOrNull { s.items[it].kind == ChatKind.Activity }?.let { a ->
-                if (s.items[a].status != ChatStatus.Running) {
-                    stepsFor[r] = s.items[a]
-                    hidden += a
-                }
-            }
-            (r + 1 until turnEnd).firstOrNull { s.items[it].kind == ChatKind.Plan }?.let { p ->
-                planFor[r] = p
-                // An open plan's full list shows only after Review is tapped.
-                if (!(p == pendingIndex && openPlan != null && reviewing)) hidden += p
-                // The "Discarded" note repeats what the reply's plan line already says.
-                if (s.items[p].status == ChatStatus.Discarded) {
-                    s.items.getOrNull(p + 1)?.takeIf { it.kind == ChatKind.Note && it.undoAt == null && it.text.startsWith("Discarded") }
-                        ?.let { hidden += p + 1 }
-                }
-            }
-        }
+        val replyAt = layout.replyAt
+        val lastReply = layout.lastReply
+        val lastUser = layout.lastUser
+        val stepsFor = layout.stepsFor
+        val planFor = layout.planFor
+        val hidden = layout.hidden
         s.items.forEachIndexed { index, item ->
             if (index in hidden) return@forEachIndexed
+            val key = layout.keys[index]
             when (item.kind) {
-                ChatKind.User -> softItem(key = index, contentType = item.kind) {
+                ChatKind.User -> softItem(key = key, contentType = item.kind) {
                     Box(Modifier.liftIn(index >= liftFrom)) { UserBubble(item.text, item.images) }
                 }
                 ChatKind.Assistant -> replyAt[index]?.let { text ->
                     val canChoose = index == lastReply && index > lastUser && !s.busy
-                    softItem(key = index, contentType = item.kind) {
+                    softItem(key = key, contentType = item.kind) {
                         val planItem = planFor[index]?.let { s.items[it] }
                         val planOpen = planFor[index] == pendingIndex && openPlan != null
                         AssistantText(
@@ -222,8 +185,8 @@ internal fun Thread(
                         )
                     }
                 }
-                ChatKind.Activity -> softItem(key = index, contentType = item.kind, fadeOut = false) { Steps(item) }
-                ChatKind.Error -> softItem(key = index, contentType = item.kind) {
+                ChatKind.Activity -> softItem(key = key, contentType = item.kind, fadeOut = false) { Steps(item) }
+                ChatKind.Error -> softItem(key = key, contentType = item.kind) {
                     ErrorRow(
                         item.text,
                         onNewChat = { chat.onIntent(ChatIntent.NewChat) },
@@ -233,12 +196,12 @@ internal fun Thread(
                         onRetry = { chat.onIntent(ChatIntent.Retry) },
                     )
                 }
-                ChatKind.Files -> softItem(key = index, contentType = item.kind) {
+                ChatKind.Files -> softItem(key = key, contentType = item.kind) {
                     FilesGrid(chat, item.text, item.images, item.picked.toSet(), enabled = !s.busy) {
                         chat.onIntent(ChatIntent.SetPicked(index, it.toList()))
                     }
                 }
-                ChatKind.Note -> softItem(key = index, contentType = item.kind) {
+                ChatKind.Note -> softItem(key = key, contentType = item.kind) {
                     val canEmpty = "in bin" in item.text && index == lastBinNote && !binEmptiedAfter
                     val undoAt = undoableChange(item.undoAt, s.undo)
                     NoteRow(
@@ -249,7 +212,7 @@ internal fun Thread(
                 }
                 // A plan that came with a reply opens from that reply's Review button.
                 ChatKind.Plan -> if (index == pendingIndex && openPlan != null) {
-                    softItem(key = index, contentType = "planOpen", fadeOut = false) {
+                    softItem(key = key, contentType = "planOpen", fadeOut = false) {
                         PlanCard(
                             chat,
                             openPlan,
@@ -263,7 +226,7 @@ internal fun Thread(
                         )
                     }
                 } else {
-                    softItem(key = index, contentType = item.kind, fadeOut = false) { PlanClosed(item) }
+                    softItem(key = key, contentType = item.kind, fadeOut = false) { PlanClosed(item) }
                 }
             }
         }
@@ -338,7 +301,7 @@ internal fun PickedThumb(uri: Uri, onRemove: () -> Unit) {
             Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(CircleShape).background(c.text)
                 .clickable(onClickLabel = stringResource(R.string.chat_remove_picture), onClick = onRemove),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Outlined.Close, null, tint = c.page, modifier = Modifier.size(14.dp)) }
+        ) { Icon(Icons.Outlined.Close, stringResource(R.string.chat_remove_picture), tint = c.page, modifier = Modifier.size(14.dp)) }
     }
 }
 
@@ -407,7 +370,7 @@ internal fun AssistantText(
         // The whole reply is one flat card: words and blocks, then the plan line, then a quiet
         // footer with the steps and the read aloud / copy / report buttons. No cards inside cards.
         var stepsOpen by remember(steps) { mutableStateOf(false) }
-        val stepLines = steps?.text?.lines()?.filter { it.isNotBlank() }.orEmpty()
+        val stepLines = remember(steps?.text) { steps?.text?.lines()?.filter { it.isNotBlank() }.orEmpty() }
         Column(
             Modifier.fillMaxWidth()
                 .clip(ReplyBubbleShape)
@@ -640,7 +603,7 @@ private fun Thinking() {
 internal fun Steps(item: ChatItem) {
     val c = LocalSui.current
     var open by remember { mutableStateOf(false) }
-    val lines = item.text.lines().filter { it.isNotBlank() }
+    val lines = remember(item.text) { item.text.lines().filter { it.isNotBlank() } }
     val label = when (item.status) {
         ChatStatus.Running -> lines.lastOrNull() ?: stringResource(R.string.chat_working)
         ChatStatus.Failed -> pluralStringResource(R.plurals.chat_stopped_after_steps, lines.size, lines.size)
@@ -815,6 +778,7 @@ private fun FileCell(chat: ChatUi, path: String, on: Boolean, modifier: Modifier
         value = file?.let { loadFileThumb(ctx, it, px) }
     }
     val video = ext in setOf("mp4", "mkv", "mov", "webm", "3gp", "avi", "m4v")
+    val pickLabel = stringResource(R.string.a11y_pick_name, name)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(1f).clip(SuiShape.row).background(c.tile)
@@ -841,13 +805,11 @@ private fun FileCell(chat: ChatUi, path: String, on: Boolean, modifier: Modifier
                     Alignment.TopEnd,
                 ).size(
                     SuiSpace.tapSm,
-                ).clickable(
-                    onClickLabel = if (on) stringResource(R.string.chat_unpick) else stringResource(R.string.chat_pick),
-                    onClick = onTick,
-                ),
+                ).toggleable(value = on, role = Role.Checkbox, onValueChange = { onTick() })
+                    .semantics { contentDescription = pickLabel },
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.clip(CircleShape).background(if (on) Color.Transparent else Color.Black.copy(alpha = 0.35f))) { RoundTick(on) }
+                Box(Modifier.clearAndSetSemantics {}.clip(CircleShape).background(if (on) Color.Transparent else Color.Black.copy(alpha = 0.35f))) { RoundTick(on) }
             }
         }
         Text(name, style = SuiType.bodySm, color = c.textSub, maxLines = 1, overflow = TextOverflow.Ellipsis)

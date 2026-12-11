@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.outlined.DeleteForever
@@ -128,7 +129,9 @@ internal fun SettingBlock(title: String, icon: ImageVector, content: @Composable
 internal fun SettingSwitchRow(label: String, sub: String, icon: ImageVector, checked: Boolean, onChange: (Boolean) -> Unit) {
     val c = LocalSui.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 10.dp),
+        // Read as one item with its label ("Auto sort, on"), not as a switch with no name.
+        Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).semantics(mergeDescendants = true) {}
+            .padding(horizontal = SuiSpace.pad, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner),
     ) {

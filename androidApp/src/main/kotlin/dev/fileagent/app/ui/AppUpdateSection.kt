@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,7 +116,8 @@ fun AppUpdateSection(
             }
             ListDivider()
             Row(
-                Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 8.dp),
+                Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).semantics(mergeDescendants = true) {}
+                    .padding(horizontal = SuiSpace.pad, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SettingIcon(Icons.Outlined.Schedule)

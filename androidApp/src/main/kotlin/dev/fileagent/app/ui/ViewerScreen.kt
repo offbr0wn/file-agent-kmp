@@ -1,5 +1,7 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -379,11 +381,13 @@ private fun MediaView(v: Viewing, mediaSource: (String) -> MediaDataSource?) {
         playing = !playing
     }
 
+    val mediaLabel = stringResource(if (v.kind == MediaKind.Video) R.string.a11y_video else R.string.a11y_audio)
+    val positionLabel = stringResource(R.string.a11y_play_position)
     Column(Modifier.fillMaxSize()) {
         Box(
             Modifier.weight(1f).fillMaxWidth().clickable(onClickLabel = stringResource(R.string.viewer_play_or_pause)) {
                 toggle()
-            },
+            }.semantics { contentDescription = mediaLabel },
             contentAlignment = Alignment.Center,
         ) {
             if (v.kind == MediaKind.Video) {
@@ -447,7 +451,7 @@ private fun MediaView(v: Viewing, mediaSource: (String) -> MediaDataSource?) {
                     activeTrackColor = c.brand,
                     inactiveTrackColor = Color.White.copy(alpha = 0.25f),
                 ),
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = positionLabel },
             )
             Text(clock(duration), style = SuiType.bodySm, color = Color.White)
             Spacer(Modifier.width(8.dp))

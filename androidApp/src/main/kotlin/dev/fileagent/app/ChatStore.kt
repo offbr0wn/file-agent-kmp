@@ -83,12 +83,22 @@ class ChatStore(private val dir: File) {
 
     fun newId(): String = System.currentTimeMillis().toString(36)
 
-    fun list(): List<ChatMeta> = dir.listFiles { f -> f.extension == "json" }.orEmpty().mapNotNull { f ->
-        runCatching {
-            val o = JSONObject(f.readText())
-            ChatMeta(o.getString("id"), o.optString("title", "Chat"), o.optLong("updated"))
-        }.getOrNull()
-    }.sortedByDescending { it.updated }
+    /** File name -> (last change, size, meta), so the chat list doesn't read every saved chat again each time. */
+    private val metaCache = java.util.concurrent.ConcurrentHashMap<String, Triple<Long, Long, ChatMeta>>()
+
+    fun list(): List<ChatMeta> {
+        val files = dir.listFiles { f -> f.extension == "json" }.orEmpty()
+        metaCache.keys.retainAll(files.map { it.name }.toSet())
+        return files.mapNotNull { f ->
+            val changed = f.lastModified()
+            val size = f.length()
+            metaCache[f.name]?.takeIf { it.first == changed && it.second == size }?.let { return@mapNotNull it.third }
+            runCatching {
+                val o = JSONObject(f.readText())
+                ChatMeta(o.getString("id"), o.optString("title", "Chat"), o.optLong("updated"))
+            }.getOrNull()?.also { metaCache[f.name] = Triple(changed, size, it) }
+        }.sortedByDescending { it.updated }
+    }
 
     fun load(id: String): SavedChat? = runCatching {
         val o = JSONObject(File(dir, "$id.json").readText())
@@ -134,12 +144,14 @@ class ChatStore(private val dir: File) {
             .put("plan", chat.pendingPlan?.let { json.encodeToString(Plan.serializer(), it) } ?: "")
             .put("places", JSONArray(chat.places))
         File(dir, "${chat.id}.json").writeText(o.toString())
+        metaCache.remove("${chat.id}.json")
     }
 
     fun delete(id: String) {
         // Pictures sent in this chat go too.
         load(id)?.items?.filter { it.kind == ChatKind.User }?.flatMap { it.images }?.forEach { runCatching { File(it).delete() } }
         File(dir, "$id.json").delete()
+        metaCache.remove("$id.json")
     }
 }
 

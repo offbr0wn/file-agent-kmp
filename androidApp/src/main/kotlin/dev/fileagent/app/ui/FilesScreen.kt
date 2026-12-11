@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -82,6 +83,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -354,6 +358,7 @@ fun FilesScreen(
                 else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = MainTabsClearance)) {
                     items(entries, key = { keyOf(it.path) }) { e ->
                         val on = e.path in s.picked
+                        val pickLabel = stringResource(R.string.a11y_pick_name, e.name)
                         val arrived = landing != null && e.path in landing.paths
                         fun open() {
                             when {
@@ -376,9 +381,13 @@ fun FilesScreen(
                                     glow = c.brandLighter,
                                 )
                                 .fillMaxWidth().heightIn(min = 64.dp)
-                                .combinedClickable(onClick = ::open, onLongClick = {
-                                    if (!atRoot) onIntent(FilesIntent.TogglePick(e.path))
-                                })
+                                .combinedClickable(
+                                    onClick = ::open,
+                                    onLongClickLabel = if (atRoot) null else pickLabel,
+                                    onLongClick = {
+                                        if (!atRoot) onIntent(FilesIntent.TogglePick(e.path))
+                                    },
+                                )
                                 .padding(horizontal = SuiSpace.page, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -420,13 +429,11 @@ fun FilesScreen(
                                         SuiSpace.tap,
                                     ).clip(
                                         CircleShape,
-                                    ).clickable(
-                                        onClickLabel = if (on) stringResource(R.string.chat_unpick) else stringResource(R.string.chat_pick),
-                                    ) {
+                                    ).toggleable(value = on, role = Role.Checkbox) {
                                         onIntent(FilesIntent.TogglePick(e.path))
-                                    },
+                                    }.semantics { contentDescription = pickLabel },
                                     contentAlignment = Alignment.Center,
-                                ) { RoundTick(on) }
+                                ) { Box(Modifier.clearAndSetSemantics {}) { RoundTick(on) } }
                             }
                         }
                     }
@@ -714,9 +721,11 @@ private fun FileGrid(
     ) {
         gridItems(entries, key = { it.path }) { e ->
             val on = e.path in picked
+            val pickLabel = stringResource(R.string.a11y_pick_name, e.name)
             Column(
                 Modifier.flyAwaySource(e.path).combinedClickable(
                     onClick = { if (e.isDir) onIntent(FilesIntent.Browse(e.path)) else onView(e.path) },
+                    onLongClickLabel = pickLabel,
                     onLongClick = { onIntent(FilesIntent.TogglePick(e.path)) },
                 ),
                 verticalArrangement = Arrangement.spacedBy(4.dp),

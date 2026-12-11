@@ -60,6 +60,19 @@ class ChatStoreTest {
     }
 
     @Test
+    fun chatListSeesRenamesAndNewChats() {
+        val dir = tmp.newFolder()
+        File(dir, "c1.json").writeText(oldChat)
+        val store = ChatStore(dir)
+        assertEquals(listOf("Tidy"), store.list().map { it.title })
+        store.save(store.load("c1")!!.copy(title = "Sort"))
+        store.save(store.load("c1")!!.copy(id = "c2", title = "New", updated = 9))
+        assertEquals(listOf("New", "Sort"), store.list().map { it.title })
+        store.delete("c2")
+        assertEquals(listOf("Sort"), store.list().map { it.title })
+    }
+
+    @Test
     fun keysDontChange() {
         assertEquals(listOf("user", "assistant", "activity", "plan", "error", "note", "files"), ChatKind.entries.map { it.key })
         assertEquals(
