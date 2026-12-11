@@ -1,5 +1,18 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.unit.IntOffset
 import android.net.Uri
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
@@ -122,6 +135,8 @@ internal fun ChatShell(
 ) {
     val c = LocalSui.current
     val drawer = rememberDrawerState(DrawerValue.Closed)
+    // Counts chats opened from the side menu, so the chat pane knows to play the switch.
+    var opened by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     var showFolders by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -184,6 +199,7 @@ internal fun ChatShell(
                         close()
                     },
                     onOpen = {
+                        if (it != s.chatId) opened++
                         chat.onIntent(ChatIntent.OpenChat(it))
                         close()
                     },
@@ -218,23 +234,42 @@ internal fun ChatShell(
             val density = LocalDensity.current
             var composerHeight by remember { mutableStateOf(0.dp) }
             Box(Modifier.weight(1f)) {
-                if (s.sharedAsk != null) {
-                    SharedAsk(chat, s, bottom = composerHeight)
-                } else if (s.items.isEmpty() && !s.busy && s.shared.isNotEmpty()) {
-                    SharedIntro(s, bottom = composerHeight)
-                } else if (s.items.isEmpty() && !s.busy && s.spaceCheck == null) {
-                    Home(
-                        chat,
-                        s,
-                        settings,
-                        tidy,
-                        onQuick = ::quick,
-                        onFolders = { showFolders = true },
-                        onSpace = ::space,
-                        bottom = composerHeight,
-                    )
-                } else {
-                    Thread(chat, s, account, settings, speak, bottom = composerHeight)
+                val pane = when {
+                    s.sharedAsk != null -> ChatPane.SharedAsk
+                    s.items.isEmpty() && !s.busy && s.shared.isNotEmpty() -> ChatPane.SharedIntro
+                    s.items.isEmpty() && !s.busy && s.spaceCheck == null -> ChatPane.Home
+                    else -> ChatPane.Thread(opened)
+                }
+                val rise = with(density) { 8.dp.roundToPx() }
+                // Starting a chat: Home settles away and the chat rises in. Opening another chat: the old
+                // one lifts away and the new one rises in.
+                AnimatedContent(
+                    targetState = pane,
+                    transitionSpec = { chatPaneTransition(initialState, targetState, rise) },
+                    label = "chatPane",
+                    modifier = Modifier.fillMaxSize(),
+                ) { shown ->
+                    // The pane on its way out keeps the state it last showed, so the chat lifting away
+                    // still shows its own messages, not the one replacing it.
+                    val latest = s
+                    val kept = remember(shown) { arrayOf(latest) }
+                    if (transition.targetState == EnterExitState.Visible) kept[0] = latest
+                    val ps = kept[0]
+                    when (shown) {
+                        ChatPane.SharedAsk -> SharedAsk(chat, ps, bottom = composerHeight)
+                        ChatPane.SharedIntro -> SharedIntro(ps, bottom = composerHeight)
+                        ChatPane.Home -> Home(
+                            chat,
+                            ps,
+                            settings,
+                            tidy,
+                            onQuick = ::quick,
+                            onFolders = { showFolders = true },
+                            onSpace = ::space,
+                            bottom = composerHeight,
+                        )
+                        is ChatPane.Thread -> Thread(chat, ps, account, settings, speak, bottom = composerHeight)
+                    }
                 }
                 // A light fade under the box: the chat stays visible as it scrolls behind it.
                 Box(
@@ -439,14 +474,25 @@ internal fun TopBar(
                 modifier = Modifier.size(30.dp).splashTarget(),
             )
         }
-        Text(
-            title,
-            style = SuiType.label,
-            color = c.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-        )
+        // A new name rolls up into place, the old one rolls out the top.
+        AnimatedContent(
+            targetState = title,
+            transitionSpec = {
+                val move = tween<IntOffset>(240, easing = SuiMotion.Ease)
+                (slideInVertically(move) { it } + fadeIn(tween(SuiMotion.FADE))) togetherWith
+                    (slideOutVertically(move) { -it } + fadeOut(tween(SuiMotion.FADE)))
+            },
+            label = "chatTitle",
+            modifier = Modifier.weight(1f).padding(horizontal = 4.dp).clipToBounds(),
+        ) { shown ->
+            Text(
+                shown,
+                style = SuiType.label,
+                color = c.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         usage?.invoke()
         // The pen renames the open chat. New chat lives in the side menu.
         if (onRename != null) {
@@ -697,4 +743,27 @@ internal fun QuickSortRow(title: String, detail: String, onQuick: () -> Unit) {
             }
         }
     }
+}
+
+/** What the chat area shows. [Thread.opened] changes when another chat is opened from the side menu. */
+private sealed interface ChatPane {
+    data object SharedAsk : ChatPane
+    data object SharedIntro : ChatPane
+    data object Home : ChatPane
+    data class Thread(val opened: Int) : ChatPane
+}
+
+/**
+ * Home to a chat: Home fades and settles down a little while the chat rises in just after it.
+ * Chat to chat (or back to Home): the old one lifts away and the new one rises in. [rise] is in px.
+ */
+private fun chatPaneTransition(from: ChatPane, to: ChatPane, rise: Int): ContentTransform {
+    val move = { ms: Int, delay: Int -> tween<IntOffset>(ms, delayMillis = delay, easing = SuiMotion.Ease) }
+    val enter = slideInVertically(move(260, 120)) { rise } + fadeIn(tween(220, delayMillis = 120, easing = LinearEasing))
+    val exit = if (from == ChatPane.Home) {
+        slideOutVertically(move(SuiMotion.FADE, 0)) { rise * 3 / 2 } + fadeOut(tween(SuiMotion.FADE, easing = LinearEasing))
+    } else {
+        slideOutVertically(move(180, 0)) { -rise } + fadeOut(tween(180, easing = LinearEasing))
+    }
+    return enter togetherWith exit
 }

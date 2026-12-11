@@ -7,17 +7,20 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
@@ -35,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -57,31 +61,46 @@ internal val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 /** The top-level screens, in the order they are checked. */
 private enum class Screen { Welcome, Gate, Settings, Files, Chat }
 
-/** Same curve and length as the tab bar's sliding highlight, so the page and the bar move as one. */
-private val PageEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-internal const val PAGE_MS = 280
-private const val FADE_OUT_MS = 80
+/** Same curve and length as the tab bar's pill and the round Files button, so the page and the bar move as one. */
+internal const val PAGE_MS = SuiMotion.PAGE
+
+/** How long the page you're going to takes to become solid; the one you leave only fades after that. */
+private const val COVER_MS = 180
+private const val UNCOVER_MS = 120
 
 /**
- * Chat and Files slide a short way towards the tab you tapped (Files sits to the right of Chat)
- * while they cross-fade. Settings pushes in from the right over either tab and slides back out.
- * The first-run screens still cut. With the phone's "Remove animations" setting on, Compose
- * skips straight to the end.
+ * Chat and Files glide a short way ([nudge] px) towards the tab you tapped (Files sits to the right
+ * of Chat). The page you're going to is drawn on top and is solid within [COVER_MS]; the one you
+ * leave stays put underneath and only fades once it's covered, so the switch never shows a blank
+ * page in the middle. Settings pushes in from the right over either tab and slides back out.
+ * Finishing setup lifts the welcome away while the app settles in under it. With the phone's
+ * "Remove animations" setting on, Compose skips straight to the end.
  */
-private fun pageTransition(from: Screen, to: Screen): ContentTransform {
+private fun pageTransition(from: Screen, to: Screen, nudge: Int): ContentTransform {
     val tabs = setOf(Screen.Chat, Screen.Files)
     if (to == Screen.Settings && from in tabs) return pushTransition(forward = true)
     if (from == Screen.Settings && to in tabs) return pushTransition(forward = false)
+    if (from !in tabs && to in tabs) return settleIn()
     if (from !in tabs || to !in tabs) return EnterTransition.None togetherWith ExitTransition.None
     val dir = if (to == Screen.Files) 1 else -1
-    val nudge = { width: Int -> (width * 0.08f).toInt().coerceAtMost(96) }
+    val slide = tween<IntOffset>(PAGE_MS, easing = SuiMotion.Ease)
     return (
-        slideInHorizontally(tween(PAGE_MS, easing = PageEase)) { dir * nudge(it) } +
-            fadeIn(tween(PAGE_MS - FADE_OUT_MS, delayMillis = FADE_OUT_MS, easing = LinearEasing))
+        slideInHorizontally(slide) { dir * nudge } +
+            fadeIn(tween(COVER_MS, easing = LinearEasing))
         ) togetherWith (
-        slideOutHorizontally(tween(PAGE_MS, easing = PageEase)) { -dir * nudge(it) } +
-            fadeOut(tween(FADE_OUT_MS, easing = LinearEasing))
+        slideOutHorizontally(slide) { -dir * nudge } +
+            fadeOut(tween(UNCOVER_MS, delayMillis = COVER_MS, easing = LinearEasing))
         )
+}
+
+/** The welcome (or the access screen) grows a touch and fades; the app settles in from slightly smaller. */
+private fun settleIn(): ContentTransform {
+    val enter = scaleIn(tween(PAGE_MS, delayMillis = 60, easing = SuiMotion.Ease), initialScale = 0.96f) +
+        fadeIn(tween(PAGE_MS - 60, delayMillis = 60, easing = LinearEasing))
+    val exit = scaleOut(tween(260, easing = SuiMotion.Ease), targetScale = 1.04f) +
+        fadeOut(tween(260, easing = LinearEasing))
+    // The welcome stays on top while it lifts away.
+    return (enter togetherWith exit).apply { targetContentZIndex = -1f }
 }
 
 // ---- entry --------------------------------------------------------------------------
@@ -138,9 +157,10 @@ fun AgentScreen(
             }
             // Each tab says whether it wants the bar right now (hidden in a chat, while picking files...).
             val tabsWanted = remember { mutableStateMapOf<MainTab, Boolean>() }
+            val nudge = with(LocalDensity.current) { 24.dp.roundToPx() }
             AnimatedContent(
                 targetState = screen,
-                transitionSpec = { pageTransition(initialState, targetState) },
+                transitionSpec = { pageTransition(initialState, targetState, nudge) },
                 label = "page",
                 // Lines and buttons stay close together on wide screens; phones held upright are narrower.
                 modifier = Modifier.align(Alignment.TopCenter).widthIn(max = SuiSpace.content).fillMaxSize(),
@@ -159,9 +179,11 @@ fun AgentScreen(
             val tab = if (screen == Screen.Files) MainTab.Files else MainTab.Chat
             AnimatedVisibility(
                 visible = (screen == Screen.Chat || screen == Screen.Files) && tabsWanted[tab] != false,
-                modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing),
-                enter = fadeIn(tween(200)),
-                exit = fadeOut(tween(150)),
+                // Not lifted by the keyboard: the pill slides down behind it instead (see MainTabs).
+                modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime)),
+                // Fades on the same clock as the round Files button growing into it.
+                enter = fadeIn(tween(PAGE_MS * 6 / 10, easing = LinearEasing)),
+                exit = fadeOut(tween(PAGE_MS * 6 / 10, easing = LinearEasing)),
             ) {
                 CompositionLocalProvider(LocalTabsMorph provides TabsMorph(shared, this)) {
                     MainTabs(tab) { chat.onIntent(ChatIntent.ShowFiles(it == MainTab.Files)) }
