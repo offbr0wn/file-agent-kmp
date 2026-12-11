@@ -618,7 +618,7 @@ fun PillButton(
     val bgShown by animateColorAsState(bg, tween(SuiMotion.FADE), label = "pillBg")
     val fgShown by animateColorAsState(fg, tween(SuiMotion.FADE), label = "pillFg")
     val interaction = remember { MutableInteractionSource() }
-    var m = modifier.pressScale(interaction).height(if (small) SuiSpace.tapSm else SuiSpace.tap).clip(SuiShape.pill)
+    var m = modifier.pressScale(interaction).heightIn(min = if (small) SuiSpace.tapSm else SuiSpace.tap).clip(SuiShape.pill)
         .background(bgShown)
     if (!primary && !danger && (enabled || loading)) m = m.border(1.dp, c.stroke, SuiShape.pill)
     Row(
@@ -845,14 +845,21 @@ fun InkTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
  * e.g. a button label on a small phone with big system text. At normal sizes it is plain text.
  */
 @Composable
-fun FitText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+fun FitText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+    minFontSize: androidx.compose.ui.unit.TextUnit = 11.sp,
+) {
     BasicText(
         text,
         modifier = modifier,
         style = style.copy(color = color),
-        maxLines = 1,
-        softWrap = false,
+        maxLines = maxLines,
+        softWrap = maxLines > 1,
         overflow = TextOverflow.Ellipsis,
-        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+        autoSize = TextAutoSize.StepBased(minFontSize = minFontSize, maxFontSize = style.fontSize, stepSize = 0.5.sp),
     )
 }
