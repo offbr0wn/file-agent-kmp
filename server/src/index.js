@@ -163,6 +163,21 @@ async function useStep(acc, requestId, env) {
   return "ok";
 }
 
+/**
+ * Gives back the credit a message took when its first AI step failed upstream. Removing the
+ * request row means a retry with the same id is charged once, as a new message.
+ */
+async function refundStep(acc, requestId, env) {
+  const row = await env.DB.prepare(
+    "DELETE FROM requests WHERE account_id = ? AND request_id = ? AND calls = 1 RETURNING source",
+  ).bind(acc.id, requestId).first();
+  if (row?.source === "plan") {
+    await env.DB.prepare("UPDATE accounts SET monthly_left = monthly_left + 1 WHERE id = ?").bind(acc.id).run();
+  } else if (row?.source === "pack") {
+    await env.DB.prepare("UPDATE accounts SET pack_left = pack_left + 1 WHERE id = ?").bind(acc.id).run();
+  }
+}
+
 const WHY = {
   no_credit: [402, "You have no AI messages left. Get the monthly plan or a top-up in Settings."],
   too_many_steps: [429, "This job took too many steps. Try a smaller request."],
@@ -198,18 +213,25 @@ async function messages(req, acc, env, ctx) {
   }));
   await traceConversation(req, acc);
   return Sentry.startSpan(chatSpan(env, upstreamBody), async (span) => {
-    const res = await fetch(env.UPSTREAM || OPENROUTER, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-        "anthropic-version": "2023-06-01",
-        // Shown in your OpenRouter dashboard, so you can see File Agent's usage.
-        "http-referer": "https://github.com/offbr0wn/file-agent-kmp",
-        "x-title": "File Agent",
-      },
-      body: JSON.stringify(upstreamBody),
-    });
+    let res;
+    try {
+      res = await fetch(env.UPSTREAM || OPENROUTER, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+          "anthropic-version": "2023-06-01",
+          // Shown in your OpenRouter dashboard, so you can see File Agent's usage.
+          "http-referer": "https://github.com/offbr0wn/file-agent-kmp",
+          "x-title": "File Agent",
+        },
+        body: JSON.stringify(upstreamBody),
+      });
+    } catch (e) {
+      // The AI service couldn't be reached: the message wasn't answered, so it costs nothing.
+      await refundStep(acc, requestId, env);
+      throw e;
+    }
     const text = await res.text();
     if (res.ok) {
       try {
@@ -223,6 +245,9 @@ async function messages(req, acc, env, ctx) {
         endChatSpan(span, out);
       } catch {}
     } else {
+      // The AI service failed or was busy (5xx, 429): give the message back, so a retry is free.
+      // Only for a message's first step; a 4xx means the request itself was wrong.
+      if (res.status >= 500 || res.status === 429) await refundStep(acc, requestId, env);
       span.setStatus({ code: 2, message: "upstream_error" });
       span.setAttribute("error.type", `http_${res.status}`);
     }
