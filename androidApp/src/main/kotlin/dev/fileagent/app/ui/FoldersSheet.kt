@@ -162,7 +162,12 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
                     } else {
                         FindNasRow(scanning, nothingFound = searched && !scanning, onSearch = ::search)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                    // Side by side, or one under the other on a small phone or with big text.
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner),
+                        verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
+                    ) {
                         PillButton(stringResource(R.string.folders_phone_folder), { page = "phone" }, icon = Icons.Outlined.Add)
                         PillButton(stringResource(R.string.folders_type_nas_address), { connect = FoundNas("", "") }, icon = Icons.Outlined.Dns)
                     }
@@ -235,7 +240,7 @@ internal fun PlainRow(
                     meta,
                     style = SuiType.bodySm,
                     color = c.textSoft,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

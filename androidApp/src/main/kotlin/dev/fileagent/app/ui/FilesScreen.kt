@@ -804,11 +804,17 @@ private fun androidx.compose.foundation.layout.RowScope.PickAction(
     ) {
         Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(4.dp))
+        // Labels of more than one word may take two lines before they shrink ("Move or copy"
+        // on a small phone or with big text). One word stays whole on one line ("Rename").
         FitText(
             label,
-            style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
+            style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
             color = fg,
             modifier = Modifier.padding(horizontal = 4.dp),
+            maxLines = if (label.trim().contains(' ')) 2 else 1,
+            // With the biggest text on a small phone, four buttons share the row: let the label
+            // shrink to 12dp on screen rather than cut it to "Ren…".
+            minFontSize = with(androidx.compose.ui.platform.LocalDensity.current) { minOf(11f * fontScale * density, 12.dp.toPx()).toSp() },
         )
     }
 }

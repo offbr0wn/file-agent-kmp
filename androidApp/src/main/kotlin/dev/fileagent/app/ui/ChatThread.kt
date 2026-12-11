@@ -462,17 +462,24 @@ internal data class ReplyPlan(
     val onDiscard: () -> Unit,
 )
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ReplyPlanLine(plan: ReplyPlan) {
     val c = LocalSui.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // The buttons sit beside the label, or drop under it with big text, never squeezing it.
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         val (label, color) = when (plan.status) {
             ChatStatus.Applied -> stringResource(R.string.plan_line_done) to c.successDark
             ChatStatus.Discarded -> stringResource(R.string.plan_line_discarded) to c.textSoft
             else -> stringResource(R.string.plan_line_ready) to c.textSub
         }
-        Text(label, style = SuiType.bodySm, color = color, modifier = Modifier.weight(1f))
-        if (plan.status == ChatStatus.Pending) {
+        Text(label, style = SuiType.bodySm, color = color, modifier = Modifier.padding(end = SuiSpace.inner))
+        if (plan.status == ChatStatus.Pending) Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.plan_discard),
                 style = SuiType.labelSm,

@@ -86,8 +86,20 @@ internal fun IconSettingRow(
     trailing: (@Composable () -> Unit)?,
 ) {
     val c = LocalSui.current
+    val valueStyle = SuiType.bodySm.copy(fontSize = 15.sp)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    // With big text or a narrow phone the value goes under the label, so the label never breaks mid-word.
+    val beside = value.isEmpty() ||
+        with(density) {
+            val labelW = measurer.measure(label, SuiType.body).size.width.toDp()
+            val valueW = minOf(measurer.measure(value, valueStyle).size.width.toDp(), 170.dp)
+            // padding, icon tile, gaps and chevron around the two texts
+            SuiSpace.pad * 2 + 40.dp + SuiSpace.inner * 3 + labelW + valueW + (if (chevron) 20.dp else 0.dp) <= maxWidth
+        }
     Row(
-        modifier.padding(horizontal = SuiSpace.pad, vertical = 10.dp),
+        Modifier.padding(horizontal = SuiSpace.pad, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner),
     ) {
@@ -95,11 +107,12 @@ internal fun IconSettingRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = SuiType.body, color = if (!enabled) c.textSoft else color ?: c.text)
             if (sub != null) Text(sub, style = SuiType.bodySm, color = c.textSoft)
+            if (!beside) Text(value, style = valueStyle, color = c.textSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (value.isNotEmpty()) {
+        if (beside && value.isNotEmpty()) {
             Text(
                 value,
-                style = SuiType.bodySm.copy(fontSize = 15.sp),
+                style = valueStyle,
                 color = c.textSoft,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -108,6 +121,7 @@ internal fun IconSettingRow(
         }
         trailing?.invoke()
         if (chevron) Icon(Icons.Outlined.KeyboardArrowRight, null, tint = c.textSoft, modifier = Modifier.size(20.dp))
+    }
     }
 }
 

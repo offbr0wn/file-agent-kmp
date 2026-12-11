@@ -635,36 +635,60 @@ private fun TidyCount(count: Int?) {
 internal fun QuickSortRow(title: String, detail: String, onQuick: () -> Unit) {
     val c = LocalSui.current
     val quick = stringResource(R.string.chat_quick_sort)
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.primary)
-            .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val titleStyle = TextStyle(fontFamily = SuiType.family, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.2).sp)
+    val buttonStyle = SuiType.label.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = LocalDensity.current
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.primary),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                title,
-                style = TextStyle(fontFamily = SuiType.family, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.2).sp),
-                color = Ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                detail,
-                style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
-                color = Ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        // The button sits beside the words while the title fits on one line; on a small phone or
+        // with big text it goes under them, so "Sort Downloads" is never cut short.
+        val beside = with(density) {
+            val titleW = measurer.measure(title, titleStyle).size.width.toDp()
+            val buttonW = measurer.measure(quick, buttonStyle).size.width.toDp() + 16.dp + 12.dp + 4.dp + 18.dp
+            18.dp + titleW + 12.dp + buttonW + 12.dp <= maxWidth
         }
-        Row(
-            Modifier.heightIn(min = 44.dp).clip(SuiShape.pill).background(Ink)
-                .clickable(onClickLabel = quick, onClick = onQuick).padding(start = 16.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(quick, style = SuiType.label.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
-            Icon(Icons.Rounded.ArrowForward, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        val words: @Composable (Modifier) -> Unit = { m ->
+            Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = titleStyle, color = Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    detail,
+                    style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
+                    color = Ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        val button: @Composable () -> Unit = {
+            Row(
+                Modifier.heightIn(min = 44.dp).clip(SuiShape.pill).background(Ink)
+                    .clickable(onClickLabel = quick, onClick = onQuick).padding(start = 16.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(quick, style = buttonStyle, color = Color.White)
+                Icon(Icons.Rounded.ArrowForward, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+        }
+        if (beside) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                words(Modifier.weight(1f))
+                button()
+            }
+        } else {
+            Column(
+                Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                words(Modifier)
+                button()
+            }
         }
     }
 }
