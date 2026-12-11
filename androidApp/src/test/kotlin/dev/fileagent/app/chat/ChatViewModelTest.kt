@@ -133,7 +133,7 @@ class ChatViewModelTest {
 
         override fun apply(plan: Plan, onProgress: (Int) -> Unit, onBytes: (Long, Long) -> Unit): ExecutionResult {
             applied = plan
-            if (plan.actions.any { it is PlannedAction.Zip || it is PlannedAction.Unzip }) {
+            if (plan.actions.any { it is PlannedAction.Zip || it is PlannedAction.Unzip || it is PlannedAction.Copy }) {
                 onBytes(0, 100)
                 onBytes(50, 100)
                 onBytes(100, 100)
@@ -427,6 +427,25 @@ class ChatViewModelTest {
         scope.advanceUntilIdle()
         vm.send(ChatIntent.ApplyPlan)
         assertEquals(ChatStatus.Applied to "Renamed 2", session.done)
+    }
+
+    @Test fun `a copy plan says Copied and keeps the originals`() {
+        val vm = vm()
+        val plan = Plan(
+            "copy",
+            "Copy",
+            listOf(
+                PlannedAction.Copy("Camera/a.jpg", "NAS/Photos/a.jpg", "copy"),
+                PlannedAction.Copy("Camera/b.jpg", "NAS/Photos/b.jpg", "copy"),
+            ),
+        )
+        session.showQuickPlan("copy", plan)
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.ApplyPlan)
+        assertEquals(ChatStatus.Applied to "Copied 2, originals kept", session.done)
+        assertTrue(session.made.isEmpty())
+        assertNull(vm.state.value.applying)
+        assertEquals(1, vm.state.value.undo.size)
     }
 
     @Test fun `a zip plan says Zipped and shows the new zip`() {

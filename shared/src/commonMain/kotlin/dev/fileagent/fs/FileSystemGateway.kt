@@ -44,6 +44,14 @@ interface FileSystemGateway {
     fun unzip(from: String, toDir: String, onBytes: (Long) -> Unit = {}): Int =
         throw UnsupportedOperationException("Unzipping isn't supported here")
 
+    /**
+     * Copies one file to [to], making its folder if needed. Must fail if [to] exists, check the
+     * copy is whole, and leave nothing behind if it fails. [onBytes] gets the bytes copied so far
+     * and may throw to stop.
+     */
+    fun copyFile(from: String, to: String, onBytes: (Long) -> Unit = {}): Unit =
+        throw UnsupportedOperationException("Copying isn't supported here")
+
     /** Bytes free where [path] lives, or null when it can't be told (some NAS). */
     fun freeBytes(path: String): Long? = null
 }

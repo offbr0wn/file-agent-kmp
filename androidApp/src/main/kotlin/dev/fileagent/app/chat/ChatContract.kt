@@ -115,7 +115,7 @@ sealed interface ChatIntent {
 
     data object DiscardPlan : ChatIntent
 
-    /** Stops a zip or unzip part way. Whatever it had made is removed. */
+    /** Stops a zip, unzip or copy part way. A half-made zip is removed; files already copied stay. */
     data object StopApply : ChatIntent
 
     data object UndoLast : ChatIntent

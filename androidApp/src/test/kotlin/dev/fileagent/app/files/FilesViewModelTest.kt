@@ -140,6 +140,17 @@ class FilesViewModelTest {
     }
 
     @Test
+    fun copyModeCopiesIntoTheOpenFolderAndIsRemembered() {
+        send(FilesIntent.Browse("Phone"), FilesIntent.TogglePick("Phone/a.txt"), FilesIntent.Cut)
+        send(FilesIntent.SetClipMode(ClipMode.Copy), FilesIntent.Browse("Phone/A"), FilesIntent.Paste)
+        assertEquals(PlannedAction.Copy("Phone/a.txt", "Phone/A/a.txt", "Copied in Files"), repo.applied.single().single())
+        assertEquals("Copied 1 here, originals kept", state.note)
+        assertTrue(state.clip.isEmpty())
+        assertEquals(ClipMode.Copy, state.clipMode)
+        assertEquals(1, saved.size)
+    }
+
+    @Test
     fun aBadNameKeepsTheBoxOpenWithTheProblem() {
         send(FilesIntent.Browse("Phone"), FilesIntent.StartNewFolder, FilesIntent.SubmitName("a/b"))
         assertEquals("Don't use / \\ : * ? \" < > |", state.nameDialog?.problem)

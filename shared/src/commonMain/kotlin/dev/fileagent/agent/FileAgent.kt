@@ -810,6 +810,63 @@ class FileAgent(
             "Planned zip of ${paths.size} item(s) into $to (originals stay)"
         }
 
+        "propose_copy" -> {
+            val folder = call.req("to_folder").trim('/')
+            val paths = stringList(call, "paths").map { it.trim('/') }.filter { it.isNotBlank() }.distinct()
+            require(paths.isNotEmpty()) { "Give the files or folders to copy in paths, full paths from list_dir." }
+            val place = folder.substringBefore('/')
+            require(fs.exists(place)) { "No place called $place. Call list_dir with no path to see places." }
+            val bad = folder.split('/').drop(1).joinToString("").filter { it in "\\:*?\"<>|" }
+            require(bad.isEmpty()) { "Names can't contain $bad." }
+            val planned = plannedDestinations(actions)
+            val already = mutableListOf<String>()
+            val skipped = mutableListOf<String>()
+            val adding = mutableListOf<PlannedAction.Copy>()
+            for (from in paths.take(MAX_BATCH)) {
+                val entry = fs.info(from)
+                when {
+                    !from.contains('/') -> skipped += "$from (can't copy a whole place, copy a folder inside it)"
+                    entry == null -> skipped += "$from (not found)"
+                    folder == from || folder.startsWith("$from/") -> skipped += "$from (can't copy a folder into itself)"
+                    actions.any { it is PlannedAction.Copy && it.from == from && parentOf(it.to) == folder } ->
+                        skipped +=
+                            "$from (already planned)"
+                    else -> {
+                        val natural = "$folder/${entry.name}"
+                        val there = fs.info(natural)
+                        if (!entry.isDir && there != null && !there.isDir && there.sizeBytes == entry.sizeBytes) {
+                            already += from
+                        } else {
+                            // A different file with the same name keeps both; a folder adds what is missing.
+                            val to = if (entry.isDir || (there == null && natural !in planned)) {
+                                natural
+                            } else {
+                                freeName(natural) { fs.exists(it) || it in planned || adding.any { a -> a.to == it } }
+                            }
+                            adding += PlannedAction.Copy(from, to, call.str("reason").orEmpty())
+                        }
+                    }
+                }
+            }
+            if (adding.isNotEmpty()) {
+                val needed = adding.sumOf { sizeOf(it.from) }
+                val free = fs.freeBytes(folder)
+                require(free == null || needed <= free) {
+                    "Not enough room in $place: the copy needs ${readableSize(needed)}, only ${readableSize(free ?: 0)} free. " +
+                        "Nothing was planned. Tell the user, and offer to copy fewer files."
+                }
+            }
+            adding.forEach {
+                actions += it
+                onEvent(AgentEvent.Proposed(it))
+            }
+            var out = "Planned copying ${adding.size} item(s) into $folder. The originals stay where they are."
+            if (already.isNotEmpty()) out += "\n${already.size} already there with the same size, left out (say so in one short line)."
+            if (skipped.isNotEmpty()) out += "\nSkipped ${skipped.size}:\n" + skipped.take(20).joinToString("\n")
+            if (paths.size > MAX_BATCH) out += "\nOnly the first $MAX_BATCH were planned. Call again for the rest."
+            out
+        }
+
         "propose_unzip" -> {
             val path = call.req("path").trim('/')
             val entry = fs.info(path) ?: error("Not found: $path")
@@ -837,6 +894,7 @@ class FileAgent(
                     is PlannedAction.Delete -> it.path == target
                     is PlannedAction.Zip -> it.to == target || target in it.paths
                     is PlannedAction.Unzip -> it.path == target || it.to == target
+                    is PlannedAction.Copy -> it.from == target || it.to == target
                 }
             }
             val removed = before - actions.size
@@ -949,8 +1007,15 @@ class FileAgent(
             is PlannedAction.Delete -> null
             is PlannedAction.Zip -> it.to
             is PlannedAction.Unzip -> it.to
+            is PlannedAction.Copy -> it.to
         }
     }.toSet()
+
+    /** Bytes in a file, or in everything inside a folder. */
+    private fun sizeOf(path: String): Long {
+        val e = fs.info(path) ?: return 0
+        return if (e.isDir) fs.list(path).sumOf { sizeOf(it.path) } else e.sizeBytes
+    }
 
     private fun ToolCall.str(key: String) = input[key]?.jsonPrimitive?.contentOrNull?.let(::cleanArg)
     private fun ToolCall.req(key: String) = str(key)?.takeIf { it.isNotBlank() } ?: error("Missing '$key'")
@@ -1172,6 +1237,9 @@ class FileAgent(
             Don't ask which folder and don't plan moves back by hand. Then say in one line what was put back.
             To zip folders or files into one .zip, call propose_zip; to unpack a .zip, call propose_unzip. Both are
             planned like moves and keep the originals. You CAN zip and unzip, even if earlier messages said you could not.
+            When the user says copy, back up or duplicate (e.g. "copy my photos to the NAS"), call propose_copy, never
+            propose_move: a copy leaves the originals where they are. Files already there with the same size are left
+            out for you. You CAN copy, even if earlier messages said you could not.
             Use propose_delete only when the user asks to delete or clean up (duplicates, old installers, junk).
             Deleted files go to a "FileAgent Bin" folder, so the user can undo; say that in one short line.
             You CAN delete with propose_delete, even if earlier messages in this chat said you could not.
@@ -1342,6 +1410,34 @@ class FileAgent(
                         }
                     }
                     putJsonArray("required") { add(JsonPrimitive("paths")) }
+                },
+            ),
+            ToolSpec(
+                "propose_copy",
+                "Plan copying files or folders into a folder, also between places (phone to NAS). The originals " +
+                    "stay. The folder is created if missing. Files already there with the same name and size are " +
+                    "left out; a different file with the same name gets a (2) name. Not executed until approved.",
+                buildJsonObject {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("paths") {
+                            put("type", "array")
+                            putJsonObject("items") { put("type", "string") }
+                            put("description", "Full paths from list_dir of the files or folders to copy, up to $MAX_BATCH")
+                        }
+                        putJsonObject("to_folder") {
+                            put("type", "string")
+                            put("description", "Folder to copy them into, e.g. NAS/Photos/2026")
+                        }
+                        putJsonObject("reason") {
+                            put("type", "string")
+                            put("description", "Why, a few words")
+                        }
+                    }
+                    putJsonArray("required") {
+                        add(JsonPrimitive("paths"))
+                        add(JsonPrimitive("to_folder"))
+                    }
                 },
             ),
             ToolSpec(

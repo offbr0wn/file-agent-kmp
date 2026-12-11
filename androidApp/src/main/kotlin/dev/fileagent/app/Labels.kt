@@ -22,4 +22,5 @@ fun PlannedAction.label() = when (this) {
     is PlannedAction.Delete -> "Delete $path"
     is PlannedAction.Zip -> "Zip ${paths.joinToString(", ")} → $to"
     is PlannedAction.Unzip -> "Unzip $path → $to"
+    is PlannedAction.Copy -> "Copy $from → $to"
 }

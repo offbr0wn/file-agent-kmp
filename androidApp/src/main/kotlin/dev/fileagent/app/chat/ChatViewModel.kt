@@ -331,18 +331,29 @@ class ChatViewModel(
     @Volatile private var stopRequested = false
 
     /**
-     * Zips and unzips: one progress bar by bytes, which keeps going in the foreground service if
-     * the user leaves the app, and a Stop button. The new zip shows as a file card when it's done.
+     * Zips, unzips and copies: one progress bar by bytes, which keeps going in the foreground
+     * service if the user leaves the app, and a Stop button. A new zip shows as a file card when
+     * it's done. A stopped copy keeps what it had copied, and Undo can take that away.
      */
     private fun applyPacking(plan: Plan, packing: List<PlannedAction>) {
         val zips = packing.count { it is PlannedAction.Zip }
-        val unzips = packing.size - zips
-        val verb = if (zips > 0) "Zipping" else "Unzipping"
-        val what = packing.first().let { a ->
-            when (a) {
-                is PlannedAction.Zip -> if (a.paths.size == 1) a.paths.first().substringAfterLast('/') else a.to.substringAfterLast('/')
-                is PlannedAction.Unzip -> a.path.substringAfterLast('/')
-                else -> ""
+        val copies = packing.filterIsInstance<PlannedAction.Copy>()
+        val unzips = packing.size - zips - copies.size
+        val verb = when {
+            zips > 0 -> "Zipping"
+            unzips > 0 -> "Unzipping"
+            else -> "Copying"
+        }
+        val what = if (zips == 0 && unzips == 0 && copies.size > 1) {
+            "${copies.size} files"
+        } else {
+            packing.first().let { a ->
+                when (a) {
+                    is PlannedAction.Zip -> if (a.paths.size == 1) a.paths.first().substringAfterLast('/') else a.to.substringAfterLast('/')
+                    is PlannedAction.Unzip -> a.path.substringAfterLast('/')
+                    is PlannedAction.Copy -> a.from.substringAfterLast('/')
+                    else -> ""
+                }
             }
         }
         stopRequested = false
@@ -362,16 +373,24 @@ class ChatViewModel(
             if (result.batch.changesFiles) undoHistory.add(result.batch)
             val zipped = result.batch.done.count { it is PlannedAction.Zip }
             val unzipped = result.batch.done.count { it is PlannedAction.Unzip }
+            val copied = result.batch.done.count { it is PlannedAction.Copy }
             val moved = result.batch.done.count { it is PlannedAction.Move }
             val stopped = result.failures.any { it.second == "Stopped" }
             val why = result.failures.firstOrNull { it.second != "Stopped" }?.second?.take(90)
             val msg = buildString {
                 if (zipped > 0) append("Zipped $zipped")
                 if (unzipped > 0) append(if (isEmpty()) "Unzipped $unzipped" else ", unzipped $unzipped")
+                if (copied > 0) append(if (isEmpty()) "Copied $copied, originals kept" else ", copied $copied")
+                if (result.skipped > 0) append(if (isEmpty()) "${result.skipped} already there" else ", ${result.skipped} already there")
                 if (moved > 0) append(if (isEmpty()) "Moved $moved" else ", moved $moved")
                 if (stopped) append(if (isEmpty()) "Stopped, nothing made" else ", then stopped")
                 val failed = result.failures.count { it.second != "Stopped" }
-                if (failed > 0) append(if (isEmpty()) "Couldn't ${if (unzips > 0 && zips == 0) "unzip" else "zip"}: $why" else ", $failed failed: $why")
+                val doing = when {
+                    zips > 0 -> "zip"
+                    unzips > 0 -> "unzip"
+                    else -> "copy"
+                }
+                if (failed > 0) append(if (isEmpty()) "Couldn't $doing: $why" else ", $failed failed: $why")
             }
             val made = result.batch.done.filterIsInstance<PlannedAction.Zip>().map { it.to }
             session.planDone(ChatStatus.Applied, msg, result.batch.appliedAtMillis.takeIf { result.batch.changesFiles }, made)
