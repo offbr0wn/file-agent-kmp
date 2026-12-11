@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -137,6 +138,8 @@ fun AgentScreen(
                 targetState = screen,
                 transitionSpec = { pageTransition(initialState, targetState) },
                 label = "page",
+                // Lines and buttons stay close together on wide screens; phones held upright are narrower.
+                modifier = Modifier.align(Alignment.TopCenter).widthIn(max = SuiSpace.content).fillMaxSize(),
             ) { shown ->
                 when (shown) {
                     Screen.Welcome -> Welcome(chat, s, ai, account, settings, hasAccess, onGrantAccess)
@@ -188,7 +191,9 @@ fun AgentScreen(
                     ),
                 ) {
                     CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * settings.state.textScale)) {
-                        SignInPage(account, reason)
+                        Box(Modifier.fillMaxSize().background(c.page), contentAlignment = Alignment.TopCenter) {
+                            Box(Modifier.widthIn(max = SuiSpace.content).fillMaxSize()) { SignInPage(account, reason) }
+                        }
                     }
                 }
             }
