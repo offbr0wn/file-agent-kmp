@@ -83,6 +83,10 @@ class ChatViewModel(
                         chatId = r.chatId,
                         title = r.title,
                         items = r.items,
+                        // A finished Free up space check gives way to its result in this same update, so the
+                        // chat never shows both, or neither for a frame (which flashed Home and left the
+                        // checking card drawn over the reply).
+                        spaceCheck = if (spaceCheck?.done == true && r.items.size > items.size) null else spaceCheck,
                         chats = r.chats,
                         chatPlaces = r.places,
                         plan = newPlan,
@@ -285,7 +289,8 @@ class ChatViewModel(
                     setState { if (spaceCheck?.place == place) copy(spaceCheck = spaceCheck.copy(progress = p)) else this }
                 }
             }
-            setState { copy(spaceCheck = null) }
+            setState { if (spaceCheck?.place == place) copy(spaceCheck = spaceCheck.copy(done = true)) else this }
+            val before = session.state.value.items.size
             val request = spaceRequest(kinds)
             val none = Plan(request, "", emptyList())
             val name = place.substringAfterLast('/')
@@ -294,6 +299,8 @@ class ChatViewModel(
                 found.isEmpty -> session.showQuickPlan(request, none, nothingToFree(name, found.scanned, kinds))
                 else -> session.showQuickPlan(request, found.toPlan().copy(request = request))
             }
+            // No result rows came (the chat got busy meanwhile): drop the checking card now.
+            if (session.state.value.items.size == before) setState { copy(spaceCheck = null) }
         }
     }
 
