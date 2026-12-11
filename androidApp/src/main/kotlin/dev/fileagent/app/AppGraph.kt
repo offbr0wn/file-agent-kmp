@@ -408,6 +408,14 @@ class AppGraph(context: Context) {
     /** The active AI, shared by the chat and the AI settings. */
     val aiRepository by lazy { AiRepository(GraphAiSettings(this)) }
 
+    /** Auto-tidy's folders and last report, shared by Settings, Files, Home and the evening run. */
+    val autoTidy by lazy {
+        val app = context.applicationContext
+        dev.fileagent.app.autotidy.AutoTidyRepository(dev.fileagent.app.autotidy.PrefsAutoTidyStore(prefs)).also { repo ->
+            repo.onFoldersChanged = { AutoTidyWorker.schedule(app, it.isNotEmpty()) }
+        }
+    }
+
     /** Changes that can be undone, shared by chat plans and the file manager. */
     val undoHistory by lazy { UndoHistory(::loadUndo, ::saveUndo) }
 
@@ -649,10 +657,6 @@ class AppGraph(context: Context) {
     var textScale: Float
         get() = prefs.getFloat("text_scale", 1f)
         set(v) = prefs.edit().putFloat("text_scale", v).apply()
-
-    var autoSortEnabled: Boolean
-        get() = prefs.getBoolean("auto_sort", false)
-        set(v) = prefs.edit().putBoolean("auto_sort", v).apply()
 
     var autoCheckUpdates: Boolean
         get() = prefs.getBoolean("auto_check_updates", true)

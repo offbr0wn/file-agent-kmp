@@ -49,7 +49,9 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
@@ -94,6 +96,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.R
+import dev.fileagent.app.autotidy.AutoTidyIntent
 import dev.fileagent.app.files.LandingWhy
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -117,6 +120,7 @@ fun FilesRoute(
     chat: ChatUi,
     s: ChatState,
     nas: NasUi,
+    tidy: AutoTidyUi,
     onTabsShown: (Boolean) -> Unit = {},
     vm: FilesViewModel = viewModel(factory = FilesViewModel.Factory),
 ) {
@@ -177,6 +181,8 @@ fun FilesRoute(
         localFile = chat.localFileFor,
         onTabsShown = onTabsShown,
         onChooseFolders = { showFolders = true },
+        autoTidy = { path -> if (tidy.state.isOn(path)) tidy.state.folders.first { it.path == path }.byMonth else null },
+        onAutoTidy = { path, on -> tidy.onIntent(AutoTidyIntent.SetOn(path, on)) },
     )
     }
 }
@@ -196,6 +202,9 @@ fun FilesScreen(
     localFile: (String) -> java.io.File?,
     onTabsShown: (Boolean) -> Unit = {},
     onChooseFolders: () -> Unit = {},
+    /** Auto-tidy for a folder: null when off, else whether it sorts by month. */
+    autoTidy: (String) -> Boolean? = { null },
+    onAutoTidy: (path: String, on: Boolean) -> Unit = { _, _ -> },
 ) {
     val c = LocalSui.current
     val atRoot = s.atRoot
@@ -280,6 +289,9 @@ fun FilesScreen(
                 BarIcon(Icons.Outlined.CreateNewFolder, stringResource(R.string.files_new_folder), enabled = !busy) {
                     onIntent(FilesIntent.StartNewFolder)
                 }
+                // Phone folders only: a NAS may be off the Wi-Fi in the evening.
+                val local = places.firstOrNull { it.name == s.path.substringBefore('/') }?.type == PlaceType.Local
+                if (local) FolderMenu(autoTidy(s.path)) { onAutoTidy(s.path, it) }
             }
         }
 
@@ -687,6 +699,39 @@ private fun FilterRow(sort: FileSort, kind: FileKind?, onIntent: (FilesIntent) -
         KindChip(stringResource(R.string.files_kind_all), kind == null) { onIntent(FilesIntent.SetKind(null)) }
         FileKind.entries.forEach { k ->
             KindChip(kindName(k), kind == k) { onIntent(FilesIntent.SetKind(k)) }
+        }
+    }
+}
+
+/** The folder's ⋮ menu: an Auto-tidy switch ([tidy] is null when off, else whether it sorts by month). */
+@Composable
+private fun FolderMenu(tidy: Boolean?, onAutoTidy: (Boolean) -> Unit) {
+    val c = LocalSui.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        BarIcon(Icons.Outlined.MoreVert, stringResource(R.string.files_more)) { open = true }
+        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = c.card) {
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(stringResource(R.string.auto_tidy_title), style = SuiType.label, color = c.text)
+                        Text(
+                            stringResource(
+                                when (tidy) {
+                                    null -> R.string.auto_tidy_menu_off
+                                    true -> R.string.auto_tidy_menu_month
+                                    false -> R.string.auto_tidy_menu_kind
+                                },
+                            ),
+                            style = SuiType.bodySm,
+                            color = c.textSoft,
+                        )
+                    }
+                },
+                leadingIcon = { Icon(Icons.Outlined.AutoMode, null, tint = c.primary) },
+                trailingIcon = { TidySwitch(tidy != null, onChange = null) },
+                onClick = { onAutoTidy(tidy == null) },
+            )
         }
     }
 }

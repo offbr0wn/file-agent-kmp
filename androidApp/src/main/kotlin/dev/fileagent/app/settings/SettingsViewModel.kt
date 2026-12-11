@@ -34,7 +34,6 @@ class SettingsViewModel(
         textScale = prefs.textScale,
         replyStyle = prefs.replyStyle,
         onboarded = prefs.onboarded,
-        autoSort = prefs.autoSort,
         crash = crashLog.read(),
     ),
 ) {
@@ -66,10 +65,6 @@ class SettingsViewModel(
             SettingsIntent.FinishOnboarding -> {
                 prefs.onboarded = true
                 setState { copy(onboarded = true) }
-            }
-            is SettingsIntent.SetAutoSort -> {
-                prefs.autoSort = intent.on
-                setState { copy(autoSort = intent.on) }
             }
             SettingsIntent.CountBin -> countBin()
             SettingsIntent.EmptyBin -> emptyBin()

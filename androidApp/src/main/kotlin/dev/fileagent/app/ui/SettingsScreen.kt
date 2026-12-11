@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Cloud
@@ -87,6 +88,7 @@ import androidx.compose.ui.unit.sp
 import dev.fileagent.app.ModelStatus
 import dev.fileagent.app.Provider
 import dev.fileagent.app.R
+import dev.fileagent.app.autotidy.AutoTidyIntent
 import dev.fileagent.app.ReplyStyle
 import dev.fileagent.app.ThemeMode
 import dev.fileagent.app.account.AccountIntent
@@ -105,6 +107,7 @@ internal fun SettingsScreen(
     account: AccountUi,
     settings: SettingsUi,
     updates: UpdateUi,
+    tidy: AutoTidyUi,
 ) {
     // Recount each time Settings shows, also when coming back to the app, so files binned meanwhile appear.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
@@ -123,6 +126,7 @@ internal fun SettingsScreen(
     var showFont by remember { mutableStateOf(false) }
     var showBackup by remember { mutableStateOf(false) }
     var showBin by remember { mutableStateOf(false) }
+    var showTidy by remember { mutableStateOf(false) }
     var confirmBackupOff by remember { mutableStateOf(false) }
     var confirmBackupDelete by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -244,12 +248,27 @@ internal fun SettingsScreen(
                             icon = Icons.Outlined.BookmarkBorder,
                         ) { showMemory = true }
                         ListDivider()
-                        SettingSwitchRow(
-                            stringResource(R.string.settings_daily_auto_sort),
-                            stringResource(R.string.settings_sorts_new_downloads_once_a),
-                            Icons.Outlined.Schedule,
-                            settings.state.autoSort,
-                        ) { settings.onIntent(SettingsIntent.SetAutoSort(it)) }
+                        SettingRow(
+                            stringResource(R.string.auto_tidy_title),
+                            if (tidy.state.on) "" else stringResource(R.string.auto_tidy_off),
+                            icon = Icons.Outlined.AutoMode,
+                            sub = if (tidy.state.on) {
+                                stringResource(
+                                    R.string.auto_tidy_row_on,
+                                    tidy.state.folders.joinToString(", ") { it.path.substringAfterLast('/') },
+                                )
+                            } else {
+                                stringResource(R.string.auto_tidy_row_off)
+                            },
+                            trailing = if (tidy.state.on) {
+                                { OnDot(stringResource(R.string.settings_on)) }
+                            } else {
+                                null
+                            },
+                        ) {
+                            tidy.onIntent(AutoTidyIntent.Load)
+                            showTidy = true
+                        }
                     }
                 }
                 Column {
@@ -311,6 +330,7 @@ internal fun SettingsScreen(
     if (showKey) KeySheet(ai, account) { showKey = false }
     if (showFolders) FoldersSheet(chat, s, nas) { showFolders = false }
     if (showMemory) MemorySheet(chat, s) { showMemory = false }
+    if (showTidy) AutoTidySheet(tidy) { showTidy = false }
     if (showBackup) {
         CloudBackupSheet(account, onTurnOff = { confirmBackupOff = true }, onDeleteBackup = { confirmBackupDelete = true }) { showBackup = false }
     }

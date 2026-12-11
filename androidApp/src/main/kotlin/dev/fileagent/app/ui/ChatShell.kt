@@ -117,6 +117,7 @@ internal fun ChatShell(
     ai: AiUi,
     account: AccountUi,
     settings: SettingsUi,
+    tidy: AutoTidyUi,
     onTabsShown: (Boolean) -> Unit = {},
 ) {
     val c = LocalSui.current
@@ -226,6 +227,7 @@ internal fun ChatShell(
                         chat,
                         s,
                         settings,
+                        tidy,
                         onQuick = ::quick,
                         onFolders = { showFolders = true },
                         onSpace = ::space,
@@ -498,6 +500,7 @@ private fun Home(
     chat: ChatUi,
     s: ChatState,
     settings: SettingsUi,
+    tidy: AutoTidyUi,
     onQuick: () -> Unit,
     onFolders: () -> Unit,
     /** Free up space, looking for these kinds. */
@@ -547,6 +550,9 @@ private fun Home(
                 Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSoft, modifier = Modifier.size(18.dp))
             }
         }
+
+        // What the evening Auto-tidy moved, until it's seen or undone.
+        AutoTidyCard(tidy) { chat.onIntent(ChatIntent.ShowFiles(true, it)) }
 
         // The one big action, kept to one compact row: sort this folder now, free, no AI.
         QuickSortRow(

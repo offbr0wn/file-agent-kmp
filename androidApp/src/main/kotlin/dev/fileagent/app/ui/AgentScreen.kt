@@ -40,6 +40,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.account.AccountViewModel
 import dev.fileagent.app.ai.AiViewModel
+import dev.fileagent.app.autotidy.AutoTidyViewModel
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatViewModel
 import dev.fileagent.app.nas.NasViewModel
@@ -96,6 +97,7 @@ fun AgentScreen(
     settingsVm: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
     aiVm: AiViewModel = viewModel(factory = AiViewModel.Factory),
     updateVm: UpdateViewModel = viewModel(factory = UpdateViewModel.Factory),
+    tidyVm: AutoTidyViewModel = viewModel(factory = AutoTidyViewModel.Factory),
 ) {
     val aiState by aiVm.state.collectAsStateWithLifecycle()
     // Kept while the state is the same, so a change elsewhere doesn't redraw every screen that takes these
@@ -105,6 +107,8 @@ fun AgentScreen(
     val settings = remember(settingsState) { SettingsUi(settingsState, settingsVm::onIntent) }
     val updateState by updateVm.state.collectAsStateWithLifecycle()
     val updates = remember(updateState) { UpdateUi(updateState, updateVm::onIntent) }
+    val tidyState by tidyVm.state.collectAsStateWithLifecycle()
+    val tidy = remember(tidyState) { AutoTidyUi(tidyState, tidyVm::onIntent) }
     val s by chatVm.state.collectAsStateWithLifecycle()
     val chat = remember(chatVm) { ChatUi(chatVm::onIntent, chatVm::phoneFolders, chatVm::localFileFor) }
     val nasState by nasVm.state.collectAsStateWithLifecycle()
@@ -141,10 +145,10 @@ fun AgentScreen(
                 when (shown) {
                     Screen.Welcome -> Welcome(chat, s, ai, account, settings, hasAccess, onGrantAccess)
                     Screen.Gate -> Gate(onGrantAccess)
-                    Screen.Settings -> SettingsScreen(chat, s, nas, ai, account, settings, updates)
-                    Screen.Files -> FilesRoute(chat, s, nas, onTabsShown = { tabsWanted[MainTab.Files] = it })
+                    Screen.Settings -> SettingsScreen(chat, s, nas, ai, account, settings, updates, tidy)
+                    Screen.Files -> FilesRoute(chat, s, nas, tidy, onTabsShown = { tabsWanted[MainTab.Files] = it })
                     Screen.Chat -> CompositionLocalProvider(LocalTabsMorph provides TabsMorph(shared, this)) {
-                        ChatShell(chat, s, nas, ai, account, settings, onTabsShown = { tabsWanted[MainTab.Chat] = it })
+                        ChatShell(chat, s, nas, ai, account, settings, tidy, onTabsShown = { tabsWanted[MainTab.Chat] = it })
                     }
                 }
             }

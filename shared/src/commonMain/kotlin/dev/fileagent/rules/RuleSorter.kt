@@ -7,20 +7,21 @@ import dev.fileagent.fs.join
 
 /**
  * No-LLM sorter for background runs: files in [sourceDir] go into
- * [sourceDir]/Sorted/<Category>. Fast, free, predictable.
+ * [sourceDir]/Sorted/<Category>, or into [sourceDir]/<yyyy-MM> by month. Fast, free, predictable.
  */
 class RuleSorter(
     private val fs: FileSystemGateway,
     private val categories: Map<String, Set<String>> = DEFAULT_CATEGORIES,
     private val minAgeMillis: Long = 60 * 60 * 1000L, // skip files still downloading
 ) {
-    fun plan(sourceDir: String, nowMillis: Long): Plan {
+    /** [byMonth] puts each file in a folder named after the month it was last changed, like 2026-12. */
+    fun plan(sourceDir: String, nowMillis: Long, byMonth: Boolean = false): Plan {
         val sortedRoot = join(sourceDir, "Sorted")
         val actions = mutableListOf<PlannedAction>()
         val madeDirs = mutableSetOf<String>()
         val taken = mutableSetOf<String>()
 
-        if (!fs.exists(sortedRoot)) {
+        if (!byMonth && !fs.exists(sortedRoot)) {
             actions += PlannedAction.Mkdir(sortedRoot, "Sorted root")
             madeDirs += sortedRoot
         }
@@ -29,8 +30,8 @@ class RuleSorter(
             .filter { !it.isDir && !it.name.startsWith(".") }
             .filter { nowMillis - it.modifiedMillis >= minAgeMillis }
             .forEach { file ->
-                val category = categories.entries.firstOrNull { file.extension in it.value }?.key ?: "Other"
-                val dir = join(sortedRoot, category)
+                val category = if (byMonth) monthOf(file.modifiedMillis) else categoryOf(file.extension)
+                val dir = if (byMonth) join(sourceDir, category) else join(sortedRoot, category)
                 if (!fs.exists(dir) && dir !in madeDirs) {
                     actions += PlannedAction.Mkdir(dir, "Category $category")
                     madeDirs += dir
@@ -83,6 +84,19 @@ class RuleSorter(
         )
     }
 
+    /** The kind a file extension sorts into, or "Other". */
+    fun categoryOf(extension: String): String = categories.entries.firstOrNull { extension.lowercase() in it.value }?.key ?: "Other"
+
+    /**
+     * True when the files directly in [dir] are all pictures or videos (and there is at least one),
+     * so sorting by month suits it better than by kind. Looks at up to [maxFiles] files.
+     */
+    fun photosOnly(dir: String, maxFiles: Int = 200): Boolean {
+        val files = runCatching { fs.list(dir) }.getOrDefault(emptyList())
+            .filter { !it.isDir && !it.name.startsWith(".") }.take(maxFiles)
+        return files.isNotEmpty() && files.all { categoryOf(it.extension) == "Images" || categoryOf(it.extension) == "Videos" }
+    }
+
     private fun uniqueName(dir: String, name: String, taken: Set<String>): String {
         val base = name.substringBeforeLast('.', name)
         val ext = name.substringAfterLast('.', "").let { if (it.isEmpty() || it == name) "" else ".$it" }
@@ -96,6 +110,20 @@ class RuleSorter(
     }
 
     companion object {
+        /** "2026-12" for a time in December 2026 (UTC). */
+        fun monthOf(millis: Long): String {
+            // Days since 1970 to a calendar date (Howard Hinnant's civil_from_days).
+            val z = millis.floorDiv(86_400_000L) + 719_468
+            val era = z.floorDiv(146_097L)
+            val doe = z - era * 146_097
+            val yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
+            val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+            val mp = (5 * doy + 2) / 153
+            val m = if (mp < 10) mp + 3 else mp - 9
+            val y = yoe + era * 400 + if (m <= 2) 1 else 0
+            return "$y-${m.toString().padStart(2, '0')}"
+        }
+
         val DEFAULT_CATEGORIES = mapOf(
             "Images" to setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "svg"),
             "Videos" to setOf("mp4", "mkv", "mov", "webm", "avi", "3gp"),
