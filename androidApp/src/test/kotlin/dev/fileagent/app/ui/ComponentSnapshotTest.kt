@@ -644,4 +644,50 @@ class ComponentSnapshotTest {
             ),
         )
     }
+
+    private val tidyReport = dev.fileagent.app.autotidy.TidyReport(
+        1,
+        listOf(
+            dev.fileagent.app.autotidy.TidyGroup("Download", 14, listOf("Documents" to 6, "Images" to 5, "APKs" to 3)),
+            dev.fileagent.app.autotidy.TidyGroup("Screenshots", 9, listOf("2026-12" to 9)),
+        ),
+    )
+    private val tidyFolders = listOf(dev.fileagent.app.autotidy.TidyFolder("Download"), dev.fileagent.app.autotidy.TidyFolder("Screenshots", true))
+
+    @Test
+    fun autoTidyCard() = snap("auto_tidy_card") {
+        AutoTidyCard(AutoTidyUi(dev.fileagent.app.autotidy.AutoTidyState(folders = tidyFolders, report = tidyReport)) {}) {}
+    }
+
+    @Test
+    fun autoTidyCardUndoneDark() = snap("auto_tidy_undone_dark", dark = true) {
+        AutoTidyCard(AutoTidyUi(dev.fileagent.app.autotidy.AutoTidyState(undone = 23)) {}) {}
+    }
+
+    @Test
+    fun autoTidySheet() = snap("auto_tidy_sheet") {
+        AutoTidyPanel(
+            AutoTidyUi(
+                dev.fileagent.app.autotidy.AutoTidyState(
+                    folders = tidyFolders,
+                    rows = listOf(
+                        dev.fileagent.app.autotidy.TidyFolderRow("Download", on = true, byMonth = false),
+                        dev.fileagent.app.autotidy.TidyFolderRow("Screenshots", on = true, byMonth = true),
+                        dev.fileagent.app.autotidy.TidyFolderRow("Documents", on = false, byMonth = false),
+                    ),
+                ),
+            ) {},
+        )
+    }
+
+    @Test
+    fun autoTidySheetOffDark() = snap("auto_tidy_sheet_off_dark", dark = true) {
+        AutoTidyPanel(
+            AutoTidyUi(
+                dev.fileagent.app.autotidy.AutoTidyState(
+                    rows = listOf("Download", "Documents", "Pictures").map { dev.fileagent.app.autotidy.TidyFolderRow(it, on = false, byMonth = false) },
+                ),
+            ) {},
+        )
+    }
 }

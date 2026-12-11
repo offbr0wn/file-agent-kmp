@@ -16,7 +16,13 @@ class FileAgentApp : Application() {
      * them on the main thread. If the screen needs them sooner, it waits for this to finish.
      */
     private fun warmUp() {
-        Thread({ runCatching { AppGraph.get(this) } }, "app-warm-up").apply {
+        Thread({
+            runCatching {
+                val graph = AppGraph.get(this)
+                // Keeps the evening Auto-tidy in step with its folders (and moves old daily sorts over).
+                AutoTidyWorker.schedule(this, graph.autoTidy.folders.value.isNotEmpty())
+            }
+        }, "app-warm-up").apply {
             priority = Thread.NORM_PRIORITY
             isDaemon = true
             start()

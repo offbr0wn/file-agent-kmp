@@ -32,6 +32,14 @@ class UndoHistory(load: () -> List<UndoBatch>, private val save: (List<UndoBatch
         return last
     }
 
+    /** Takes the change made at [appliedAtMillis] out of the history for undoing, or null if it's gone. */
+    @Synchronized
+    fun take(appliedAtMillis: Long): UndoBatch? {
+        val batch = _batches.value.lastOrNull { it.appliedAtMillis == appliedAtMillis } ?: return null
+        set(_batches.value - batch)
+        return batch
+    }
+
     @Synchronized
     fun set(batches: List<UndoBatch>) {
         save(batches)

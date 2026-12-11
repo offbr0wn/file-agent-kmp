@@ -17,7 +17,6 @@ data class SettingsState(
     val replyStyle: ReplyStyle = ReplyStyle.Short,
     /** First-run guide finished. */
     val onboarded: Boolean = true,
-    val autoSort: Boolean = false,
     /** What is in the bins of the saved places (files, bytes). Null until counted. */
     val bin: Pair<Int, Long>? = null,
     /** Why the app closed last time, if it crashed. */
@@ -34,8 +33,6 @@ sealed interface SettingsIntent {
     data class SetReplyStyle(val style: ReplyStyle) : SettingsIntent
 
     data object FinishOnboarding : SettingsIntent
-
-    data class SetAutoSort(val on: Boolean) : SettingsIntent
 
     data object CountBin : SettingsIntent
 

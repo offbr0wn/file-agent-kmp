@@ -348,8 +348,6 @@
     <string name="settings_backup">Backup</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_delete_my_data">Delete my data</string>
-    <string name="settings_daily_auto_sort">Daily auto-sort</string>
-    <string name="settings_sorts_new_downloads_once_a">Sorts new Downloads once a day.</string>
     <string name="settings_app">App</string>
     <string name="settings_version">Version</string>
     <string name="settings_check_for_updates">Check for updates</string>
@@ -760,4 +758,48 @@
         <item quantity="one">%d app installer</item>
         <item quantity="other">%d app installers</item>
     </plurals>
+    <!-- Auto-tidy -->
+    <string name="auto_tidy_title">Auto-tidy</string>
+    <string name="auto_tidy_row_off">Sorts new files in folders you pick, each evening</string>
+    <string name="auto_tidy_row_on">%1$s · each evening</string>
+    <string name="auto_tidy_off">Off</string>
+    <string name="auto_tidy_sheet_note">Sorts new files in the folders you pick. Free, no AI.</string>
+    <string name="auto_tidy_folders">Folders</string>
+    <string name="auto_tidy_by_kind">By kind → %1$s › Sorted</string>
+    <string name="auto_tidy_by_month">By month → %1$s › %2$s</string>
+    <string name="auto_tidy_kind_short">By kind</string>
+    <string name="auto_tidy_month_short">By month</string>
+    <string name="auto_tidy_when">Runs each evening around 10 PM, unless the battery is low. Files newer than an hour are left alone, so nothing still downloading moves.</string>
+    <string name="auto_tidy_how">Tap a folder to switch between By kind (Documents, Images, Videos…) and By month. Photo-only folders start on By month.</string>
+    <string name="auto_tidy_more_folders">To tidy any other folder, open it in Files and turn on Auto-tidy from its ⋮ menu.</string>
+    <string name="auto_tidy_no_folders">Add a phone folder in Folders first.</string>
+    <string name="auto_tidy_card_label">Auto-tidy</string>
+    <plurals name="auto_tidy_card_title">
+        <item quantity="one">I tidied %d new file</item>
+        <item quantity="other">I tidied %d new files</item>
+    </plurals>
+    <plurals name="auto_tidy_group_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <string name="auto_tidy_into">%1$s · %2$d</string>
+    <string name="auto_tidy_see">See them</string>
+    <string name="auto_tidy_hide">Hide</string>
+    <plurals name="auto_tidy_undone">
+        <item quantity="one">Put %d file back where it was.</item>
+        <item quantity="other">Put %d files back where they were.</item>
+    </plurals>
+    <string name="auto_tidy_gone">That tidy can\'t be undone any more.</string>
+    <string name="auto_tidy_note_in">%1$d in %2$s</string>
+    <plurals name="auto_tidy_tidied">
+        <item quantity="one">Tidied %d new file</item>
+        <item quantity="other">Tidied %d new files</item>
+    </plurals>
+    <string name="auto_tidy_putting_back">Putting files back…</string>
+    <string name="auto_tidy_put_back">Files put back where they were</string>
+    <string name="auto_tidy_nothing_to_undo">Nothing to undo: already put back</string>
+    <string name="auto_tidy_menu_kind">New files sort by kind each evening</string>
+    <string name="auto_tidy_menu_month">New files sort by month each evening</string>
+    <string name="auto_tidy_menu_off">Sorts new files each evening</string>
+    <string name="files_more">More</string>
 </resources>

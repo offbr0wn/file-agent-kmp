@@ -69,6 +69,9 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <receiver
+            android:name=".AutoTidyUndoReceiver"
+            android:exported="false" />
         <service
             android:name=".AgentService"
             android:exported="false"

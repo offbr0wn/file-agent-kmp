@@ -3,7 +3,6 @@ package dev.fileagent.app.settings
 import android.content.Context
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.AppFont
-import dev.fileagent.app.AutoSortWorker
 import dev.fileagent.app.ReplyStyle
 import dev.fileagent.app.ThemeMode
 import java.io.File
@@ -24,10 +23,6 @@ interface PreferenceStore {
 
     /** False until the first-run guide is finished. */
     var onboarded: Boolean
-
-    /** Sorts new downloads in the background. Changing it schedules or cancels the job. */
-    var autoSort: Boolean
-
 }
 
 class GraphPreferences(private val graph: AppGraph, private val context: Context) : PreferenceStore {
@@ -36,12 +31,6 @@ class GraphPreferences(private val graph: AppGraph, private val context: Context
     override var textScale by graph::textScale
     override var replyStyle by graph::replyStyle
     override var onboarded by graph::onboarded
-    override var autoSort: Boolean
-        get() = graph.autoSortEnabled
-        set(on) {
-            graph.autoSortEnabled = on
-            AutoSortWorker.schedule(context, on)
-        }
 }
 
 /** Why the app closed last time, if it crashed. */

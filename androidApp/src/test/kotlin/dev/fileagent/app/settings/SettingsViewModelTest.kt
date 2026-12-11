@@ -32,7 +32,6 @@ class SettingsViewModelTest {
         override var textScale = 1f
         override var replyStyle = ReplyStyle.Short
         override var onboarded = false
-        override var autoSort = false
     }
 
     private class FakeBin : Bin {
@@ -123,15 +122,13 @@ class SettingsViewModelTest {
         send(SettingsIntent.SetTheme(ThemeMode.Dark))
         send(SettingsIntent.SetTextScale(1.3f))
         send(SettingsIntent.SetReplyStyle(ReplyStyle.Detailed))
-        send(SettingsIntent.SetAutoSort(true))
         send(SettingsIntent.FinishOnboarding)
         assertEquals(ThemeMode.Dark, prefs.theme)
         assertEquals(1.3f, prefs.textScale)
         assertEquals(ReplyStyle.Detailed, prefs.replyStyle)
-        assertTrue(prefs.autoSort)
         assertTrue(prefs.onboarded)
         assertEquals(
-            SettingsState(theme = ThemeMode.Dark, textScale = 1.3f, replyStyle = ReplyStyle.Detailed, onboarded = true, autoSort = true),
+            SettingsState(theme = ThemeMode.Dark, textScale = 1.3f, replyStyle = ReplyStyle.Detailed, onboarded = true),
             state.copy(crash = null),
         )
     }
