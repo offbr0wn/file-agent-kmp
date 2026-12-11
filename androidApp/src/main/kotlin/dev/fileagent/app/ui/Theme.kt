@@ -1,5 +1,10 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -569,7 +574,8 @@ fun SuiIconButton(kind: SuiIconKind, onClick: () -> Unit, label: String, primary
     }
     Box(
         Modifier.size(36.dp).clip(SuiShape.control).background(bg)
-            .clickable(enabled = enabled, onClickLabel = label, onClick = onClick),
+            .clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { SuiIcon(kind, tint) }
 }
@@ -657,8 +663,16 @@ fun IconTile(icon: ImageVector, tint: Color? = null, bg: Color? = null, size: Dp
 @Composable
 fun RoundTick(on: Boolean, some: Boolean = false) {
     val c = LocalSui.current
+    // Screen readers say "ticked" or "not ticked" with the row it sits in.
+    val state = stringResource(
+        when {
+            on -> R.string.a11y_ticked
+            some -> R.string.a11y_some_ticked
+            else -> R.string.a11y_not_ticked
+        },
+    )
     Box(
-        Modifier.tickPop(on).size(28.dp).clip(CircleShape)
+        Modifier.semantics { stateDescription = state }.tickPop(on).size(28.dp).clip(CircleShape)
             .background(if (on) c.primary else Color.Transparent)
             // Unticked ring uses textSoft, not stroke: stroke is under 1.5:1 on cards (WCAG 1.4.11 wants 3:1).
             .border(1.5.dp, if (on || some) c.primary else c.textSoft, CircleShape),
@@ -676,8 +690,9 @@ fun RoundTick(on: Boolean, some: Boolean = false) {
 @Composable
 fun RoundRadio(on: Boolean) {
     val c = LocalSui.current
+    val state = stringResource(if (on) R.string.a11y_chosen else R.string.a11y_not_chosen)
     Box(
-        Modifier.size(28.dp).clip(CircleShape).border(1.5.dp, if (on) c.primary else c.textSoft, CircleShape),
+        Modifier.semantics { stateDescription = state }.size(28.dp).clip(CircleShape).border(1.5.dp, if (on) c.primary else c.textSoft, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (on) Box(Modifier.tickPop(true).size(14.dp).clip(CircleShape).background(c.primary))

@@ -711,4 +711,14 @@
     <string name="folders_found_on_wifi">Found on your Wi-Fi</string>
     <string name="folders_search_again">Search again</string>
     <string name="folders_type_nas_address">Type NAS address</string>
+    <!-- Screen reader labels -->
+    <string name="a11y_pick_name">Pick %1$s</string>
+    <string name="a11y_ticked">Ticked</string>
+    <string name="a11y_not_ticked">Not ticked</string>
+    <string name="a11y_some_ticked">Some ticked</string>
+    <string name="a11y_chosen">Chosen</string>
+    <string name="a11y_not_chosen">Not chosen</string>
+    <string name="a11y_video">Video</string>
+    <string name="a11y_audio">Audio</string>
+    <string name="a11y_play_position">Play position</string>
 </resources>
