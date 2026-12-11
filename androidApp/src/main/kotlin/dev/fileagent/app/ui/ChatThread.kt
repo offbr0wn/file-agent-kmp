@@ -37,6 +37,8 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Image
@@ -611,7 +613,9 @@ internal fun Steps(item: ChatItem) {
     }
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.clip(SuiShape.control).clickable(enabled = lines.isNotEmpty()) { open = !open }.padding(vertical = 4.dp),
+            // The whole line is the button, full height, so it's easy to hit.
+            Modifier.fillMaxWidth().heightIn(min = SuiSpace.tap).clip(SuiShape.control)
+                .clickable(enabled = lines.isNotEmpty(), role = Role.Button) { open = !open }.padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when (item.status) {
@@ -864,21 +868,31 @@ internal fun ErrorRow(
         verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Close, null, tint = c.errorDark, modifier = Modifier.size(20.dp))
+            // A warning mark, not an X: an X at the start read like a close button.
+            Icon(Icons.Outlined.ErrorOutline, null, tint = c.errorDark, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(SuiSpace.inner))
-            Text(title, style = SuiType.label, color = c.errorDark, modifier = Modifier.weight(1f))
-            Text(
-                if (open) stringResource(R.string.chat_hide) else stringResource(R.string.chat_details),
-                style = SuiType.labelSm,
-                color = c.errorDark,
-                modifier = Modifier.clip(SuiShape.pill).clickable { open = !open }.padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+            Text(title, style = SuiType.label.copy(fontWeight = FontWeight.SemiBold), color = c.errorDark, modifier = Modifier.weight(1f))
+            Row(
+                Modifier.heightIn(min = SuiSpace.tap).clip(SuiShape.pill).clickable(role = Role.Button) { open = !open }
+                    .padding(start = 12.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    if (open) stringResource(R.string.chat_hide) else stringResource(R.string.chat_details),
+                    style = SuiType.labelSm,
+                    color = c.errorDark,
+                )
+                Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = c.errorDark, modifier = Modifier.size(18.dp))
+            }
         }
         if (body != null) Text(body, style = SuiType.body, color = c.text)
-        // Full message, selectable so it can be copied.
+        // Full message in its own box, selectable so it can be copied.
         if (open) {
-            androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(text, style = SuiType.bodySm, color = c.errorDark)
+            Box(Modifier.fillMaxWidth().clip(SuiShape.row).background(c.card).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(text, style = SuiType.mono.copy(fontSize = 12.sp, lineHeight = 18.sp), color = c.textSub)
+                }
             }
         }
         when (err.kind) {

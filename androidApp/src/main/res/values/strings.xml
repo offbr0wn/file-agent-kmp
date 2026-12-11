@@ -699,7 +699,6 @@
     <string name="shared_add_folder_detail">It becomes one of your places, and I work on the originals right where they are.</string>
     <string name="shared_use_copies_title">Use copies</string>
     <string name="shared_use_copies_detail">Copies go in Download\u00A0›\u00A0From\u00A0other\u00A0apps. Your originals aren\'t touched.</string>
-    <string name="shared_add_folder">Add folder</string>
     <string name="shared_adding_folder">Adding…</string>
     <string name="shared_copying">Copying…</string>
     <string name="shared_choice_failed">That didn\'t work. Try again, or pick the other way.</string>

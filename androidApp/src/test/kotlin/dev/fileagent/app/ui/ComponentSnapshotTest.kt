@@ -28,6 +28,7 @@ import dev.fileagent.app.files.FilesState
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.app.Provider
 import dev.fileagent.app.chat.ChatState
+import dev.fileagent.app.chat.SharedChoice
 import dev.fileagent.app.ThemeMode
 import dev.fileagent.app.UpdateInfo
 import dev.fileagent.app.bin.BinGroup
@@ -339,6 +340,11 @@ class ComponentSnapshotTest {
     }
 
     @Test
+    fun chatStepsLine() = snap("chat_steps_line") {
+        Steps(ChatItem(ChatKind.Activity, "Looked in Download\nRead 48 file names\nGrouped them by type\nMade a plan for 31 files", ChatStatus.Done))
+    }
+
+    @Test
     fun chatNote() = snap("chat_note") {
         NoteRow("Moved 15 files. You can undo this from the bin.", onEmptyBin = {})
     }
@@ -565,6 +571,17 @@ class ComponentSnapshotTest {
     private fun sharedAsk(dark: Boolean = false) = snap(if (dark) "shared_ask_dark" else "shared_ask", dark) {
         Box(Modifier.height(640.dp)) {
             SharedAsk(ChatUi({}, { emptyList() }, { null }), ChatState(shared = sharedPhotos, sharedAsk = "Zip these"), bottom = 0.dp)
+        }
+    }
+
+    @Test
+    fun sharedAskWorkingDark() = snap("shared_ask_working_dark", dark = true) {
+        Box(Modifier.height(640.dp)) {
+            SharedAsk(
+                ChatUi({}, { emptyList() }, { null }),
+                ChatState(shared = sharedPhotos, sharedAsk = "Zip these", sharedWorking = SharedChoice.AddFolder),
+                bottom = 0.dp,
+            )
         }
     }
 
