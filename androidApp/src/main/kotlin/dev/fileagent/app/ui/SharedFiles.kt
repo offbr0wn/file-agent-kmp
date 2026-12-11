@@ -33,6 +33,8 @@ import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -210,44 +213,30 @@ internal fun SharedAsk(chat: ChatUi, s: ChatState, bottom: Dp) {
                 style = SuiType.body,
                 color = c.text,
             )
+            // The two choices are the buttons themselves: tap one to pick it.
+            val working = s.sharedWorking
             if (canAdd) {
                 ChoiceRow(
                     Icons.Outlined.Folder,
-                    stringResource(R.string.shared_add_folder_title),
+                    if (working == SharedChoice.AddFolder) stringResource(R.string.shared_adding_folder) else stringResource(R.string.shared_add_folder_title),
                     stringResource(R.string.shared_add_folder_detail),
                     highlight = true,
-                )
+                    enabled = working == null,
+                    loading = working == SharedChoice.AddFolder,
+                    dimmed = working != null && working != SharedChoice.AddFolder,
+                ) { chat.onIntent(ChatIntent.ChooseShared(SharedChoice.AddFolder)) }
             }
             ChoiceRow(
                 Icons.Outlined.ContentCopy,
-                stringResource(R.string.shared_use_copies_title),
+                if (working == SharedChoice.UseCopies) stringResource(R.string.shared_copying) else stringResource(R.string.shared_use_copies_title),
                 stringResource(R.string.shared_use_copies_detail),
                 highlight = !canAdd,
-            )
+                enabled = working == null,
+                loading = working == SharedChoice.UseCopies,
+                dimmed = working != null && working != SharedChoice.UseCopies,
+            ) { chat.onIntent(ChatIntent.ChooseShared(SharedChoice.UseCopies)) }
             if (s.sharedFailed) {
                 Text(stringResource(R.string.shared_choice_failed), style = SuiType.bodySm, color = c.errorDark)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                val working = s.sharedWorking
-                PillButton(
-                    if (working == SharedChoice.UseCopies) stringResource(R.string.shared_copying) else stringResource(R.string.shared_use_copies_title),
-                    { chat.onIntent(ChatIntent.ChooseShared(SharedChoice.UseCopies)) },
-                    modifier = if (canAdd) Modifier else Modifier.weight(1f),
-                    primary = !canAdd,
-                    enabled = working == null || working == SharedChoice.UseCopies,
-                    loading = working == SharedChoice.UseCopies,
-                )
-                if (canAdd) {
-                    PillButton(
-                        if (working == SharedChoice.AddFolder) stringResource(R.string.shared_adding_folder) else stringResource(R.string.shared_add_folder),
-                        { chat.onIntent(ChatIntent.ChooseShared(SharedChoice.AddFolder)) },
-                        modifier = Modifier.weight(1f),
-                        icon = Icons.Outlined.Folder,
-                        primary = true,
-                        enabled = working == null || working == SharedChoice.AddFolder,
-                        loading = working == SharedChoice.AddFolder,
-                    )
-                }
             }
         }
         Text(
@@ -263,21 +252,38 @@ internal fun SharedAsk(chat: ChatUi, s: ChatState, bottom: Dp) {
 }
 
 @Composable
-private fun ChoiceRow(icon: ImageVector, title: String, detail: String, highlight: Boolean) {
+private fun ChoiceRow(
+    icon: ImageVector,
+    title: String,
+    detail: String,
+    highlight: Boolean,
+    enabled: Boolean,
+    loading: Boolean,
+    dimmed: Boolean,
+    onClick: () -> Unit,
+) {
     val c = LocalSui.current
     val shape = RoundedCornerShape(16.dp)
+    val tint = if (highlight) c.brandDark else c.textSub
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(if (highlight) c.brandLighter else c.tile)
-            .then(if (highlight) Modifier.border(1.dp, c.brand, shape) else Modifier).padding(12.dp),
-        verticalAlignment = Alignment.Top,
+        Modifier.fillMaxWidth().alpha(if (dimmed) 0.45f else 1f).clip(shape).background(if (highlight) c.brandLighter else c.tile)
+            .then(if (highlight) Modifier.border(1.dp, c.brand, shape) else Modifier)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.card), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = if (highlight) c.brandDark else c.textSub, modifier = Modifier.size(20.dp))
+            Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = SuiType.label.copy(fontWeight = FontWeight.SemiBold), color = c.text)
             Text(detail, style = SuiType.bodySm, color = c.textSub)
+        }
+        Spacer(Modifier.width(8.dp))
+        if (loading) {
+            CircularProgressIndicator(color = tint, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+        } else {
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = tint, modifier = Modifier.size(20.dp))
         }
     }
 }
