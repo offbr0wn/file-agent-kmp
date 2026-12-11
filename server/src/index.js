@@ -780,7 +780,13 @@ async function deleteWithEmail(req, env) {
 async function signOut(req, acc, env) {
   const auth = req.headers.get("authorization") || "";
   const h = await sha256(auth.startsWith("Bearer ") ? auth.slice(7).trim() : "");
-  await env.DB.prepare("DELETE FROM tokens WHERE token_hash = ?").bind(h).run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM tokens WHERE token_hash = ?").bind(h),
+    // The phone that first signed in uses the account's own key: swap it for one nobody has,
+    // so it stops working too (a copied account key included). Other phones keep theirs.
+    env.DB.prepare("UPDATE accounts SET token_hash = ? WHERE id = ? AND token_hash = ?")
+      .bind(await sha256("unused:" + randomHex(16)), acc.id, h),
+  ]);
   return json({ ok: true });
 }
 
