@@ -88,4 +88,11 @@ class LocalToolCallsTest {
         assertFalse(e.message!!.contains("nativeSendMessage"))
         assertTrue(e.cause!!.message!!.contains("nativeSendMessage"))
     }
+
+    @Test
+    fun gemmaMarkersAreTakenOutOfReplies() {
+        assertEquals("Download has 2 old installers.", LocalToolCalls.cleanText("Download has 2 old installers.<end_of_turn>"))
+        assertEquals("", LocalToolCalls.cleanText("<|tool_response> <eos>"))
+        assertEquals("Keep a < b > c", LocalToolCalls.cleanText("Keep a < b > c"))
+    }
 }

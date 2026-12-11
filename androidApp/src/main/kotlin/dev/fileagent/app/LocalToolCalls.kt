@@ -24,6 +24,12 @@ object LocalToolCalls {
     private val CALL = Regex("""call:([A-Za-z_][A-Za-z0-9_]*)\s*\{""")
     private val CALL_BLOCK = Regex("""<\|tool_call>.*?(<tool_call\|>|$)""", RegexOption.DOT_MATCHES_ALL)
 
+    /** Gemma's own markers, like `<end_of_turn>` or `<|"|>`, which can leak into a reply and show as odd text. */
+    private val MARKERS = Regex("""<\|[^<>\s]{0,24}>|<[a-z_]{1,24}\|>|<(?:start_of_turn|end_of_turn|eos|bos|pad)>(?:model|user)?""")
+
+    /** A reply's text with Gemma's markers taken out. */
+    fun cleanText(text: String): String = text.replace(MARKERS, "").trim()
+
     /** True when [error] is LiteRT-LM failing to read the model's tool calls. */
     fun isParseError(error: Throwable): Boolean = generateSequence(error) { it.cause }
         .any { it.message.orEmpty().contains("parse tool calls", ignoreCase = true) }
