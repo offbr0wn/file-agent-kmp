@@ -244,6 +244,9 @@ object SuiSpace {
     val row = 56.dp // list row height
     val tap = 48.dp // button height
     val tapSm = 40.dp // small button height
+
+    /** Widest the pages get: on a tablet or a phone turned sideways they sit in the middle. Same as the sheets. */
+    val content = 640.dp
 }
 
 @Composable
