@@ -38,13 +38,13 @@ class FilesViewModel(
     override fun onIntent(intent: FilesIntent) {
         when (intent) {
             FilesIntent.Opened -> {
-                setState { copy(picked = emptySet(), note = null) }
+                setState { copy(picked = emptySet(), note = null, undoAt = null) }
                 indexedAt = 0L
                 // Same folder again: keep its list on screen while it's read again, rather than blanking it.
                 browse(current.path, keepEntries = true)
             }
             is FilesIntent.OpenAt -> {
-                setState { copy(picked = emptySet(), note = null) }
+                setState { copy(picked = emptySet(), note = null, undoAt = null) }
                 indexedAt = 0L
                 browse(intent.path, keepEntries = true)
             }
@@ -61,7 +61,7 @@ class FilesViewModel(
             }
             FilesIntent.ClearPicks -> setState { copy(picked = emptySet()) }
             FilesIntent.PickAll -> setState { copy(picked = shown.orEmpty().map { it.path }.toSet()) }
-            FilesIntent.Cut -> setState { copy(clip = picked.toList(), picked = emptySet(), note = null) }
+            FilesIntent.Cut -> setState { copy(clip = picked.toList(), picked = emptySet(), note = null, undoAt = null) }
             FilesIntent.CancelClip -> setState { copy(clip = emptyList()) }
             FilesIntent.Paste -> paste()
             is FilesIntent.SetClipMode -> setState { copy(clipMode = intent.mode) }
@@ -240,6 +240,7 @@ class FilesViewModel(
                 error = null,
                 picked = emptySet(),
                 note = if (keepNote) note else null,
+                undoAt = if (keepNote) undoAt else null,
                 landing = if (same) landing else null,
                 refreshed = if (same) refreshed else null,
             )
@@ -371,7 +372,7 @@ class FilesViewModel(
         if (current.busy != null || actions.isEmpty()) return
         val action = actions.first()
         indexedAt = 0L
-        setState { copy(busy = "$verb…", note = null, error = null, picked = emptySet()) }
+        setState { copy(busy = "$verb…", note = null, undoAt = null, error = null, picked = emptySet()) }
         work.run("$verb…", onFailure = { setState { copy(busy = null) } }) {
             var lastPct = -1
             val result = withContext(io) {
@@ -395,6 +396,7 @@ class FilesViewModel(
             setState {
                 copy(
                     busy = null,
+                    undoAt = result.batch.appliedAtMillis.takeIf { result.batch.changesFiles },
                     landing = if (why == null && made.isNotEmpty()) Landing(++lastId, LandingWhy.Moved, made) else landing,
                     note = when {
                         why != null -> null
@@ -427,7 +429,7 @@ class FilesViewModel(
         if (current.busy != null) return
         indexedAt = 0L // files moved: look again next time the home opens
         val total = actions.size
-        setState { copy(busy = if (total > 1) "$verb 1 of $total" else verb, note = null, error = null) }
+        setState { copy(busy = if (total > 1) "$verb 1 of $total" else verb, note = null, undoAt = null, error = null) }
         work.run(if (total > 1) "$verb $total files…" else "$verb…", onFailure = { setState { copy(busy = null) } }) {
             val result = withContext(io) {
                 repo.apply(actions, now()) { i, n -> if (n > 1) setState { copy(busy = "$verb ${i + 1} of $n") } }
@@ -438,6 +440,7 @@ class FilesViewModel(
             setState {
                 copy(
                     busy = null,
+                    undoAt = result.batch.appliedAtMillis.takeIf { result.batch.changesFiles },
                     landing = landingFor(result.batch.done, renaming = verb == RENAMING) ?: landing,
                     note = when {
                         done == 0 -> null
@@ -454,15 +457,22 @@ class FilesViewModel(
         }
     }
 
+    /** Puts back the change the result line is about, and only that one. */
     private fun undoLast() {
-        val last = undo.takeLast() ?: return
+        val at = current.undoAt
+        val last = at?.let { undo.take(it) }
+        if (last == null) {
+            // Already undone (in the chat, say) or nothing to undo: just close the line.
+            setState { copy(note = null, undoAt = null) }
+            return
+        }
         indexedAt = 0L
         work.run("Putting files back…", onFailure = {
             undo.add(last)
             setState { copy(busy = null) }
         }) {
             val problems = withContext(io) { repo.undo(last) }
-            setState { copy(note = null) }
+            setState { copy(note = null, undoAt = null) }
             browse(current.path, keepEntries = true)
             if (problems.isNotEmpty()) setState { copy(error = "${problems.size} could not be put back") }
             if (problems.isEmpty()) "Undid it" else "${problems.size} could not be put back"

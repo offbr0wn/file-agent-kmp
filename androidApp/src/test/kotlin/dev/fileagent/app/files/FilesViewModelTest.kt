@@ -195,6 +195,25 @@ class FilesViewModelTest {
     }
 
     @Test
+    fun undoPutsBackItsOwnChangeNotANewerOne() {
+        send(FilesIntent.Browse("Phone"), FilesIntent.TogglePick("Phone/a.txt"), FilesIntent.BinPicked)
+        // A newer change lands while the line is still up (the evening Auto-tidy, a chat plan).
+        val other = UndoBatch("Auto-tidy", 99L, listOf(PlannedAction.Move("Phone/b.txt", "Phone/Sorted/b.txt", "")))
+        undo.add(other)
+        send(FilesIntent.Undo)
+        assertEquals(listOf(1L), repo.undone.map { it.appliedAtMillis })
+        assertEquals(listOf(other), saved)
+    }
+
+    @Test
+    fun undoWithNothingToPutBackLeavesOtherChangesAlone() {
+        undo.add(UndoBatch("Auto-tidy", 99L, listOf(PlannedAction.Move("Phone/b.txt", "Phone/Sorted/b.txt", ""))))
+        send(FilesIntent.Browse("Phone"), FilesIntent.Undo)
+        assertTrue(repo.undone.isEmpty())
+        assertEquals(1, saved.size)
+    }
+
+    @Test
     fun sortAndKindShapeTheFolderFoldersFirst() {
         repo.tree["Phone"] = listOf(
             FileEntry("Phone/b.jpg", "b.jpg", false, 5, 30),
