@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
@@ -103,6 +104,7 @@ import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.ai.AiIntent
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
+import dev.fileagent.app.chat.SpaceKind
 import kotlinx.coroutines.launch
 
 // ---- chat shell --------------------------------------------------------------------
@@ -156,6 +158,10 @@ internal fun ChatShell(
 
     fun quick() {
         if (s.chatPlaces.isEmpty()) showFolders = true else chat.onIntent(ChatIntent.QuickSort)
+    }
+
+    fun space(kinds: Set<SpaceKind>) {
+        if (s.chatPlaces.isEmpty()) showFolders = true else chat.onIntent(ChatIntent.FreeUpSpace(kinds))
     }
 
     ModalNavigationDrawer(
@@ -215,14 +221,14 @@ internal fun ChatShell(
                     SharedAsk(chat, s, bottom = composerHeight)
                 } else if (s.items.isEmpty() && !s.busy && s.shared.isNotEmpty()) {
                     SharedIntro(s, bottom = composerHeight)
-                } else if (s.items.isEmpty() && !s.busy) {
+                } else if (s.items.isEmpty() && !s.busy && s.spaceCheck == null) {
                     Home(
                         chat,
                         s,
                         settings,
-                        onSend = { send(it, emptyList()) },
                         onQuick = ::quick,
                         onFolders = { showFolders = true },
+                        onSpace = ::space,
                         bottom = composerHeight,
                     )
                 } else {
@@ -492,9 +498,10 @@ private fun Home(
     chat: ChatUi,
     s: ChatState,
     settings: SettingsUi,
-    onSend: (String) -> Unit,
     onQuick: () -> Unit,
     onFolders: () -> Unit,
+    /** Free up space, looking for these kinds. */
+    onSpace: (Set<SpaceKind>) -> Unit,
     /** Room at the end for the message box floating over the screen. */
     bottom: Dp = 0.dp,
 ) {
@@ -555,41 +562,42 @@ private fun Home(
             onQuick = onQuick,
         )
 
-        // Things to try. Tapping one sends its question to the AI.
-        val askApks = stringResource(R.string.chat_ask_old_installers)
-        val askDuplicates = stringResource(R.string.chat_ask_duplicates)
-        val askBig = stringResource(R.string.chat_ask_big_files)
+        // Free up space, free and with no AI: all three at once on top, or one kind from its row.
         Column {
             SectionLabel(stringResource(R.string.chat_quick_tidy))
             ListCard {
-                ListRow(
-                    stringResource(R.string.chat_old_installers),
-                    stringResource(R.string.chat_older_copies_of_apps),
-                    leading = {
-                        IconTile(iconForExtension("apk"), c.successDark, c.successLighter)
-                    },
-                    onClick = { onSend(askApks) },
-                    trailing = { TidyCount(stats?.installers) },
-                )
+                Box(Modifier.background(c.brandLighter)) {
+                    ListRow(
+                        stringResource(R.string.chat_free_up_space),
+                        stringResource(R.string.chat_free_up_space_detail),
+                        leading = { IconTile(Icons.Outlined.CleaningServices, c.brandDark, c.card) },
+                        onClick = { onSpace(SpaceKind.entries.toSet()) },
+                        trailing = { TidyCount(null) },
+                    )
+                }
                 ListDivider()
                 ListRow(
-                    stringResource(R.string.chat_duplicates),
+                    stringResource(R.string.space_copies),
                     stringResource(R.string.chat_same_file_saved_twice),
-                    leading = {
-                        IconTile(Icons.Outlined.ContentCopy, c.brandDark, c.brandLighter)
-                    },
-                    onClick = { onSend(askDuplicates) },
+                    leading = { IconTile(Icons.Outlined.ContentCopy, c.brandDark, c.brandLighter) },
+                    onClick = { onSpace(setOf(SpaceKind.Copies)) },
                     trailing = { TidyCount(stats?.duplicates) },
                 )
                 ListDivider()
                 ListRow(
-                    stringResource(R.string.chat_big_files),
-                    stringResource(R.string.chat_what_takes_up_the_most),
-                    leading = {
-                        IconTile(Icons.Outlined.BarChart, c.infoDark, c.infoLighter)
-                    },
-                    onClick = { onSend(askBig) },
+                    stringResource(R.string.space_big_old),
+                    stringResource(R.string.chat_big_old_detail),
+                    leading = { IconTile(Icons.Outlined.BarChart, c.infoDark, c.infoLighter) },
+                    onClick = { onSpace(setOf(SpaceKind.BigOld)) },
                     trailing = { TidyCount(stats?.bigFiles) },
+                )
+                ListDivider()
+                ListRow(
+                    stringResource(R.string.space_installers),
+                    stringResource(R.string.chat_installers_detail),
+                    leading = { IconTile(iconForExtension("apk"), c.successDark, c.successLighter) },
+                    onClick = { onSpace(setOf(SpaceKind.Installers)) },
+                    trailing = { TidyCount(stats?.installers) },
                 )
             }
         }

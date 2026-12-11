@@ -655,4 +655,46 @@ class ComponentSnapshotTest {
             )
         }
     }
+
+    private val month = 30L * 24 * 60 * 60 * 1000
+    private fun spaceFile(path: String, size: Long, modified: Long = 0) = FileEntry(path, path.substringAfterLast('/'), false, size, modified)
+    private val spacePlan = dev.fileagent.app.chat.FreeSpaceFind(
+        "Download",
+        scanned = 858,
+        copies = listOf(
+            dev.fileagent.app.chat.CopySet(
+                spaceFile("Download/IMG_2031.jpg", 4_300_000),
+                listOf(spaceFile("Download/IMG_2031 (1).jpg", 4_300_000), spaceFile("Download/Photos/IMG_2031.jpg", 4_300_000)),
+            ),
+            dev.fileagent.app.chat.CopySet(spaceFile("Download/Videos/Holiday.mp4", 222_000_000), listOf(spaceFile("Download/Holiday.mp4", 222_000_000))),
+        ),
+        bigOld = listOf(
+            spaceFile("Download/Seal_backup_2025.zip", 860_000_000, 676 * month - month / 2),
+            spaceFile("Download/Ubuntu-24.04.iso", 503_000_000, 672 * month - month / 2),
+            spaceFile("Download/Screen recording 0412.mp4", 325_000_000, 677 * month - month / 2),
+        ),
+        installers = listOf(spaceFile("Download/WhatsApp.apk", 120_000_000), spaceFile("Download/Seal-1.9.apk", 90_000_000)),
+    ).toPlan()
+
+    @Test
+    fun chatFreeSpace() = snap("chat_free_space") {
+        FreeSpaceCard(ChatUi({}, { emptyList() }, { null }), spacePlan, spacePlan.actions.indices.toSet(), enabled = true, applying = null)
+    }
+
+    @Test
+    fun chatFreeSpaceDark() = snap("chat_free_space_dark", dark = true) {
+        // One big old file unticked: its group says "2 of 3 ticked" and the total drops.
+        FreeSpaceCard(ChatUi({}, { emptyList() }, { null }), spacePlan, spacePlan.actions.indices.toSet() - 5, enabled = true, applying = null)
+    }
+
+    @Test
+    fun chatFreeSpaceChecking() = snap("chat_free_space_checking") {
+        SpaceChecking(
+            dev.fileagent.app.chat.SpaceCheck(
+                "Download",
+                dev.fileagent.app.chat.SpaceKind.entries.toSet(),
+                dev.fileagent.app.chat.SpaceProgress(files = 858, listed = true, lookAlikes = 42, compared = 31),
+            ),
+        )
+    }
 }

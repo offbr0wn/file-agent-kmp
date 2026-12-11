@@ -102,6 +102,9 @@ interface ChatFiles {
     /** Counts for the home screen, from the files right inside [place]. Null when it can't be read. */
     fun homeStats(place: String): HomeStats?
 
+    /** Looks for copies, big old files and installers in [place] and its folders. Null when it can't be read. */
+    fun freeSpace(place: String, kinds: Set<SpaceKind>, onProgress: (SpaceProgress) -> Unit): FreeSpaceFind?
+
     /** [onBytes] gets (done, total) bytes while a zip or unzip runs, and may throw to stop it. */
     fun apply(plan: Plan, onProgress: (Int) -> Unit, onBytes: (Long, Long) -> Unit = { _, _ -> }): ExecutionResult
 
@@ -130,6 +133,11 @@ class GraphChatFiles(private val app: Application, private val graph: AppGraph) 
 
     override fun homeStats(place: String) = runCatching {
         HomeStats.of(graph.placesFs(listOf(place.substringBefore('/'))).list(place))
+    }.getOrNull()
+
+    override fun freeSpace(place: String, kinds: Set<SpaceKind>, onProgress: (SpaceProgress) -> Unit) = runCatching {
+        val fs = graph.placesFs(listOf(place.substringBefore('/')))
+        FreeSpaceScanner(fs::list, fs::openIn).scan(place, kinds, onProgress)
     }.getOrNull()
 
     override fun apply(plan: Plan, onProgress: (Int) -> Unit, onBytes: (Long, Long) -> Unit) =
@@ -203,7 +211,7 @@ data class HomeStats(
     val installers: Int,
     /** Extra copies: files with the same size and name, ignoring a " (1)" style suffix. */
     val duplicates: Int,
-    /** Files of 100 MB or more. */
+    /** Files of 100 MB or more not changed for 6 months, as Free up space finds them. */
     val bigFiles: Int,
 ) {
     companion object {
@@ -211,7 +219,7 @@ data class HomeStats(
         private val INSTALLERS = setOf("apk", "apks", "xapk")
         private val COPY_SUFFIX = Regex("""\s*[(\[]\d+[)\]]$""")
 
-        fun of(entries: List<FileEntry>): HomeStats {
+        fun of(entries: List<FileEntry>, now: Long = System.currentTimeMillis()): HomeStats {
             val files = entries.filter { !it.isDir && !it.name.startsWith(".") }
             val duplicates = files.filter { it.sizeBytes > 0 }
                 .groupBy { it.sizeBytes to baseName(it.name) }
@@ -220,7 +228,7 @@ data class HomeStats(
                 toSort = files.size,
                 installers = files.count { it.extension in INSTALLERS },
                 duplicates = duplicates,
-                bigFiles = files.count { it.sizeBytes >= BIG_FILE },
+                bigFiles = files.count { it.sizeBytes >= BIG_FILE && now - it.modifiedMillis >= FreeSpaceScanner.OLD_MILLIS },
             )
         }
 

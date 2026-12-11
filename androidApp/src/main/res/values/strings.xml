@@ -112,12 +112,7 @@
     <string name="chat_free_no_ai_needed">Free, no AI needed</string>
     <string name="chat_quick_sort">Quick sort</string>
     <string name="chat_quick_tidy">Quick tidy</string>
-    <string name="chat_old_installers">Old installers</string>
-    <string name="chat_older_copies_of_apps">Older copies of apps</string>
-    <string name="chat_duplicates">Duplicates</string>
     <string name="chat_same_file_saved_twice">Same file saved twice</string>
-    <string name="chat_big_files">Big files</string>
-    <string name="chat_what_takes_up_the_most">100 MB or more</string>
     <string name="chat_connect">Connect</string>
     <string name="chat_set_up_ai_to_chat">Set up AI to chat</string>
 
@@ -186,9 +181,6 @@
     <string name="chat_sort_place">Sort %1$s</string>
     <string name="chat_files_free_no_ai">%1$s · free, no AI</string>
     <string name="chat_a_folder">a folder</string>
-    <string name="chat_ask_old_installers">Find old or duplicate APK installers I can delete</string>
-    <string name="chat_ask_duplicates">Find duplicate files</string>
-    <string name="chat_ask_big_files">What\'s taking up the most space?</string>
     <string name="chat_report_sent">Thanks. We\'ll check it.</string>
     <string name="chat_report_failed">Couldn\'t send. Try again.</string>
 
@@ -729,4 +721,52 @@
     <string name="a11y_video">Video</string>
     <string name="a11y_audio">Audio</string>
     <string name="a11y_play_position">Play position</string>
+
+    <!-- Free up space -->
+    <string name="chat_free_up_space">Free up space</string>
+    <string name="chat_free_up_space_detail">All three below, in one go</string>
+    <string name="chat_big_old_detail">100 MB+, untouched 6 months</string>
+    <string name="chat_installers_detail">App installers you downloaded</string>
+    <string name="space_checking">Checking %1$s…</string>
+    <string name="space_reading_files">Reading files to find true copies</string>
+    <string name="space_looking_everywhere">Looking in every folder inside</string>
+    <string name="space_comparing">Comparing look-alike files… %1$d of %2$d</string>
+    <string name="space_copies_by_content">Copies are matched by what\'s inside the file, not by name, so photo.jpg and photo (1).jpg only count if they really are the same.</string>
+    <string name="space_bin_keeps">The Bin keeps them for 7 days. Undo or put back any time.</string>
+    <string name="space_copies">Copies</string>
+    <string name="space_big_old">Big old files</string>
+    <string name="space_installers">Old installers</string>
+    <string name="space_ticked_of">%1$d of %2$d ticked</string>
+    <string name="space_show_files">Show files</string>
+    <string name="space_hide_files">Hide files</string>
+    <string name="space_same_as">Same as %1$s</string>
+    <string name="space_same_in">Same file, in %1$s</string>
+    <string name="space_last_changed">Last changed %1$s</string>
+    <string name="space_see_all">See all %1$d</string>
+    <string name="space_keep">Keep</string>
+    <string name="space_kept">Stays: it\'s the oldest copy</string>
+    <plurals name="space_looked_at">
+        <item quantity="one">Looked at %1$d file in %2$s</item>
+        <item quantity="other">Looked at %1$d files in %2$s</item>
+    </plurals>
+    <plurals name="space_you_can_free">
+        <item quantity="one">you can free in %1$s · %2$d file</item>
+        <item quantity="other">you can free in %1$s · %2$d files</item>
+    </plurals>
+    <plurals name="space_move_to_bin">
+        <item quantity="one">Move %d file to Bin</item>
+        <item quantity="other">Move %d files to Bin</item>
+    </plurals>
+    <plurals name="space_extra_copies">
+        <item quantity="one">%d extra copy · 1 of each kept</item>
+        <item quantity="other">%d extra copies · 1 of each kept</item>
+    </plurals>
+    <plurals name="space_untouched">
+        <item quantity="one">%d file, untouched 6+ months</item>
+        <item quantity="other">%d files, untouched 6+ months</item>
+    </plurals>
+    <plurals name="space_n_installers">
+        <item quantity="one">%d app installer</item>
+        <item quantity="other">%d app installers</item>
+    </plurals>
 </resources>

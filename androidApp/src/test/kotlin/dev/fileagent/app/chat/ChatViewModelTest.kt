@@ -131,8 +131,23 @@ class ChatViewModelTest {
             return stats
         }
 
+        var space: FreeSpaceFind? = null
+        val spaceAsked = mutableListOf<Pair<String, Set<SpaceKind>>>()
+
+        override fun freeSpace(place: String, kinds: Set<SpaceKind>, onProgress: (SpaceProgress) -> Unit): FreeSpaceFind? {
+            spaceAsked += place to kinds
+            onProgress(SpaceProgress(files = 3, listed = true, lookAlikes = 2, compared = 1))
+            return space
+        }
+
         override fun apply(plan: Plan, onProgress: (Int) -> Unit, onBytes: (Long, Long) -> Unit): ExecutionResult {
             applied = plan
+            // The bin is a move into FileAgent Bin, as PlanExecutor does it.
+            if (plan.actions.all { it is PlannedAction.Delete }) {
+                val done = plan.actions.map { a -> (a as PlannedAction.Delete).let { PlannedAction.Move(it.path, "Downloads/FileAgent Bin/1/${it.path}", it.reason) } }
+                plan.actions.indices.forEach(onProgress)
+                return ExecutionResult(UndoBatch(plan.request, 1, done), emptyList())
+            }
             if (plan.actions.any { it is PlannedAction.Zip || it is PlannedAction.Unzip || it is PlannedAction.Copy }) {
                 onBytes(0, 100)
                 onBytes(50, 100)
@@ -318,6 +333,58 @@ class ChatViewModelTest {
             ),
         )
         assertEquals(HomeStats(toSort = 6, installers = 3, duplicates = 1, bigFiles = 1), stats)
+    }
+
+    private fun entry(path: String, size: Long, modified: Long = 0) = FileEntry(path, path.substringAfterLast('/'), false, size, modified)
+
+    @Test fun `free up space shows one plan of everything it found, all ticked`() {
+        files.space = FreeSpaceFind(
+            "Downloads",
+            scanned = 40,
+            copies = listOf(CopySet(entry("Downloads/a.jpg", 400), listOf(entry("Downloads/a (1).jpg", 400)))),
+            bigOld = listOf(entry("Downloads/big.iso", 500L shl 20)),
+            installers = listOf(entry("Downloads/app.apk", 100)),
+        )
+        val vm = vm()
+        vm.send(ChatIntent.FreeUpSpace())
+        assertEquals(listOf("Downloads" to SpaceKind.entries.toSet()), files.spaceAsked)
+        assertNull(vm.state.value.spaceCheck)
+        val plan = session.quickPlans.single()
+        assertTrue(SpaceItem.isSpacePlan(plan))
+        assertEquals("Free up space", plan.request)
+        assertEquals(listOf("Downloads/a (1).jpg", "Downloads/big.iso", "Downloads/app.apk"), plan.actions.map { (it as PlannedAction.Delete).path })
+        assertEquals(SpaceItem("Downloads/a (1).jpg", SpaceKind.Copies, 400, "Downloads/a.jpg", null), SpaceItem.of(plan.actions[0]))
+        assertEquals(setOf(0, 1, 2), vm.state.value.selected)
+    }
+
+    @Test fun `free up space bins the ticked files and says how much it freed`() {
+        files.space = FreeSpaceFind(
+            "Downloads",
+            scanned = 2,
+            bigOld = listOf(entry("Downloads/big.iso", 2L shl 30), entry("Downloads/keep.iso", 1L shl 30)),
+        )
+        val vm = vm()
+        vm.send(ChatIntent.FreeUpSpace(setOf(SpaceKind.BigOld)))
+        assertEquals("Find big old files", session.quickPlans.single().request)
+        vm.send(ChatIntent.Toggle(1))
+        vm.send(ChatIntent.ApplyPlan)
+        assertEquals(listOf("Downloads/big.iso"), files.applied!!.actions.map { (it as PlannedAction.Delete).path })
+        assertEquals(ChatStatus.Applied to "Freed 2.0 GB, 1 in bin", session.done)
+    }
+
+    @Test fun `free up space says what it checked when there is nothing to free`() {
+        files.space = FreeSpaceFind("Downloads", scanned = 858)
+        val vm = vm()
+        vm.send(ChatIntent.FreeUpSpace(setOf(SpaceKind.Copies)))
+        assertEquals("Nothing to free up in Downloads.\n::tags Checked 858 files | No copies", session.tidyReplies.single())
+        assertTrue(session.quickPlans.single().actions.isEmpty())
+    }
+
+    @Test fun `free up space needs a folder`() {
+        session.state.update { it.copy(places = emptyList()) }
+        val vm = vm()
+        vm.send(ChatIntent.FreeUpSpace())
+        assertTrue(files.spaceAsked.isEmpty())
     }
 
     @Test fun `quick sort shows a plan with every action ticked`() {
