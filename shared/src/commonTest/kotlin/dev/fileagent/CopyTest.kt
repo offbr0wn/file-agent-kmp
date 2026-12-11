@@ -120,6 +120,20 @@ class CopyTest {
     }
 
     @Test
+    fun twoFilesWithTheSameNameAndSizeAreBothCopied() {
+        // Two different "IMG_1.jpg" of the same size, from two folders, into one: neither is lost.
+        val fs = SizedFs(mapOf("Camera/IMG_1.jpg" to 40L, "WhatsApp/IMG_1.jpg" to 40L, "NAS/x" to 1L))
+        val result = apply(
+            fs,
+            PlannedAction.Copy("Camera/IMG_1.jpg", "NAS/IMG_1.jpg", ""),
+            PlannedAction.Copy("WhatsApp/IMG_1.jpg", "NAS/IMG_1.jpg", ""),
+        )
+        assertEquals(0, result.skipped)
+        assertEquals(40L, fs.sizes["NAS/IMG_1.jpg"])
+        assertEquals(40L, fs.sizes["NAS/IMG_1 (2).jpg"])
+    }
+
+    @Test
     fun copyIntoTheSameFolderMakesASecondCopy() {
         val fs = SizedFs(mapOf("Download/cv.pdf" to 9L))
         apply(fs, PlannedAction.Copy("Download/cv.pdf", "Download/cv.pdf", ""))
@@ -173,6 +187,19 @@ class CopyTest {
         )
         val plan = FileAgent(llm, fs).plan("copy my photos to the nas")
         assertEquals(listOf(PlannedAction.Copy("Camera/b.jpg", "NAS/Photos/b.jpg", "backup")), plan.actions)
+    }
+
+    @Test
+    fun agentGivesTwoFilesWithOneNameTwoTargets() = runTest {
+        val fs = SizedFs(mapOf("Camera/IMG_1.jpg" to 40L, "WhatsApp/IMG_1.jpg" to 30L, "NAS/x" to 1L))
+        val llm = ScriptedLlm(
+            listOf(
+                listOf("propose_copy" to mapOf("paths" to "Camera/IMG_1.jpg, WhatsApp/IMG_1.jpg", "to_folder" to "NAS")),
+                listOf("finish" to mapOf("summary" to "Copy")),
+            ),
+        )
+        val plan = FileAgent(llm, fs).plan("copy to nas")
+        assertEquals(listOf("NAS/IMG_1.jpg", "NAS/IMG_1 (2).jpg"), plan.actions.map { (it as PlannedAction.Copy).to })
     }
 
     @Test

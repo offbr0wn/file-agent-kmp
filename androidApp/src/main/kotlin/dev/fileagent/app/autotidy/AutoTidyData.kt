@@ -35,7 +35,9 @@ data class AutoTidyPlan(val plan: Plan, val groups: List<TidyGroup>) {
  * puts the whole run back.
  */
 fun planAutoTidy(fs: FileSystemGateway, folders: List<TidyFolder>, nowMillis: Long, minAgeMillis: Long = 60 * 60 * 1000L): AutoTidyPlan {
-    val sorter = RuleSorter(fs, minAgeMillis = minAgeMillis)
+    // Month folders follow the phone's calendar, not UTC: a photo from 00:30 on 1 July is July's.
+    val zone = java.util.TimeZone.getDefault()
+    val sorter = RuleSorter(fs, minAgeMillis = minAgeMillis, zoneOffsetMillis = { zone.getOffset(it).toLong() })
     val actions = mutableListOf<PlannedAction>()
     for (f in folders) {
         val plan = runCatching { if (fs.exists(f.path)) sorter.plan(f.path, nowMillis, f.byMonth) else null }.getOrNull() ?: continue

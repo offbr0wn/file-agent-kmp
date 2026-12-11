@@ -26,6 +26,14 @@ class RuleSorterMonthTest {
     }
 
     @Test
+    fun byMonthUsesThePhonesTimeZone() {
+        // FakeFs files changed at 00:00 UTC on 1 Jan 1970: an hour behind UTC that is still December 1969.
+        val fs = FakeFs(listOf("Shots/a.png"))
+        val plan = RuleSorter(fs, minAgeMillis = 0, zoneOffsetMillis = { -3_600_000L }).plan("Shots", 1, byMonth = true)
+        assertEquals("Shots/1969-12/a.png", plan.actions.filterIsInstance<PlannedAction.Move>().single().to)
+    }
+
+    @Test
     fun photosOnlyNeedsPicturesOrVideos() {
         val sorter = RuleSorter(FakeFs(listOf("Shots/a.png", "Shots/b.mp4", "Docs/c.pdf", "Docs/d.png")))
         assertTrue(sorter.photosOnly("Shots"))

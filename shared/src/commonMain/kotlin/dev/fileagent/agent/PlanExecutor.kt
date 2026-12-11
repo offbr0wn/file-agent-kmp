@@ -24,6 +24,8 @@ data class UndoBatch(
 data class ExecutionResult(val batch: UndoBatch, val failures: List<Pair<PlannedAction, String>>, val skipped: Int = 0)
 
 class PlanExecutor(private val fs: FileSystemGateway) {
+    /** Files this run's copies wrote, so a second file with the same name isn't taken for one already there. */
+    private val copiedNow = mutableSetOf<String>()
 
     /**
      * Applies actions in order. A failed step is skipped and reported, never retried.
@@ -48,6 +50,7 @@ class PlanExecutor(private val fs: FileSystemGateway) {
         }
         var copied = 0L
         var skipped = 0
+        copiedNow.clear()
         if (copies.isNotEmpty()) onBytes(0, copyTotal)
         plan.actions.forEachIndexed { i, action ->
             onProgress(i, plan.actions.size)
@@ -155,12 +158,15 @@ class PlanExecutor(private val fs: FileSystemGateway) {
                 fs.list(from).forEach { child(it.path, join(target, it.name), false) }
             }
         } else {
-            if (there != null && !there.isDir && there.sizeBytes == entry.sizeBytes) {
+            // Same name and size as a file that was there before is the same file. One this run just
+            // wrote is a different file that happens to share both (two "IMG_1.jpg" from two folders).
+            if (there != null && !there.isDir && there.sizeBytes == entry.sizeBytes && to !in copiedNow) {
                 onBytes(entry.sizeBytes) // counts toward the bar, so it still reaches the end
                 return 1
             }
             val target = if (there == null) to else freeName(to) { fs.exists(it) }
             fs.copyFile(from, target) { n -> onBytes(n.coerceAtMost(entry.sizeBytes)) }
+            copiedNow += target
             if (track) made += target
             done = entry.sizeBytes
             onBytes(done)
