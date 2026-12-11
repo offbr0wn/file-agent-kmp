@@ -62,7 +62,13 @@ data class ChatState(
 )
 
 /** A Free up space check that is running: which folder, what it looks for, how far it got. */
-data class SpaceCheck(val place: String, val kinds: Set<SpaceKind>, val progress: SpaceProgress = SpaceProgress())
+data class SpaceCheck(
+    val place: String,
+    val kinds: Set<SpaceKind>,
+    val progress: SpaceProgress = SpaceProgress(),
+    /** The scan is over and its result is on its way into the chat. */
+    val done: Boolean = false,
+)
 
 /** What to do with shared files that aren't in any of the places. */
 enum class SharedChoice {

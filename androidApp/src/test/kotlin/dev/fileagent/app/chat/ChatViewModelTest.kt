@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -95,7 +96,9 @@ class ChatViewModelTest {
         override fun showQuickPlan(request: String, plan: Plan, tidy: String?) {
             quickPlans += plan
             tidyReplies += tidy
-            state.update { it.copy(plan = plan) }
+            // Like the real chat: the request and its reply (or plan) arrive as rows.
+            val reply = if (plan.actions.isEmpty()) ChatItem(ChatKind.Assistant, tidy.orEmpty()) else ChatItem(ChatKind.Plan, plan.summary, ChatStatus.Pending)
+            state.update { it.copy(plan = plan.takeIf { p -> p.actions.isNotEmpty() }, items = it.items + ChatItem(ChatKind.User, request) + reply) }
         }
 
         override fun addNote(note: String) {
@@ -378,6 +381,22 @@ class ChatViewModelTest {
         vm.send(ChatIntent.FreeUpSpace(setOf(SpaceKind.Copies)))
         assertEquals("Nothing to free up in Downloads.\n::tags Checked 858 files | No copies", session.tidyReplies.single())
         assertTrue(session.quickPlans.single().actions.isEmpty())
+    }
+
+    @Test fun `free up space swaps the checking card for its result in one step`() {
+        files.space = FreeSpaceFind("Downloads", scanned = 402)
+        val vm = vm()
+        val seen = mutableListOf<ChatState>()
+        val watch = scope.launch(UnconfinedTestDispatcher(scope.testScheduler)) { vm.state.collect { seen += it } }
+        vm.send(ChatIntent.FreeUpSpace())
+        watch.cancel()
+        assertTrue(seen.any { it.spaceCheck != null })
+        val after = seen.dropWhile { it.spaceCheck == null }
+        // Never the empty chat (Home) between the two, and never both at once.
+        assertTrue(after.none { it.items.isEmpty() && it.spaceCheck == null })
+        assertTrue(after.none { it.items.isNotEmpty() && it.spaceCheck != null })
+        assertNull(vm.state.value.spaceCheck)
+        assertEquals(2, vm.state.value.items.size)
     }
 
     @Test fun `free up space needs a folder`() {
