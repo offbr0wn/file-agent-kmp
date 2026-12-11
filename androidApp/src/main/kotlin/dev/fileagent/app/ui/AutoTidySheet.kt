@@ -51,7 +51,7 @@ internal fun AutoTidySheet(tidy: AutoTidyUi, onClose: () -> Unit) {
 @Composable
 internal fun AutoTidyPanel(tidy: AutoTidyUi, modifier: Modifier = Modifier) {
     val c = LocalSui.current
-    val month = RuleSorter.monthOf(System.currentTimeMillis())
+    val month = System.currentTimeMillis().let { RuleSorter.monthOf(it + java.util.TimeZone.getDefault().getOffset(it)) }
     Column(modifier.fillMaxWidth().padding(horizontal = SuiSpace.page), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
             IconTile(Icons.Outlined.AutoMode, c.brandDark, c.brandLighter, size = 44.dp)

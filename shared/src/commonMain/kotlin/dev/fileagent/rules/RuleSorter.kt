@@ -13,6 +13,8 @@ class RuleSorter(
     private val fs: FileSystemGateway,
     private val categories: Map<String, Set<String>> = DEFAULT_CATEGORIES,
     private val minAgeMillis: Long = 60 * 60 * 1000L, // skip files still downloading
+    /** The phone's time zone offset at a moment, so a month folder matches the phone's calendar. */
+    private val zoneOffsetMillis: (Long) -> Long = { 0L },
 ) {
     /** [byMonth] puts each file in a folder named after the month it was last changed, like 2026-12. */
     fun plan(sourceDir: String, nowMillis: Long, byMonth: Boolean = false): Plan {
@@ -30,7 +32,13 @@ class RuleSorter(
             .filter { !it.isDir && !it.name.startsWith(".") }
             .filter { nowMillis - it.modifiedMillis >= minAgeMillis }
             .forEach { file ->
-                val category = if (byMonth) monthOf(file.modifiedMillis) else categoryOf(file.extension)
+                val category = if (byMonth) {
+                    monthOf(
+                        file.modifiedMillis + zoneOffsetMillis(file.modifiedMillis),
+                    )
+                } else {
+                    categoryOf(file.extension)
+                }
                 val dir = if (byMonth) join(sourceDir, category) else join(sortedRoot, category)
                 if (!fs.exists(dir) && dir !in madeDirs) {
                     actions += PlannedAction.Mkdir(dir, "Category $category")
@@ -110,7 +118,7 @@ class RuleSorter(
     }
 
     companion object {
-        /** "2026-12" for a time in December 2026 (UTC). */
+        /** "2026-12" for a time in December 2026 (UTC: add the phone's offset first for local time). */
         fun monthOf(millis: Long): String {
             // Days since 1970 to a calendar date (Howard Hinnant's civil_from_days).
             val z = millis.floorDiv(86_400_000L) + 719_468

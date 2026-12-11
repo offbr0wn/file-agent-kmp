@@ -838,7 +838,7 @@ class FileAgent(
                             already += from
                         } else {
                             // A different file with the same name keeps both; a folder adds what is missing.
-                            val to = if (entry.isDir || (there == null && natural !in planned)) {
+                            val to = if (entry.isDir || (there == null && natural !in planned && adding.none { a -> a.to == natural })) {
                                 natural
                             } else {
                                 freeName(natural) { fs.exists(it) || it in planned || adding.any { a -> a.to == it } }
