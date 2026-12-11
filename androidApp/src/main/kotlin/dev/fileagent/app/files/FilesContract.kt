@@ -18,6 +18,11 @@ data class FilesState(
     val busy: String? = null,
     /** Short result line, e.g. "3 in bin", shown with an Undo button. */
     val note: String? = null,
+    /**
+     * The change [note] reports, by its time in the undo history. Undo puts back only that one,
+     * never a newer change made elsewhere (an evening Auto-tidy, a chat plan). Null: nothing to undo.
+     */
+    val undoAt: Long? = null,
     /** The rename or new folder box, when open. */
     val nameDialog: NameDialog? = null,
     val sort: FileSort = FileSort.Name,

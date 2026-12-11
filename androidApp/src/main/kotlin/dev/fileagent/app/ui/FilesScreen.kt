@@ -319,11 +319,14 @@ fun FilesScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(note, style = SuiType.labelSm, color = c.text, modifier = Modifier.weight(1f))
-                PillButton(stringResource(R.string.files_undo), {
-                    // Undoing a move to the bin: the files pop back out of the bin into their rows.
-                    if (note == binnedNote) fly.bringBack()
-                    onIntent(FilesIntent.Undo)
-                }, icon = Icons.Outlined.Undo, small = true, enabled = !busy)
+                // Only when the line reports a change ("Already here" changed nothing).
+                if (s.undoAt != null) {
+                    PillButton(stringResource(R.string.files_undo), {
+                        // Undoing a move to the bin: the files pop back out of the bin into their rows.
+                        if (note == binnedNote) fly.bringBack()
+                        onIntent(FilesIntent.Undo)
+                    }, icon = Icons.Outlined.Undo, small = true, enabled = !busy)
+                }
             }
         }
 
