@@ -675,7 +675,7 @@
     <string name="viewer_saved_copy">Saved</string>
     <string name="viewer_saved_in">Saved in %1$s</string>
     <string name="viewer_save_failed">Couldn\'t save a copy. Check File Agent can reach your files.</string>
-    <string name="viewer_external_note">Ask File Agent about it, or keep a copy in Download › From other apps.</string>
+    <string name="viewer_external_note">Ask File Agent about it, or keep a copy in Download\u00A0›\u00A0From\u00A0other\u00A0apps.</string>
     <plurals name="shared_n_photos">
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>
@@ -698,7 +698,7 @@
     <string name="shared_add_folder_title">Add the folder</string>
     <string name="shared_add_folder_detail">It becomes one of your places, and I work on the originals right where they are.</string>
     <string name="shared_use_copies_title">Use copies</string>
-    <string name="shared_use_copies_detail">I copy them into Download › From other apps and work on those. The originals aren\'t touched.</string>
+    <string name="shared_use_copies_detail">Copies go in Download\u00A0›\u00A0From\u00A0other\u00A0apps. Your originals aren\'t touched.</string>
     <string name="shared_add_folder">Add folder</string>
     <string name="shared_adding_folder">Adding…</string>
     <string name="shared_copying">Copying…</string>
