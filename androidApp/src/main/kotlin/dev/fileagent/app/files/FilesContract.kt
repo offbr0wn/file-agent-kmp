@@ -10,8 +10,10 @@ data class FilesState(
     val entries: List<FileEntry>? = null,
     val error: String? = null,
     val picked: Set<String> = emptySet(),
-    /** Files waiting for "Move here". */
+    /** Files waiting for "Move here" or "Copy here". */
     val clip: List<String> = emptyList(),
+    /** Whether the held files are moved or copied. Kept after a paste, so the last choice sticks. */
+    val clipMode: ClipMode = ClipMode.Move,
     /** e.g. "Moving 2 of 5" while a change runs. */
     val busy: String? = null,
     /** Short result line, e.g. "3 in bin", shown with an Undo button. */
@@ -107,6 +109,9 @@ private object ShownMemo {
 /** Why files just appeared in the open folder. */
 enum class LandingWhy { Moved, Renamed, Refreshed }
 
+/** What "here" does with the held files: move them, or copy them and keep the originals. */
+enum class ClipMode { Move, Copy }
+
 /**
  * Files that just arrived in the open folder: moved here, renamed, or found by a pull to refresh.
  * [from] maps a renamed file's new path to its old path, so its row keeps its place in the list
@@ -187,6 +192,9 @@ sealed interface FilesIntent {
     data object CancelClip : FilesIntent
 
     data object Paste : FilesIntent
+
+    /** The Move / Copy switch above the "here" button. */
+    data class SetClipMode(val mode: ClipMode) : FilesIntent
 
     data object BinPicked : FilesIntent
 

@@ -64,6 +64,7 @@ class FilesViewModel(
             FilesIntent.Cut -> setState { copy(clip = picked.toList(), picked = emptySet(), note = null) }
             FilesIntent.CancelClip -> setState { copy(clip = emptyList()) }
             FilesIntent.Paste -> paste()
+            is FilesIntent.SetClipMode -> setState { copy(clipMode = intent.mode) }
             FilesIntent.BinPicked -> {
                 val picked = current.picked.toList()
                 if (picked.isNotEmpty()) run("Moving", "in bin", picked.map { PlannedAction.Delete(it, "Deleted in Files") })
@@ -302,6 +303,12 @@ class FilesViewModel(
     private fun paste() {
         val st = current
         if (st.atRoot || st.clip.isEmpty()) return
+        if (st.clipMode == ClipMode.Copy) {
+            // Copies into the same folder get a "(2)" name; files the same as one already there are skipped.
+            val copies = st.clip.map { PlannedAction.Copy(it, join(st.path, it.substringAfterLast('/')), "Copied in Files") }
+            setState { copy(clip = emptyList()) }
+            return pack("Copying", copies)
+        }
         val moves = st.clip
             .filter { it.substringBeforeLast('/', "") != st.path }
             .map { PlannedAction.Move(it, join(st.path, it.substringAfterLast('/')), "Moved in Files") }
@@ -329,7 +336,7 @@ class FilesViewModel(
                 val dir = dialog.paths.first().substringBeforeLast('/', "")
                 val file = if (name.endsWith(".zip", ignoreCase = true)) name else "$name.zip"
                 val to = freeName(join(dir, file)) { taken(it) }
-                pack("Zipping", PlannedAction.Zip(dialog.paths, to, "Zipped in Files"))
+                pack("Zipping", listOf(PlannedAction.Zip(dialog.paths, to, "Zipped in Files")))
             }
         }
     }
@@ -344,7 +351,7 @@ class FilesViewModel(
         val one = current.entries.orEmpty().firstOrNull { it.path == picked.singleOrNull() }
         if (one != null && !one.isDir && one.extension == "zip") {
             val to = freeName(unzipFolderFor(one.path)) { taken(it) }
-            pack("Unzipping", PlannedAction.Unzip(one.path, to, "Unzipped in Files"))
+            pack("Unzipping", listOf(PlannedAction.Unzip(one.path, to, "Unzipped in Files")))
             return
         }
         // One item: named after it. Several: named after the folder they are in.
@@ -357,17 +364,18 @@ class FilesViewModel(
     }
 
     /**
-     * A zip or unzip from Files: a percent in the busy line, held open by the foreground service,
-     * and Undo like every other change. Tapping Stop isn't offered here; the chat has it.
+     * A zip, unzip or copy from Files: a percent in the busy line, held open by the foreground
+     * service, and Undo like every other change. Tapping Stop isn't offered here; the chat has it.
      */
-    private fun pack(verb: String, action: PlannedAction) {
-        if (current.busy != null) return
+    private fun pack(verb: String, actions: List<PlannedAction>) {
+        if (current.busy != null || actions.isEmpty()) return
+        val action = actions.first()
         indexedAt = 0L
         setState { copy(busy = "$verb…", note = null, error = null, picked = emptySet()) }
         work.run("$verb…", onFailure = { setState { copy(busy = null) } }) {
             var lastPct = -1
             val result = withContext(io) {
-                repo.pack(action, now()) { done, total ->
+                repo.pack(actions, now()) { done, total ->
                     val pct = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
                     if (pct != lastPct) {
                         lastPct = pct
@@ -378,16 +386,33 @@ class FilesViewModel(
             if (result.batch.changesFiles) undo.add(result.batch)
             val why = result.failures.firstOrNull()?.second?.take(90)
             val made = when (action) {
-                is PlannedAction.Zip -> action.to
-                is PlannedAction.Unzip -> action.to
-                else -> null
+                is PlannedAction.Zip -> setOf(action.to)
+                is PlannedAction.Unzip -> setOf(action.to)
+                is PlannedAction.Copy -> result.batch.done.filterIsInstance<PlannedAction.Copy>().flatMap { it.made }.toSet()
+                else -> emptySet()
             }
+            val copied = result.batch.done.count { it is PlannedAction.Copy }
             setState {
                 copy(
                     busy = null,
-                    landing = if (why == null && made != null) Landing(++lastId, LandingWhy.Moved, setOf(made)) else landing,
-                    note = if (why == null) (if (action is PlannedAction.Zip) "Zipped" else "Unzipped") else null,
-                    error = why?.let { w -> if (action is PlannedAction.Zip) "Couldn't zip: $w" else "Couldn't unzip: $w" },
+                    landing = if (why == null && made.isNotEmpty()) Landing(++lastId, LandingWhy.Moved, made) else landing,
+                    note = when {
+                        why != null -> null
+                        action is PlannedAction.Zip -> "Zipped"
+                        action is PlannedAction.Unzip -> "Unzipped"
+                        copied == 0 -> if (result.skipped > 0) "Already here" else null
+                        else -> buildString {
+                            append("Copied $copied here, originals kept")
+                            if (result.skipped > 0) append(", ${result.skipped} already here")
+                        }
+                    },
+                    error = why?.let { w ->
+                        when (action) {
+                            is PlannedAction.Zip -> "Couldn't zip: $w"
+                            is PlannedAction.Unzip -> "Couldn't unzip: $w"
+                            else -> "Couldn't copy: $w"
+                        }
+                    },
                 )
             }
             val err = current.error

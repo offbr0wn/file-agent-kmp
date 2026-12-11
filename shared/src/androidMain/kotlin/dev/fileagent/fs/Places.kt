@@ -114,6 +114,42 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
         }
     }
 
+    override fun copyFile(from: String, to: String, onBytes: (Long) -> Unit) {
+        val (fromName, fromRest) = split(from)
+        val (toName, toRest) = split(to)
+        if (fromRest.isEmpty() || toRest.isEmpty()) throw SecurityException("Cannot copy a whole place")
+        val src = backend(fromName)
+        val dst = backend(toName)
+        val entry = src.info(fromRest) ?: throw IOException("Missing $from")
+        if (entry.isDir) throw IOException("$from is a folder")
+        if (dst.exists(toRest)) throw IOException("Already exists: $to")
+        val parent = parentOf(toRest)
+        if (parent.isNotEmpty()) dst.mkdirs(parent)
+        val buffer = ByteArray(256 * 1024)
+        try {
+            var count = 0L
+            src.openIn(fromRest).use { input ->
+                dst.openOut(toRest).use { output ->
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        output.write(buffer, 0, n)
+                        count += n
+                        onBytes(count)
+                    }
+                }
+            }
+            val copied = dst.info(toRest)?.sizeBytes
+            if (copied != entry.sizeBytes) {
+                throw IOException("Copy check failed for $from ($copied of ${entry.sizeBytes} bytes)")
+            }
+        } catch (e: Throwable) {
+            // A half-written copy is never left behind.
+            runCatching { if (dst.exists(toRest)) dst.delete(toRest) }
+            throw e
+        }
+    }
+
     override fun freeBytes(path: String): Long? {
         val (name, rest) = split(path)
         return backend(name).freeBytes(rest)

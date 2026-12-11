@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -56,6 +57,7 @@ internal fun PlannedAction.path(): String = when (this) {
     is PlannedAction.Mkdir -> path
     is PlannedAction.Zip -> to
     is PlannedAction.Unzip -> path
+    is PlannedAction.Copy -> from
 }
 
 private fun parentName(path: String): String = path.trim('/').substringBeforeLast('/', "").substringAfterLast('/').ifBlank { "place" }
@@ -63,6 +65,7 @@ private fun parentName(path: String): String = path.trim('/').substringBeforeLas
 /** The folder a file goes to. Renames stay where they are, so they have none. */
 private fun PlannedAction.destination(): String? = when {
     this is PlannedAction.Move && !isRename() -> to.substringBeforeLast('/', "").substringAfterLast('/')
+    this is PlannedAction.Copy -> to.substringBeforeLast('/', "").substringAfterLast('/')
     else -> null
 }
 
@@ -94,6 +97,8 @@ internal fun PlanCard(
     val zips = rows.count { it.value is PlannedAction.Zip }
     val unzips = rows.count { it.value is PlannedAction.Unzip }
     val allPacking = rows.isNotEmpty() && zips + unzips == rows.size
+    val copies = rows.count { it.value is PlannedAction.Copy }
+    val allCopies = copies > 0 && copies == rows.size
     // How many folders and files go into the zips, for "2 folders, into 1 zip."
     val packed = rows.mapNotNull { it.value as? PlannedAction.Zip }.flatMap { it.paths }
     val packedFolders = packed.count { p ->
@@ -110,6 +115,7 @@ internal fun PlanCard(
             stringResource(R.string.plan_zip_files)
         }
         allPacking && zips == 0 -> stringResource(R.string.plan_unzip)
+        allCopies -> stringResource(R.string.plan_copy_files)
         foldersOnly -> if (rows.size == 1) stringResource(R.string.plan_make_folder) else stringResource(R.string.plan_make_folders)
         deletes > 0 && moves == 0 -> stringResource(R.string.chat_move_to_bin)
         allRenames -> stringResource(R.string.plan_rename_files)
@@ -147,6 +153,8 @@ internal fun PlanCard(
                 when {
                     allPacking && unzips == 0 -> pluralStringResource(R.plurals.plan_into_zips, zips, zips)
                     allPacking && zips == 0 -> pluralStringResource(R.plurals.plan_into_new_folders, unzips)
+                    allCopies && places == 1 -> stringResource(R.string.plan_copied_to, rows.first().value.destination().orEmpty())
+                    allCopies -> stringResource(R.string.plan_copied_to_folders, places)
                     foldersOnly -> stringResource(R.string.plan_ready_to_make)
                     deletes > 0 && moves == 0 -> stringResource(R.string.plan_to_the_bin)
                     allRenames || (places == 0 && renames > 0) -> stringResource(R.string.plan_new_names)
@@ -162,6 +170,7 @@ internal fun PlanCard(
                 when {
                     allPacking && unzips == 0 -> stringResource(R.string.plan_will_zip)
                     allPacking && zips == 0 -> stringResource(R.string.plan_will_unzip)
+                    allCopies -> stringResource(R.string.plan_will_copy)
                     foldersOnly -> stringResource(R.string.plan_new)
                     deletes > 0 && moves == 0 -> stringResource(R.string.plan_go_to_the_bin_undo)
                     allRenames -> stringResource(R.string.plan_will_rename)
@@ -215,6 +224,11 @@ internal fun PlanCard(
                         parentName(a.to),
                     )
                     is PlannedAction.Unzip -> stringResource(R.string.plan_unzip_into, a.to.substringAfterLast('/'))
+                    is PlannedAction.Copy -> if (a.to.substringAfterLast('/') != name) {
+                        stringResource(R.string.plan_copy_to_as, a.destination().orEmpty(), a.to.substringAfterLast('/'))
+                    } else {
+                        stringResource(R.string.plan_copy_to, a.destination().orEmpty())
+                    }
                 }
                 Box(Modifier.flyAwaySource(PLAN_KEY + path)) {
                     ListRow(
@@ -259,7 +273,7 @@ internal fun PlanCard(
                     )
                 }
                 if (canStop) {
-                    // Zips run in the background service, so leaving the app is fine.
+                    // Zips and copies run in the background service, so leaving the app is fine.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             stringResource(R.string.plan_keeps_going),
@@ -300,6 +314,7 @@ internal fun PlanCard(
                     icon = when {
                         allPacking && zips == 0 -> Icons.Outlined.Unarchive
                         allPacking -> Icons.Outlined.FolderZip
+                        allCopies -> Icons.Outlined.ContentCopy
                         deletes > 0 -> Icons.Outlined.DeleteOutline
                         else -> null
                     },
