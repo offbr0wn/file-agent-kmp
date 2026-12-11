@@ -220,6 +220,12 @@
     <string name="plan_will_unzip">Will unzip, the zip stays</string>
     <string name="plan_zip_of">Made from %1$s, saved in %2$s</string>
     <string name="plan_unzip_into">Into new folder %1$s</string>
+    <string name="plan_copy_files">Copy files</string>
+    <string name="plan_will_copy">Will copy, originals stay</string>
+    <string name="plan_copied_to">copied to %1$s.</string>
+    <string name="plan_copied_to_folders">copied to %1$d folders.</string>
+    <string name="plan_copy_to">Copy to %1$s</string>
+    <string name="plan_copy_to_as">Copy to %1$s as %2$s</string>
     <string name="plan_keeps_going">Keeps going if you leave the app.</string>
     <string name="plan_stop">Stop</string>
     <plurals name="plan_zip_folders">
@@ -587,8 +593,11 @@
     <string name="files_open_a_folder">Open a folder</string>
     <string name="files_move_here">Move %1$s here</string>
     <string name="files_move">Move</string>
+    <string name="files_copy">Copy</string>
+    <string name="files_copy_here">Copy %1$s here</string>
+    <string name="files_move_or_copy">Move or copy</string>
     <string name="files_rename">Rename</string>
-    <string name="files_moving_with_you">Moving with you</string>
+    <string name="files_moving_with_you">Coming with you</string>
     <string name="files_moving_more">and %1$d more</string>
     <string name="files_up_to_date">Up to date</string>
     <string name="files_make">Make</string>

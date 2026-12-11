@@ -1,6 +1,7 @@
 package dev.fileagent.agent
 
 import dev.fileagent.fs.FileSystemGateway
+import dev.fileagent.fs.join
 import dev.fileagent.fs.parentOf
 import kotlinx.serialization.Serializable
 
@@ -19,14 +20,16 @@ data class UndoBatch(
     val changesFiles: Boolean get() = done.any { it !is PlannedAction.Mkdir } || createdDirs.isNotEmpty()
 }
 
-data class ExecutionResult(val batch: UndoBatch, val failures: List<Pair<PlannedAction, String>>)
+/** [skipped] counts files a copy left out because the same file was already there. */
+data class ExecutionResult(val batch: UndoBatch, val failures: List<Pair<PlannedAction, String>>, val skipped: Int = 0)
 
 class PlanExecutor(private val fs: FileSystemGateway) {
 
     /**
      * Applies actions in order. A failed step is skipped and reported, never retried.
      * [onProgress] gets (step, total) before each step, for a progress bar.
-     * [onBytes] gets (bytes done, bytes in all) while a zip or unzip runs; it may throw to stop it.
+     * [onBytes] gets (bytes done, bytes in all) while a zip, unzip or copy runs; it may throw to stop it.
+     * All the copies in a plan share one count, so a copy of many files fills one bar.
      */
     fun apply(
         plan: Plan,
@@ -37,6 +40,15 @@ class PlanExecutor(private val fs: FileSystemGateway) {
         val done = mutableListOf<PlannedAction>()
         val failures = mutableListOf<Pair<PlannedAction, String>>()
         val created = mutableListOf<String>()
+        val copies = plan.actions.filterIsInstance<PlannedAction.Copy>()
+        val copyTotal = copies.sumOf { sizeOf(it.from) }
+        // Room is checked for all the copies at once, so a copy that won't fit copies nothing.
+        val noRoom = copies.groupBy { it.to.trim('/').substringBefore('/') }.firstNotNullOfOrNull { (_, list) ->
+            runCatching { checkRoom(list.first().to, list.sumOf { sizeOf(it.from) }) }.exceptionOrNull()?.message
+        }
+        var copied = 0L
+        var skipped = 0
+        if (copies.isNotEmpty()) onBytes(0, copyTotal)
         plan.actions.forEachIndexed { i, action ->
             onProgress(i, plan.actions.size)
             runCatching {
@@ -70,6 +82,26 @@ class PlanExecutor(private val fs: FileSystemGateway) {
                         fs.zip(action.paths, action.to) { onBytes(it.coerceAtMost(total), total) }
                         action
                     }
+                    is PlannedAction.Copy -> {
+                        if (noRoom != null) throw IllegalStateException(noRoom)
+                        val missing = missingFolders(parentOf(action.to))
+                        val made = mutableListOf<String>()
+                        val base = copied
+                        try {
+                            if (parentOf(action.to).isNotEmpty()) fs.mkdirs(parentOf(action.to))
+                            created += missing
+                            skipped += copyTree(action.from, action.to, made, track = true) { n ->
+                                copied = base + n
+                                onBytes(copied.coerceAtMost(copyTotal), copyTotal)
+                            }
+                        } catch (e: Throwable) {
+                            // Whatever was copied before a stop or a failure stays, and Undo can still take it away.
+                            if (made.isNotEmpty()) done += action.copy(made = made.toList())
+                            throw e
+                        }
+                        if (made.isEmpty()) return@forEachIndexed // all already there: nothing to undo
+                        action.copy(made = made.toList())
+                    }
                     is PlannedAction.Unzip -> {
                         val total = fs.info(action.path)?.sizeBytes ?: 0L
                         // Unzipped files are usually bigger than the zip: ask for twice its size.
@@ -84,12 +116,56 @@ class PlanExecutor(private val fs: FileSystemGateway) {
                     // A stopped zip or unzip stops the whole plan, so nothing after it runs.
                     if (it is StoppedException) {
                         failures += action to (it.message ?: "Stopped")
-                        return ExecutionResult(UndoBatch(plan.request, nowMillis, done, created.distinct()), failures)
+                        return ExecutionResult(UndoBatch(plan.request, nowMillis, done, created.distinct()), failures, skipped)
                     }
                     failures += action to (it.message ?: "failed")
                 }
         }
-        return ExecutionResult(UndoBatch(plan.request, nowMillis, done, created.distinct()), failures)
+        return ExecutionResult(UndoBatch(plan.request, nowMillis, done, created.distinct()), failures, skipped)
+    }
+
+    /**
+     * Copies [from] to [to] and returns how many files were skipped because the same file (same
+     * name and size) was already there. A different file with the same name gets a "(2)" name.
+     * A folder already at [to] gets the missing things added to it. With [track], each new file
+     * or new folder is added to [made]; inside a new folder only the folder itself is.
+     * [onBytes] gets the bytes copied so far by this call.
+     */
+    private fun copyTree(from: String, to: String, made: MutableList<String>, track: Boolean, onBytes: (Long) -> Unit): Int {
+        val entry = fs.info(from) ?: throw IllegalStateException("Not found: $from")
+        require(!to.startsWith("$from/")) { "Can't copy $from into itself" }
+        var done = 0L
+        var skipped = 0
+        fun child(path: String, target: String, trackIt: Boolean) {
+            val base = done
+            skipped += copyTree(path, target, made, trackIt) { n ->
+                done = base + n
+                onBytes(done)
+            }
+        }
+        // A copy into the folder it is already in is a second copy next to it ("name (2)").
+        val there = if (to == from) entry.copy(sizeBytes = -1) else fs.info(to)
+        if (entry.isDir) {
+            if (there?.isDir == true && to != from) {
+                fs.list(from).forEach { child(it.path, join(to, it.name), track) }
+            } else {
+                val target = if (there == null) to else freeName(to) { fs.exists(it) }
+                fs.mkdirs(target)
+                if (track) made += target
+                fs.list(from).forEach { child(it.path, join(target, it.name), false) }
+            }
+        } else {
+            if (there != null && !there.isDir && there.sizeBytes == entry.sizeBytes) {
+                onBytes(entry.sizeBytes) // counts toward the bar, so it still reaches the end
+                return 1
+            }
+            val target = if (there == null) to else freeName(to) { fs.exists(it) }
+            fs.copyFile(from, target) { n -> onBytes(n.coerceAtMost(entry.sizeBytes)) }
+            if (track) made += target
+            done = entry.sizeBytes
+            onBytes(done)
+        }
+        return skipped
     }
 
     /** Bytes in a file, or in everything inside a folder. */
@@ -129,6 +205,8 @@ class PlanExecutor(private val fs: FileSystemGateway) {
                     // What a zip or unzip made goes to the bin, never straight away for good.
                     is PlannedAction.Zip -> toBin(action.to, nowMillis)
                     is PlannedAction.Unzip -> toBin(action.to, nowMillis)
+                    // Only what the copy added goes to the bin; the originals were never touched.
+                    is PlannedAction.Copy -> action.made.asReversed().forEach { toBin(it, nowMillis) }
                 }
             }.onFailure { problems += "$action: ${it.message}" }
         }
@@ -146,5 +224,5 @@ class PlanExecutor(private val fs: FileSystemGateway) {
     }
 }
 
-/** Thrown from a progress callback to stop a zip or unzip part way. */
+/** Thrown from a progress callback to stop a zip, unzip or copy part way. */
 class StoppedException : RuntimeException("Stopped")

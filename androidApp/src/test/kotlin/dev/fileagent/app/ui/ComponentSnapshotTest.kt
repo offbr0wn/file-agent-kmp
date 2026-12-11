@@ -541,6 +541,59 @@ class ComponentSnapshotTest {
         )
     }
 
+    private val copyPlan = dev.fileagent.agent.Plan(
+        "copy my camera photos to the nas",
+        "Copy photos to NAS",
+        listOf("IMG_2031.jpg", "IMG_2032.jpg", "IMG_2033.jpg").map {
+            dev.fileagent.agent.PlannedAction.Copy("DCIM/Camera/$it", "HDD 1/Photos/2026/$it", "backup")
+        },
+    )
+
+    @Test
+    fun planCardCopy() = snap("plan_card_copy") {
+        PlanCard(ChatUi({}, { emptyList() }, { null }), copyPlan, copyPlan.actions.indices.toSet(), true, null, false, {})
+    }
+
+    @Test
+    fun planCardCopyProgressDark() = snap("plan_card_copy_progress_dark", dark = true) {
+        PlanCard(
+            ChatUi({}, { emptyList() }, { null }),
+            copyPlan,
+            copyPlan.actions.indices.toSet(),
+            false,
+            "Copying 3 files · 62%",
+            false,
+            {},
+            applyingFraction = 0.62f,
+            canStop = true,
+        )
+    }
+
+    @Test
+    fun filesCopyHere() = snap("files_copy_here") { CopyHere() }
+
+    @Test
+    fun filesCopyHereDark() = snap("files_copy_here_dark", dark = true) { CopyHere() }
+
+    /** Files held to go somewhere: the Move / Copy switch, with Copy picked, above "Copy 3 here". */
+    @Composable
+    private fun CopyHere() = Box(Modifier.height(640.dp).background(LocalSui.current.canvas)) {
+        FilesScreen(
+            FilesState(
+                path = "HDD 1/Photos",
+                entries = listOf("2024", "2025", "2026").map { FileEntry("HDD 1/Photos/$it", it, isDir = true, sizeBytes = 0, modifiedMillis = 0) },
+                clip = listOf("DCIM/Camera/IMG_2031.jpg", "DCIM/Camera/IMG_2032.jpg", "DCIM/Camera/IMG_2033.jpg"),
+                clipMode = dev.fileagent.app.files.ClipMode.Copy,
+                placeNames = listOf("DCIM", "HDD 1"),
+            ),
+            places = listOf(PlaceConfig("DCIM", PlaceType.Local), PlaceConfig("HDD 1", PlaceType.Smb, host = "nas")),
+            nasOffline = emptySet(),
+            onIntent = {},
+            onView = {},
+            localFile = { null },
+        )
+    }
+
     @Test
     fun planCardUnzipDark() = snap("plan_card_unzip_dark", dark = true) {
         PlanCard(ChatUi({}, { emptyList() }, { null }), unzipPlan, setOf(0), true, null, false, {})

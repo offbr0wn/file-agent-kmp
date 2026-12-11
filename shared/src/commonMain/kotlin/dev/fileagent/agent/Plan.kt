@@ -33,10 +33,24 @@ sealed interface PlannedAction {
     @Serializable
     @SerialName("unzip")
     data class Unzip(val path: String, val to: String, override val reason: String) : PlannedAction
+
+    /**
+     * Copies the file or folder [from] to [to]. The original stays. A file already at [to] with
+     * the same size is skipped, a different one gets a "(2)" name, and a folder already at [to]
+     * gets the missing things added to it. Nothing is ever overwritten.
+     * Once applied, [made] lists what the copy added (files, or whole new folders), so Undo can
+     * send exactly those to the bin.
+     */
+    @Serializable
+    @SerialName("copy")
+    data class Copy(val from: String, val to: String, override val reason: String, val made: List<String> = emptyList()) : PlannedAction
 }
 
-/** A zip or unzip: one step that makes a new file or folder and leaves the originals alone. */
-fun PlannedAction.isPacking(): Boolean = this is PlannedAction.Zip || this is PlannedAction.Unzip
+/**
+ * A zip, unzip or copy: a step that makes new files and leaves the originals alone. These run
+ * with a progress bar by bytes and a Stop button.
+ */
+fun PlannedAction.isPacking(): Boolean = this is PlannedAction.Zip || this is PlannedAction.Unzip || this is PlannedAction.Copy
 
 /** "Ripple wallpaper pack" -> "Ripple wallpaper pack.zip", "a.jpg" -> "a.zip". */
 fun zipNameFor(path: String): String {

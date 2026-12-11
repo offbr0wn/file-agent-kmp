@@ -52,6 +52,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.DriveFileMove
@@ -104,6 +105,7 @@ import dev.fileagent.app.chat.ChatState
 import dev.fileagent.app.files.FileKind
 import dev.fileagent.app.files.FileSort
 import dev.fileagent.app.files.FilesEffect
+import dev.fileagent.app.files.ClipMode
 import dev.fileagent.app.files.FilesIntent
 import dev.fileagent.app.files.FilesState
 import dev.fileagent.app.files.FilesViewModel
@@ -464,14 +466,33 @@ fun FilesScreen(
 
         // ---- bottom bar
         if (s.clip.isNotEmpty()) {
+            val copying = s.clipMode == ClipMode.Copy
             CarriedStack(s.clip.map { it.substringAfterLast('/') }, Modifier.padding(start = SuiSpace.pad, end = SuiSpace.pad, top = 8.dp))
+            // Move or copy: the switch picks which, and the big button says exactly what will happen.
+            Box(Modifier.padding(start = SuiSpace.pad, end = SuiSpace.pad, top = SuiSpace.inner)) {
+                Segmented(
+                    listOf(ClipMode.Move, ClipMode.Copy),
+                    s.clipMode,
+                    label = {
+                        when (it) {
+                            ClipMode.Move -> stringResource(R.string.files_move)
+                            ClipMode.Copy -> stringResource(R.string.files_copy)
+                        }
+                    },
+                    onPick = { onIntent(FilesIntent.SetClipMode(it)) },
+                )
+            }
             Row(Modifier.fillMaxWidth().padding(SuiSpace.pad), horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
                 PillButton(stringResource(R.string.model_cancel), { onIntent(FilesIntent.CancelClip) })
                 PillButton(
-                    if (atRoot) stringResource(R.string.files_open_a_folder) else stringResource(R.string.files_move_here, s.clip.size),
+                    when {
+                        atRoot -> stringResource(R.string.files_open_a_folder)
+                        copying -> stringResource(R.string.files_copy_here, s.clip.size)
+                        else -> stringResource(R.string.files_move_here, s.clip.size)
+                    },
                     { onIntent(FilesIntent.Paste) },
                     Modifier.weight(1f),
-                    icon = Icons.Outlined.DriveFileMove,
+                    icon = if (copying) Icons.Outlined.ContentCopy else Icons.Outlined.DriveFileMove,
                     primary = true,
                     enabled = !atRoot && !busy,
                 )
@@ -483,7 +504,7 @@ fun FilesScreen(
                 Modifier.fillMaxWidth().padding(horizontal = SuiSpace.inner, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                PickAction(Icons.Outlined.DriveFileMove, stringResource(R.string.files_move), enabled = !busy) {
+                PickAction(Icons.Outlined.DriveFileMove, stringResource(R.string.files_move_or_copy), enabled = !busy) {
                     onIntent(FilesIntent.Cut)
                 }
                 if (s.picked.size == 1) {
