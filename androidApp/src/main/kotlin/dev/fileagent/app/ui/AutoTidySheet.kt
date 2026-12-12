@@ -60,15 +60,19 @@ internal fun AutoTidyPanel(tidy: AutoTidyUi, modifier: Modifier = Modifier) {
                 Text(stringResource(R.string.auto_tidy_sheet_note), style = SuiType.bodySm, color = c.textSoft)
             }
         }
-        SectionLabel(stringResource(R.string.auto_tidy_folders))
-        val rows = tidy.state.rows
-        if (rows.isEmpty()) {
-            Text(stringResource(R.string.auto_tidy_no_folders), style = SuiType.bodySm, color = c.textSoft, modifier = Modifier.padding(horizontal = 4.dp))
-        } else {
-            ListCard {
-                rows.forEachIndexed { i, row ->
-                    if (i > 0) ListDivider()
-                    TidyFolderLine(row, month, tidy.onIntent)
+        // Label and its card in one plain Column, like Settings: the label already carries its own
+        // bottom gap, so the outer spacedBy would double it and float the label away from its card.
+        Column {
+            SectionLabel(stringResource(R.string.auto_tidy_folders))
+            val rows = tidy.state.rows
+            if (rows.isEmpty()) {
+                Text(stringResource(R.string.auto_tidy_no_folders), style = SuiType.bodySm, color = c.textSoft, modifier = Modifier.padding(horizontal = 4.dp))
+            } else {
+                ListCard {
+                    rows.forEachIndexed { i, row ->
+                        if (i > 0) ListDivider()
+                        TidyFolderLine(row, month, tidy.onIntent)
+                    }
                 }
             }
         }
