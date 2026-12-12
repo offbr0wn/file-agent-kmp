@@ -175,7 +175,7 @@ internal fun Thread(
                             text,
                             speak,
                             onReport = { text, done -> chat.onIntent(ChatIntent.Report(text, done)) },
-                            onChoice = if (canChoose) ({ chat.onIntent(ChatIntent.Send(it)) }) else null,
+                            onChoice = if (canChoose) ({ chat.onIntent(ChatIntent.Choose(it)) }) else null,
                             steps = stepsFor[index],
                             plan = planItem?.let {
                                 ReplyPlan(

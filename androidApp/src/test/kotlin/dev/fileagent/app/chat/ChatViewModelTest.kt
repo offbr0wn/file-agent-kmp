@@ -378,9 +378,44 @@ class ChatViewModelTest {
     @Test fun `free up space says what it checked when there is nothing to free`() {
         files.space = FreeSpaceFind("Downloads", scanned = 858)
         val vm = vm()
+        files.stats = HomeStats(toSort = 0, installers = 0, duplicates = 0, bigFiles = 0)
         vm.send(ChatIntent.FreeUpSpace(setOf(SpaceKind.Copies)))
-        assertEquals("Nothing to free up in Downloads.\n::tags Checked 858 files | No copies", session.tidyReplies.single())
+        assertEquals(
+            "No copies in Downloads.\n::tags Checked 858 files | No two files match inside\n::choices Find big old files | Find old installers",
+            session.tidyReplies.single(),
+        )
         assertTrue(session.quickPlans.single().actions.isEmpty())
+    }
+
+    @Test fun `nothing to free still points to loose files Quick sort can move`() {
+        files.space = FreeSpaceFind("Downloads", scanned = 405)
+        files.stats = HomeStats(toSort = 2, installers = 0, duplicates = 0, bigFiles = 0)
+        val vm = vm()
+        vm.send(ChatIntent.FreeUpSpace(setOf(SpaceKind.Installers)))
+        assertEquals(
+            "No old installers in Downloads.\n::tags Checked 405 files | No .apk files\n" +
+                "2 files are still loose at the top of Downloads. Quick sort can put them in folders, free.\n" +
+                "::choices Quick sort Downloads | Find copies | Find big old files",
+            session.tidyReplies.single(),
+        )
+    }
+
+    @Test fun `all three checks with nothing loose offer no buttons`() {
+        assertEquals(
+            "Nothing to free up in Downloads.\n::tags Checked 1 file | No copies | No big old files | No old installers",
+            ChatViewModel.nothingToFree("Downloads", 1, SpaceKind.entries.toSet(), loose = 0),
+        )
+    }
+
+    @Test fun `free check buttons run without the AI, other buttons go to the AI`() {
+        files.space = FreeSpaceFind("Downloads", scanned = 3)
+        val vm = vm()
+        vm.send(ChatIntent.Choose("Find copies"))
+        assertEquals(listOf("Downloads" to setOf(SpaceKind.Copies)), files.spaceAsked)
+        vm.send(ChatIntent.Choose("Quick sort Downloads"))
+        assertEquals("Sorted by type, no AI", session.quickPlans.last().summary)
+        vm.send(ChatIntent.Choose("Show folder sizes"))
+        assertEquals(listOf("Show folder sizes"), session.sent)
     }
 
     @Test fun `free up space swaps the checking card for its result in one step`() {

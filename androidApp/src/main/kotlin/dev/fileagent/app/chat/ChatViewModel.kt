@@ -107,6 +107,7 @@ class ChatViewModel(
     override fun onIntent(intent: ChatIntent) {
         when (intent) {
             is ChatIntent.Send -> send(intent.text, intent.images)
+            is ChatIntent.Choose -> choose(intent.text)
             ChatIntent.NewChat -> session.newChat()
             ChatIntent.Retry -> current.items.lastOrNull { it.kind == ChatKind.User }?.let { send(it.text, emptyList()) }
             is ChatIntent.OpenChat -> session.openChat(intent.id)
@@ -296,11 +297,28 @@ class ChatViewModel(
             val name = place.substringAfterLast('/')
             when {
                 found == null -> session.showQuickPlan(request, none, "I couldn't read $name. Check it's still there, then try again.")
-                found.isEmpty -> session.showQuickPlan(request, none, nothingToFree(name, found.scanned, kinds))
+                found.isEmpty -> {
+                    val loose = withContext(io) { files.homeStats(place) }?.toSort ?: 0
+                    session.showQuickPlan(request, none, nothingToFree(name, found.scanned, kinds, loose))
+                }
                 else -> session.showQuickPlan(request, found.toPlan().copy(request = request))
             }
             // No result rows came (the chat got busy meanwhile): drop the checking card now.
             if (session.state.value.items.size == before) setState { copy(spaceCheck = null) }
+        }
+    }
+
+    /**
+     * A tapped reply button. Buttons for the free checks (Quick sort, Find copies…) run them
+     * straight away, with no AI message; anything else goes to the AI as the user's message.
+     */
+    private fun choose(text: String) {
+        val place = current.chatPlaces.firstOrNull()
+        val kind = SpaceKind.entries.firstOrNull { spaceRequest(setOf(it)) == text }
+        when {
+            place != null && text == "Quick sort ${place.substringAfterLast('/')}" -> if (!current.busy) quickSort(place)
+            place != null && kind != null -> freeUpSpace(setOf(kind))
+            else -> send(text, emptyList())
         }
     }
 
@@ -518,15 +536,33 @@ class ChatViewModel(
             else -> FreeSpaceFind.REQUEST
         }
 
-        /** The reply when a check of [name] finds nothing to free, saying what it checked. */
-        internal fun nothingToFree(name: String, scanned: Int, kinds: Set<SpaceKind>): String {
-            val tags = listOfNotNull(
-                "Checked %,d %s".format(scanned, if (scanned == 1) "file" else "files"),
-                "No copies".takeIf { SpaceKind.Copies in kinds },
-                "No big old files".takeIf { SpaceKind.BigOld in kinds },
-                "No old installers".takeIf { SpaceKind.Installers in kinds },
-            )
-            return "Nothing to free up in $name.\n::tags " + tags.joinToString(" | ")
+        /**
+         * The reply when a check of [name] finds nothing to free: what it checked, and, when
+         * [loose] files still sit at the top, that Quick sort can put them away. Its buttons run
+         * Quick sort and the checks not done yet.
+         */
+        internal fun nothingToFree(name: String, scanned: Int, kinds: Set<SpaceKind>, loose: Int = 0): String {
+            val checked = "Checked %,d %s".format(scanned, if (scanned == 1) "file" else "files")
+            val (head, tags) = when (kinds) {
+                setOf(SpaceKind.Copies) -> "No copies in $name." to listOf(checked, "No two files match inside")
+                setOf(SpaceKind.BigOld) -> "No big old files in $name." to listOf(checked, "Nothing 100 MB+ left 6 months")
+                setOf(SpaceKind.Installers) -> "No old installers in $name." to listOf(checked, "No .apk files")
+                else -> "Nothing to free up in $name." to listOfNotNull(
+                    checked,
+                    "No copies".takeIf { SpaceKind.Copies in kinds },
+                    "No big old files".takeIf { SpaceKind.BigOld in kinds },
+                    "No old installers".takeIf { SpaceKind.Installers in kinds },
+                )
+            }
+            val lines = mutableListOf(head, "::tags " + tags.joinToString(" | "))
+            if (loose > 0) {
+                val files = if (loose == 1) "1 file is" else "%,d files are".format(loose)
+                lines += "$files still loose at the top of $name. Quick sort can put them in folders, free."
+            }
+            val choices = listOfNotNull("Quick sort $name".takeIf { loose > 0 }) +
+                SpaceKind.entries.filter { it !in kinds }.map { spaceRequest(setOf(it)) }
+            if (choices.isNotEmpty()) lines += "::choices " + choices.take(3).joinToString(" | ")
+            return lines.joinToString("\n")
         }
 
         /** After a follow-up edits the plan, keep the user's unticks; tick anything new. */

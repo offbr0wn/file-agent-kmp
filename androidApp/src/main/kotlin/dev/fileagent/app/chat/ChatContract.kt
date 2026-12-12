@@ -83,6 +83,9 @@ sealed interface ChatIntent {
     /** Sends a message with any pictures. Runs in a foreground service so it keeps going in the background. */
     data class Send(val text: String, val images: List<android.net.Uri> = emptyList()) : ChatIntent
 
+    /** A reply button tapped: free checks run at once, the rest goes to the AI. */
+    data class Choose(val text: String) : ChatIntent
+
     data object NewChat : ChatIntent
 
     /** Send the last message again, after it failed. */
