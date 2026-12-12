@@ -273,18 +273,31 @@ async function stripeWebhook(req, env) {
     return new Response("bad signature", { status: 400 });
   }
   const event = JSON.parse(raw);
-  const o = event.data?.object || {};
   const db = env.DB;
   const seen = await db.prepare("INSERT OR IGNORE INTO payment_events (event_id, kind, created_at) VALUES (?, ?, ?) RETURNING event_id")
     .bind(event.id, event.type, now()).first();
   if (!seen) return json({ ok: true, repeat: true });
+  try {
+    await applyStripeEvent(event, env);
+  } catch (e) {
+    // Not applied (Stripe or the database failed): forget the event so Stripe's retry applies it,
+    // instead of being skipped as a repeat and losing a purchase or a refund.
+    await db.prepare("DELETE FROM payment_events WHERE event_id = ?").bind(event.id).run().catch(() => {});
+    throw e;
+  }
+  return json({ ok: true });
+}
 
+/** Applies one new Stripe event to the account it is for. Throws if it couldn't. */
+async function applyStripeEvent(event, env) {
+  const o = event.data?.object || {};
+  const db = env.DB;
   const byCustomer = async (c) => (c ? db.prepare("SELECT id FROM accounts WHERE stripe_customer = ?").bind(c).first() : null);
   const planMsgs = Number(env.PLAN_MESSAGES), packMsgs = Number(env.PACK_MESSAGES);
 
   if (event.type === "checkout.session.completed" && o.payment_status !== "unpaid") {
     const id = o.client_reference_id;
-    if (!id) return json({ ok: true, note: "no account" });
+    if (!id) return; // no account to give it to
     if (o.mode === "subscription") {
       await db.prepare(
         "UPDATE accounts SET plan = 'plus', plan_until = max(plan_until, ?), monthly_left = ?, stripe_customer = coalesce(?, stripe_customer), stripe_subscription = ? WHERE id = ?",
@@ -327,7 +340,6 @@ async function stripeWebhook(req, env) {
     const acc = await byCustomer(o.customer);
     if (acc) await db.prepare("UPDATE accounts SET plan = 'free', monthly_left = 0, plan_until = ? WHERE id = ?").bind(now(), acc.id).run();
   }
-  return json({ ok: true });
 }
 
 // ---- In-app payments with Stripe (GitHub version) -------------------------------------------
@@ -585,7 +597,13 @@ async function playVerify(req, acc, env) {
       "INSERT OR IGNORE INTO play_purchases (token, account_id, product, kind, created_at) VALUES (?, ?, ?, 'inapp', ?) RETURNING token",
     ).bind(token, acc.id, b.product, now()).first();
     if (first) {
-      await env.DB.prepare("UPDATE accounts SET pack_left = pack_left + ? WHERE id = ?").bind(Number(env.PACK_MESSAGES) * qty, acc.id).run();
+      try {
+        await env.DB.prepare("UPDATE accounts SET pack_left = pack_left + ? WHERE id = ?").bind(Number(env.PACK_MESSAGES) * qty, acc.id).run();
+      } catch (e) {
+        // Not added: forget the purchase so the app's retry adds the messages, instead of "counted already".
+        await env.DB.prepare("DELETE FROM play_purchases WHERE token = ? AND account_id = ?").bind(token, acc.id).run().catch(() => {});
+        throw e;
+      }
     }
     return json({ ok: true });
   }

@@ -268,7 +268,11 @@ class FileAgent(
                         }
                         else -> runTool(call, actions, onEvent)
                     }
-                }.fold({ it to false }, { (it.message ?: "error") to true })
+                }.fold({ it to false }, { e ->
+                    // A stop (the chat closed or Stop tapped) during a tool ends the run; it is not a tool error.
+                    if (e is CancellationException) throw e
+                    (e.message ?: "error") to true
+                })
                 if (call.name == "finish") {
                     finished = true
                     call.str("summary")?.takeIf { it.isNotBlank() }?.let { session.summary = it }
