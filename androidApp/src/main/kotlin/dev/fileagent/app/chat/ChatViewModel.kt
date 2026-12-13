@@ -544,8 +544,8 @@ class ChatViewModel(
         internal fun nothingToFree(name: String, scanned: Int, kinds: Set<SpaceKind>, loose: Int = 0): String {
             val checked = "Checked %,d %s".format(scanned, if (scanned == 1) "file" else "files")
             val (head, tags) = when (kinds) {
-                setOf(SpaceKind.Copies) -> "No copies in $name." to listOf(checked, "No two files match inside")
-                setOf(SpaceKind.BigOld) -> "No big old files in $name." to listOf(checked, "Nothing 100 MB+ left 6 months")
+                setOf(SpaceKind.Copies) -> "No copies in $name." to listOf(checked, "No two files are the same")
+                setOf(SpaceKind.BigOld) -> "No big old files in $name." to listOf(checked, "Nothing 100 MB+ untouched 6+ months")
                 setOf(SpaceKind.Installers) -> "No old installers in $name." to listOf(checked, "No .apk files")
                 else -> "Nothing to free up in $name." to listOfNotNull(
                     checked,

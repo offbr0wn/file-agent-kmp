@@ -381,7 +381,7 @@ class ChatViewModelTest {
         files.stats = HomeStats(toSort = 0, installers = 0, duplicates = 0, bigFiles = 0)
         vm.send(ChatIntent.FreeUpSpace(setOf(SpaceKind.Copies)))
         assertEquals(
-            "No copies in Downloads.\n::tags Checked 858 files | No two files match inside\n::choices Find big old files | Find old installers",
+            "No copies in Downloads.\n::tags Checked 858 files | No two files are the same\n::choices Find big old files | Find old installers",
             session.tidyReplies.single(),
         )
         assertTrue(session.quickPlans.single().actions.isEmpty())
