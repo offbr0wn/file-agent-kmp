@@ -10,6 +10,7 @@ import dev.fileagent.app.data.PlacesRepository
 import dev.fileagent.app.mvi.MviViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -35,15 +36,25 @@ class NasViewModel(
             NasIntent.StopScan -> repo.stopScan()
             NasIntent.CheckOnline -> checkOnline()
             is NasIntent.SignIn -> signIn(intent)
-            NasIntent.ClearSignIn -> setState { copy(shares = null, error = null, signingIn = false, serverName = null) }
+            NasIntent.ClearSignIn -> {
+                // A sign-in still running belongs to the sheet that was closed or edited: its
+                // answer must not land in the next one.
+                signInJob?.cancel()
+                signInJob = null
+                setState { copy(shares = null, error = null, signingIn = false, serverName = null) }
+            }
         }
     }
+
+    private var signInJob: Job? = null
 
     private fun signIn(i: NasIntent.SignIn) {
         if (current.signingIn) return
         setState { copy(shares = null, error = null, signingIn = true) }
-        viewModelScope.launch {
+        signInJob = viewModelScope.launch {
             val r = repo.listShares(i.host, i.user, i.password)
+            if (signInJob != coroutineContext[Job]) return@launch
+            signInJob = null
             setState {
                 copy(signingIn = false, error = r.error, shares = if (r.error == null) r.shares else null, serverName = r.serverName)
             }

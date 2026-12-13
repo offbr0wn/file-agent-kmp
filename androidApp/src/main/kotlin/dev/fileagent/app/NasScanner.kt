@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetAddress
@@ -49,6 +50,7 @@ class NasScanner internal constructor(
 
     private var scope: CoroutineScope? = null
     private var listener: NsdManager.DiscoveryListener? = null
+    private val resolving = kotlinx.coroutines.sync.Mutex()
 
     /** Searches once, for about 12 seconds. Starting again after that searches afresh. */
     fun start() {
@@ -130,7 +132,9 @@ class NasScanner internal constructor(
             override fun onDiscoveryStopped(serviceType: String) {}
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {}
             override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                s.launch { resolve(manager, serviceInfo) }
+                // Before Android 14 the phone resolves one service at a time and fails any other
+                // with FAILURE_ALREADY_ACTIVE, so with two drives on the Wi-Fi only one showed up.
+                s.launch { resolving.withLock { resolve(manager, serviceInfo) } }
             }
         }
         listener = l
@@ -223,6 +227,8 @@ class NasScanner internal constructor(
                     }.getOrDefault(emptyList())
                     ShareLookup(shares, serverName = serverNameOf(conn) ?: nbstat(host.trim()))
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 ShareLookup(emptyList(), reason(e))
             }
