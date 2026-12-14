@@ -110,7 +110,11 @@
     <string name="chat_good_afternoon">Good afternoon</string>
     <string name="chat_good_evening">Good evening</string>
     <string name="chat_lets_tidy">Let’s tidy</string>
-    <string name="chat_change_folder">Change folder, now %1$s</string>
+    <plurals name="chat_n_folders">
+        <item quantity="one">%d folder</item>
+        <item quantity="other">%d folders</item>
+    </plurals>
+    <string name="chat_change_folder">Change folders, now %1$s</string>
     <string name="chat_pick_a_folder">Pick a folder</string>
     <string name="chat_free_no_ai_needed">Free, no AI needed</string>
     <string name="chat_quick_sort">Quick sort</string>

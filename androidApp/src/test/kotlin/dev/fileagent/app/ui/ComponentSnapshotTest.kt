@@ -168,17 +168,25 @@ class ComponentSnapshotTest {
     }
 
     @Test
-    fun homeGreeting() = snap("home_greeting") { Greeting("Download", hour = 15) }
+    fun homeGreeting() = snap("home_greeting") { Greeting(listOf("Download"), hour = 15) }
 
     @Test
-    fun homeGreetingDark() = snap("home_greeting_dark", dark = true) { Greeting("Download", hour = 9) }
+    fun homeGreetingDark() = snap("home_greeting_dark", dark = true) { Greeting(listOf("Download"), hour = 9) }
 
     @Test
-    fun homeGreetingLongName() = snap("home_greeting_long") { Greeting("WhatsApp Documents backup", hour = 21) }
+    fun homeGreetingLongName() = snap("home_greeting_long") { Greeting(listOf("WhatsApp Documents backup"), hour = 21) }
+
+    @Test
+    fun homeGreetingTwoFolders() = snap("home_greeting_two") { Greeting(listOf("Download", "no name"), hour = 19) }
+
+    @Test
+    fun homeGreetingManyFoldersDark() = snap("home_greeting_many_dark", dark = true) {
+        Greeting(listOf("Download", "no name", "Screenshots", "WhatsApp Documents backup"), hour = 15)
+    }
 
     @Composable
-    private fun Greeting(place: String?, hour: Int) = Box(Modifier.background(LocalSui.current.canvas).padding(16.dp)) {
-        HomeGreeting(place, hour, onFolders = {})
+    private fun Greeting(places: List<String>, hour: Int) = Box(Modifier.background(LocalSui.current.canvas).padding(16.dp)) {
+        HomeGreeting(places, hour, onFolders = {})
     }
 
     @Test
