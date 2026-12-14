@@ -19,7 +19,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,11 +58,9 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.ArrowForward
@@ -110,7 +107,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fileagent.app.HostedPlan
-import dev.fileagent.app.PlaceType
 import dev.fileagent.app.Provider
 import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
@@ -556,7 +552,6 @@ private fun Home(
 ) {
     val c = LocalSui.current
     val place = s.chatPlaces.firstOrNull()
-    val cfg = s.places.firstOrNull { it.name == place }
 
     // Counts for the orange panel and Quick tidy. Again after an undo, since files moved back.
     LaunchedEffect(place, s.undo.size) {
@@ -570,32 +565,9 @@ private fun Home(
             .padding(start = SuiSpace.page, end = SuiSpace.page, top = 8.dp, bottom = 8.dp + bottom),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        // Hello, and where we are (tap to change folder)
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            BoldHeadline(stringResource(R.string.chat_hi_there), stringResource(R.string.chat_let_s_tidy), size = 34)
-            Row(
-                Modifier.heightIn(min = SuiSpace.tapSm).clip(SuiShape.pill).background(c.card).border(1.dp, c.stroke, SuiShape.pill)
-                    .clickable(onClick = onFolders).padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    if (cfg?.type ==
-                        PlaceType.Smb
-                    ) {
-                        Icons.Outlined.Dns
-                    } else {
-                        Icons.Outlined.Folder
-                    },
-                    null,
-                    tint = c.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(place ?: stringResource(R.string.chat_pick_a_folder), style = SuiType.labelSm, color = c.text)
-                Spacer(Modifier.width(4.dp))
-                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.textSoft, modifier = Modifier.size(18.dp))
-            }
-        }
+        // Hello, and where we are: the folder name is the button that changes it.
+        val hour = remember { java.time.LocalTime.now().hour }
+        HomeGreeting(place, hour, onFolders)
 
         // What the evening Auto-tidy moved, until it's seen or undone.
         AutoTidyCard(tidy) { chat.onIntent(ChatIntent.ShowFiles(true, it)) }

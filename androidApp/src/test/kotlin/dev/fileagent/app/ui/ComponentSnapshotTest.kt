@@ -168,6 +168,20 @@ class ComponentSnapshotTest {
     }
 
     @Test
+    fun homeGreeting() = snap("home_greeting") { Greeting("Download", hour = 15) }
+
+    @Test
+    fun homeGreetingDark() = snap("home_greeting_dark", dark = true) { Greeting("Download", hour = 9) }
+
+    @Test
+    fun homeGreetingLongName() = snap("home_greeting_long") { Greeting("WhatsApp Documents backup", hour = 21) }
+
+    @Composable
+    private fun Greeting(place: String?, hour: Int) = Box(Modifier.background(LocalSui.current.canvas).padding(16.dp)) {
+        HomeGreeting(place, hour, onFolders = {})
+    }
+
+    @Test
     fun quickSortRow() = snap("quick_sort_row") { QuickSortRow("Sort Downloads", "84 files · free, no AI") {} }
 
     @Test
