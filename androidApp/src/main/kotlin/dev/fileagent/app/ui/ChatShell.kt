@@ -567,7 +567,7 @@ private fun Home(
     ) {
         // Hello, and where we are: the folder name is the button that changes it.
         val hour = remember { java.time.LocalTime.now().hour }
-        HomeGreeting(place, hour, onFolders)
+        HomeGreeting(s.chatPlaces, hour, onFolders)
 
         // What the evening Auto-tidy moved, until it's seen or undone.
         AutoTidyCard(tidy) { chat.onIntent(ChatIntent.ShowFiles(true, it)) }

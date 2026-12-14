@@ -1,5 +1,7 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,10 +21,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -47,19 +51,24 @@ internal fun dayPart(hour: Int): DayPart = when (hour) {
 /**
  * The top of the new chat screen: a small hello for the time of day, then "Let's tidy" and the
  * chat's folder in orange on one line. The folder name is the button that changes the folder.
- * A long folder name moves to its own line.
+ * A long folder name moves to its own line. With several folders ticked it says how many
+ * ("Let's tidy 2 folders") and lists their names in small chips underneath.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun HomeGreeting(place: String?, hour: Int, onFolders: () -> Unit, modifier: Modifier = Modifier) {
+internal fun HomeGreeting(places: List<String>, hour: Int, onFolders: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalSui.current
     val hello = when (dayPart(hour)) {
         DayPart.Morning -> stringResource(R.string.chat_good_morning)
         DayPart.Afternoon -> stringResource(R.string.chat_good_afternoon)
         DayPart.Evening -> stringResource(R.string.chat_good_evening)
     }
-    val folder = place ?: stringResource(R.string.chat_pick_a_folder)
-    val change = stringResource(R.string.chat_change_folder, folder)
+    val folder = when (places.size) {
+        0 -> stringResource(R.string.chat_pick_a_folder)
+        1 -> places.first()
+        else -> pluralStringResource(R.plurals.chat_n_folders, places.size, places.size)
+    }
+    val change = stringResource(R.string.chat_change_folder, places.joinToString().ifEmpty { folder })
     val big = TextStyle(
         fontFamily = SuiType.family,
         fontSize = 28.sp,
@@ -100,6 +109,21 @@ internal fun HomeGreeting(place: String?, hour: Int, onFolders: () -> Unit, modi
                     }.padding(bottom = 10.dp),
                 )
                 Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.primary, modifier = Modifier.padding(bottom = 14.dp).size(26.dp))
+            }
+        }
+        if (places.size > 1) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                places.forEach { name ->
+                    Text(
+                        name,
+                        style = SuiType.sub.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                        color = c.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clip(SuiShape.pill).background(c.card).border(1.dp, c.stroke, SuiShape.pill)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
             }
         }
     }
