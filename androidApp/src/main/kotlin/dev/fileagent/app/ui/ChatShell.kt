@@ -113,6 +113,7 @@ import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.ai.AiIntent
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
+import dev.fileagent.app.chat.HomeStats
 import dev.fileagent.app.chat.SpaceKind
 import kotlinx.coroutines.launch
 
@@ -587,44 +588,7 @@ private fun Home(
         )
 
         // Free up space, free and with no AI: all three at once on top, or one kind from its row.
-        Column {
-            SectionLabel(stringResource(R.string.chat_quick_tidy))
-            ListCard {
-                Box(Modifier.background(c.brandLighter)) {
-                    ListRow(
-                        stringResource(R.string.chat_free_up_space),
-                        stringResource(R.string.chat_free_up_space_detail),
-                        leading = { IconTile(Icons.Outlined.CleaningServices, c.brandDark, c.card) },
-                        onClick = { onSpace(SpaceKind.entries.toSet()) },
-                        trailing = { TidyCount(null) },
-                    )
-                }
-                ListDivider()
-                ListRow(
-                    stringResource(R.string.space_copies),
-                    stringResource(R.string.chat_same_file_saved_twice),
-                    leading = { IconTile(Icons.Outlined.ContentCopy, c.brandDark, c.brandLighter) },
-                    onClick = { onSpace(setOf(SpaceKind.Copies)) },
-                    trailing = { TidyCount(stats?.duplicates) },
-                )
-                ListDivider()
-                ListRow(
-                    stringResource(R.string.space_big_old),
-                    stringResource(R.string.chat_big_old_detail),
-                    leading = { IconTile(Icons.Outlined.BarChart, c.infoDark, c.infoLighter) },
-                    onClick = { onSpace(setOf(SpaceKind.BigOld)) },
-                    trailing = { TidyCount(stats?.bigFiles) },
-                )
-                ListDivider()
-                ListRow(
-                    stringResource(R.string.space_installers),
-                    stringResource(R.string.chat_installers_detail),
-                    leading = { IconTile(iconForExtension("apk"), c.successDark, c.successLighter) },
-                    onClick = { onSpace(setOf(SpaceKind.Installers)) },
-                    trailing = { TidyCount(stats?.installers) },
-                )
-            }
-        }
+        QuickTidyList(stats, onSpace)
 
         if (!s.hasApiKey) {
             PillButton(stringResource(R.string.chat_set_up_ai_to_chat), {
@@ -634,20 +598,64 @@ private fun Home(
     }
 }
 
-/** A Quick tidy row's end: how many were found (when known and not zero), then an arrow. */
+/** The Quick tidy list: Free up space (all three, with their total) and one row per kind, each count in its row's colours. */
 @Composable
-private fun TidyCount(count: Int?) {
+internal fun QuickTidyList(stats: HomeStats?, onSpace: (Set<SpaceKind>) -> Unit) {
+    val c = LocalSui.current
+    Column {
+        SectionLabel(stringResource(R.string.chat_quick_tidy))
+        ListCard {
+            // The top row does all three: orange broom, and the total of what the rows below found.
+            val total = stats?.let { it.duplicates + it.bigFiles + it.installers }
+            ListRow(
+                stringResource(R.string.chat_free_up_space),
+                stringResource(R.string.chat_free_up_space_detail),
+                leading = { IconTile(Icons.Outlined.CleaningServices, Ink, c.primary) },
+                onClick = { onSpace(SpaceKind.entries.toSet()) },
+                trailing = { TidyCount(total, c.primary, Ink) },
+            )
+            ListDivider()
+            ListRow(
+                stringResource(R.string.space_copies),
+                stringResource(R.string.chat_same_file_saved_twice),
+                leading = { IconTile(Icons.Outlined.ContentCopy, c.brandDark, c.brandLighter) },
+                onClick = { onSpace(setOf(SpaceKind.Copies)) },
+                trailing = { TidyCount(stats?.duplicates, c.brandLighter, c.brandDark) },
+            )
+            ListDivider()
+            ListRow(
+                stringResource(R.string.space_big_old),
+                stringResource(R.string.chat_big_old_detail),
+                leading = { IconTile(Icons.Outlined.BarChart, c.infoDark, c.infoLighter) },
+                onClick = { onSpace(setOf(SpaceKind.BigOld)) },
+                trailing = { TidyCount(stats?.bigFiles, c.infoLighter, c.infoDark) },
+            )
+            ListDivider()
+            ListRow(
+                stringResource(R.string.space_installers),
+                stringResource(R.string.chat_installers_detail),
+                leading = { IconTile(iconForExtension("apk"), c.successDark, c.successLighter) },
+                onClick = { onSpace(setOf(SpaceKind.Installers)) },
+                trailing = { TidyCount(stats?.installers, c.successLighter, c.successDark) },
+            )
+        }
+    }
+}
+
+/** A Quick tidy row's end: how many were found (when known and not zero) in the row's own colours, then an arrow. */
+@Composable
+private fun TidyCount(count: Int?, bg: Color, fg: Color) {
     val c = LocalSui.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (count != null && count > 0) {
             val found = pluralStringResource(R.plurals.chat_found_count, count, count)
             Text(
                 count.toString(),
-                style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold),
-                color = c.text,
+                style = SuiType.sub.copy(fontWeight = FontWeight.Bold),
+                color = fg,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { contentDescription = found }
-                    .clip(SuiShape.pill).background(c.tile).widthIn(min = 28.dp).padding(horizontal = 8.dp, vertical = 3.dp),
+                    .clip(SuiShape.pill).background(bg).widthIn(min = 28.dp).padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = c.textSoft, modifier = Modifier.size(20.dp))
