@@ -28,6 +28,7 @@ import dev.fileagent.app.files.FilesState
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.app.Provider
 import dev.fileagent.app.chat.ChatState
+import dev.fileagent.app.chat.HomeStats
 import dev.fileagent.app.chat.SharedChoice
 import dev.fileagent.app.ThemeMode
 import dev.fileagent.app.UpdateInfo
@@ -182,6 +183,22 @@ class ComponentSnapshotTest {
     @Test
     fun homeGreetingManyFoldersDark() = snap("home_greeting_many_dark", dark = true) {
         Greeting(listOf("Download", "no name", "Screenshots", "WhatsApp Documents backup"), hour = 15)
+    }
+
+    @Test
+    fun homeQuickTidy() = snap("home_quick_tidy") { QuickTidy(HomeStats(toSort = 42, installers = 3, duplicates = 12, bigFiles = 5)) }
+
+    @Test
+    fun homeQuickTidyDark() = snap("home_quick_tidy_dark", dark = true) {
+        QuickTidy(HomeStats(toSort = 42, installers = 3, duplicates = 12, bigFiles = 5))
+    }
+
+    @Test
+    fun homeQuickTidyNoCounts() = snap("home_quick_tidy_none") { QuickTidy(HomeStats(toSort = 0, installers = 0, duplicates = 0, bigFiles = 0)) }
+
+    @Composable
+    private fun QuickTidy(stats: HomeStats) = Box(Modifier.background(LocalSui.current.canvas).padding(16.dp)) {
+        QuickTidyList(stats, onSpace = {})
     }
 
     @Composable
