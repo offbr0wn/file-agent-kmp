@@ -106,8 +106,11 @@
     <string name="chat_left">%1$s left</string>
     <string name="chat_no_file_agent_ai_messages">No File Agent AI messages left. Get more.</string>
     <string name="chat_file_agent_ai_messages_left">%1$s File Agent AI messages left</string>
-    <string name="chat_hi_there">Hi there,</string>
-    <string name="chat_let_s_tidy">let’s tidy.</string>
+    <string name="chat_good_morning">Good morning</string>
+    <string name="chat_good_afternoon">Good afternoon</string>
+    <string name="chat_good_evening">Good evening</string>
+    <string name="chat_lets_tidy">Let’s tidy</string>
+    <string name="chat_change_folder">Change folder, now %1$s</string>
     <string name="chat_pick_a_folder">Pick a folder</string>
     <string name="chat_free_no_ai_needed">Free, no AI needed</string>
     <string name="chat_quick_sort">Quick sort</string>
