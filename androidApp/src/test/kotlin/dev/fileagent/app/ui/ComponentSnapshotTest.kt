@@ -107,7 +107,7 @@ class ComponentSnapshotTest {
     @Test
     fun planPanel() = snap("plan_panel") {
         Box(Modifier.padding(24.dp)) {
-            PlanPanel(HostedState(signedUp = true, monthlyLeft = 25), planPrices, payNote = null, canBuy = true, onIntent = {})
+            PlanPanel(HostedState(signedUp = true, monthlyLeft = 10), planPrices, payNote = null, canBuy = true, onIntent = {})
         }
     }
 

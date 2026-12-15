@@ -50,7 +50,7 @@ import java.text.NumberFormat
 import java.util.Date
 
 /** Messages a new account starts with: the bar is full at this many on the free plan. */
-private const val FREE_MESSAGES = 25
+private const val FREE_MESSAGES = 10
 
 private val OfferShape = RoundedCornerShape(20.dp)
 
@@ -133,7 +133,7 @@ internal fun PlanPanel(
     }
 }
 
-/** "25 messages left", the plan, and a bar that empties as messages are used. */
+/** "10 messages left", the plan, and a bar that empties as messages are used. */
 @Composable
 private fun MessagesLeft(h: HostedState) {
     val c = LocalSui.current
