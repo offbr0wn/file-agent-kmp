@@ -143,8 +143,31 @@ class ChatStore(private val dir: File) {
             .put("session", chat.sessionJson ?: "")
             .put("plan", chat.pendingPlan?.let { json.encodeToString(Plan.serializer(), it) } ?: "")
             .put("places", JSONArray(chat.places))
-        File(dir, "${chat.id}.json").writeText(o.toString())
+        writeWhole(File(dir, "${chat.id}.json"), o.toString())
         metaCache.remove("${chat.id}.json")
+    }
+
+    /**
+     * Writes [text] to a file next to the chats folder first, then swaps it in with one rename.
+     * Saves come from several threads at once (ticking pictures, a plan's result note) and the
+     * app can be closed mid-save: writing straight into the chat file could leave half a file,
+     * which loads as nothing and the chat disappears. The cloud backup could also send that half.
+     * One save at a time, and a reader only ever sees the old chat or the new one.
+     */
+    @Synchronized
+    private fun writeWhole(target: File, text: String) {
+        val tmp = File(dir.parentFile ?: dir, ".${dir.name}-${target.name}.tmp")
+        try {
+            tmp.writeText(text)
+            java.nio.file.Files.move(
+                tmp.toPath(),
+                target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            )
+        } finally {
+            tmp.delete()
+        }
     }
 
     fun delete(id: String) {

@@ -73,6 +73,35 @@ class ChatStoreTest {
     }
 
     @Test
+    fun aChatBeingSavedNeverReadsAsHalfAFile() {
+        // Ticking pictures or a plan's result note saves from several threads; the chat list and
+        // the cloud backup read the file meanwhile. Half a file loaded as nothing: the chat vanished.
+        val dir = tmp.newFolder()
+        val store = ChatStore(dir)
+        fun chat(n: Int) = SavedChat("c1", "Tidy", n.toLong(), List(200 + n % 7 * 50) { ChatItem(ChatKind.Note, "line $it of save $n") }, null, null)
+        store.save(chat(0))
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        val writers = List(4) { w ->
+            Thread {
+                var n = w
+                while (!stop.get()) {
+                    store.save(chat(n))
+                    n += 4
+                }
+            }.apply { start() }
+        }
+        var broken = 0
+        try {
+            repeat(400) { if (store.load("c1") == null) broken++ }
+        } finally {
+            stop.set(true)
+            writers.forEach { it.join() }
+        }
+        assertEquals("loads that found a half-written chat", 0, broken)
+        assertEquals(listOf("c1.json"), dir.list()!!.toList())
+    }
+
+    @Test
     fun keysDontChange() {
         assertEquals(listOf("user", "assistant", "activity", "plan", "error", "note", "files"), ChatKind.entries.map { it.key })
         assertEquals(
