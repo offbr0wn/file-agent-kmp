@@ -508,7 +508,7 @@
     <string name="welcome_online_quick">Quick, with the smartest answers</string>
     <string name="welcome_online_no_setup">Nothing to set up</string>
     <string name="welcome_online_sees">Sees file names, and photos you ask about</string>
-    <string name="welcome_online_free">25 free messages, then Plus</string>
+    <string name="welcome_online_free">10 free messages, then Plus</string>
     <string name="welcome_your_own_key">Your own key</string>
     <string name="welcome_my_own_api_key">My own API key</string>
     <string name="welcome_i_have_my_own_api_key">I have my own API key</string>

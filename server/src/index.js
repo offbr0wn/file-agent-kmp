@@ -435,7 +435,7 @@ h1 span{color:#FF8A4C}h2{font-size:20px;margin:32px 0 6px}p,li{color:#D6D6D6}a{c
 <p class="d">Last updated: 4 December 2026</p>
 <p>File Agent is made by Shashank (OffBrown) in the UK. Contact: <a href="mailto:${email}">${email}</a></p>
 <h2>No account needed</h2>
-<p>You can use File Agent, its file manager and 25 free AI messages without an account. An account is only needed for Plus, top-ups and cloud backup.</p>
+<p>You can use File Agent, its file manager and 10 free AI messages without an account. An account is only needed for Plus, top-ups and cloud backup.</p>
 <h2>What stays on your phone</h2>
 <p>Your files, folders, NAS passwords and AI keys stay on your phone. Passwords and keys are encrypted with Android Keystore. File Agent has no ads and no tracking. The only diagnostics are the crash reports and AI timings below.</p>
 <h2>Signing in</h2>
