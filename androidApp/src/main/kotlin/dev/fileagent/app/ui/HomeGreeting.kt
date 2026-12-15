@@ -81,8 +81,8 @@ internal fun HomeGreeting(places: List<String>, hour: Int, onFolders: () -> Unit
     Column(modifier.padding(horizontal = 4.dp)) {
         Text(hello, style = SuiType.sub.copy(fontWeight = FontWeight.SemiBold), color = c.textSoft)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Same bottom room as the folder name, so both sit on one line and the button is 44dp tall.
-            Text(stringResource(R.string.chat_lets_tidy), style = big, color = c.text, modifier = Modifier.padding(bottom = 10.dp))
+            // Same bottom room as the folder name, so both sit on one line and the button is 48dp tall.
+            Text(stringResource(R.string.chat_lets_tidy), style = big, color = c.text, modifier = Modifier.padding(bottom = 14.dp))
             Row(
                 Modifier.clickable(role = Role.Button, onClick = onFolders)
                     .semantics(mergeDescendants = true) { contentDescription = change },
@@ -106,9 +106,9 @@ internal fun HomeGreeting(places: List<String>, hour: Int, onFolders: () -> Unit
                             val y = l.getLineBottom(i) + 1.dp.toPx()
                             drawRoundRect(c.primary, Offset(left, y), Size(right - left, thick), CornerRadius(thick / 2))
                         }
-                    }.padding(bottom = 10.dp),
+                    }.padding(bottom = 14.dp),
                 )
-                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.primary, modifier = Modifier.padding(bottom = 14.dp).size(26.dp))
+                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = c.primary, modifier = Modifier.padding(bottom = 18.dp).size(26.dp))
             }
         }
         if (places.size > 1) {
