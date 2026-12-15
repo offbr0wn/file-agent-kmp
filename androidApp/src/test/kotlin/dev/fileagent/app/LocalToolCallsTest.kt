@@ -95,4 +95,20 @@ class LocalToolCallsTest {
         assertEquals("", LocalToolCalls.cleanText("<|tool_response> <eos>"))
         assertEquals("Keep a < b > c", LocalToolCalls.cleanText("Keep a < b > c"))
     }
+    /** Gemma closed a list with `}` instead of `]`. Reading it used to loop for ever and run out of memory. */
+    @Test(timeout = 5_000)
+    fun listClosedWithTheWrongBracketStillReads() {
+        val msg = "Failed to parse tool calls\nfull response: <|tool_call>call:show_files{paths:[${q}a.jpg$q,${q}b.jpg$q}<tool_call|>\nerror: x"
+        val r = LocalToolCalls.recover(msg)!!
+        assertEquals("show_files", r.calls.single().first)
+        assertEquals(JsonArray(listOf(JsonPrimitive("a.jpg"), JsonPrimitive("b.jpg"))), r.calls[0].second["paths"])
+    }
+
+    @Test(timeout = 5_000)
+    fun listClosedWithTheWrongBracketBeforeMoreArgsKeepsTheList() {
+        val msg = "Failed to parse tool calls\nfull response: <|tool_call>call:show_files{paths:[${q}a$q},limit:5}<tool_call|>\nerror: x"
+        val r = LocalToolCalls.recover(msg)!!
+        assertEquals("show_files", r.calls.single().first)
+        assertEquals(JsonArray(listOf(JsonPrimitive("a"))), r.calls[0].second["paths"])
+    }
 }
