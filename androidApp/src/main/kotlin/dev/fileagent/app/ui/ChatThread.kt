@@ -261,9 +261,9 @@ internal fun UserBubble(text: String, images: List<String> = emptyList()) {
             Box(
                 Modifier.widthIn(
                     max = 300.dp,
-                ).clip(UserBubbleShape).background(c.primary).padding(horizontal = SuiSpace.pad, vertical = SuiSpace.inner),
+                ).clip(UserBubbleShape).background(c.bubble).padding(horizontal = SuiSpace.pad, vertical = SuiSpace.inner),
             ) {
-                Text(text, style = SuiType.body, color = c.onStrong)
+                Text(text, style = SuiType.body, color = c.onBubble)
             }
         }
     }
