@@ -87,7 +87,15 @@ class SettingsViewModel(
     private fun emptyBin() {
         viewModelScope.launch {
             withContext(io) { bin.empty() }
-            undo.set(undo.batches.value.filterNot { batch -> batch.done.any { it is PlannedAction.Move && "$BIN_FOLDER/" in it.to } })
+            // Only the steps that put files in the bin go. A plan that also moved or renamed files
+            // ("3 in bin, 10 moved") keeps those, so its Undo still puts them back.
+            fun binned(a: PlannedAction) = a is PlannedAction.Move && "$BIN_FOLDER/" in a.to
+            undo.set(
+                undo.batches.value.mapNotNull { batch ->
+                    if (batch.done.none(::binned)) return@mapNotNull batch
+                    batch.copy(done = batch.done.filterNot(::binned)).takeIf { b -> b.done.any { it !is PlannedAction.Mkdir } }
+                },
+            )
             onBinEmptied()
             countBin()
         }

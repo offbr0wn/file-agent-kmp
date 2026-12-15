@@ -155,6 +155,27 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun emptyingTheBinKeepsTheOtherStepsOfAMixedChange() {
+        // A chat plan that binned 1 file and moved another: after Empty bin, Undo still moves it back.
+        val mixed = UndoBatch(
+            "tidy downloads",
+            3,
+            listOf(
+                PlannedAction.Mkdir("Phone/Pictures", "made"),
+                PlannedAction.Move("Phone/x.apk", "Phone/FileAgent Bin/3/x.apk", "deleted"),
+                PlannedAction.Move("Phone/y.jpg", "Phone/Pictures/y.jpg", "moved"),
+            ),
+            createdDirs = listOf("Phone/Pictures"),
+        )
+        undo.add(mixed)
+        send(SettingsIntent.EmptyBin)
+        assertEquals(
+            listOf(moved, mixed.copy(done = listOf(mixed.done[0], mixed.done[2]))),
+            undo.batches.value,
+        )
+    }
+
+    @Test
     fun theCrashNoteCanBeCleared() {
         send(SettingsIntent.ClearCrash)
         assertNull(state.crash)
