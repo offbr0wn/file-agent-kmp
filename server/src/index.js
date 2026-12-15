@@ -911,8 +911,24 @@ async function backupDelete(acc, env, name) {
   return json({ ok: true });
 }
 
+/**
+ * Stops a Stripe Plus subscription, so deleting the account also stops the payments.
+ * Throws if Stripe can't be reached, so nothing is deleted while it would still charge.
+ */
+async function stopStripePlus(acc, env) {
+  if (!acc.stripe_subscription || !env.STRIPE_SECRET_KEY) return;
+  try {
+    await stripeApi(env, "DELETE", `subscriptions/${acc.stripe_subscription}`);
+  } catch (e) {
+    // Already stopped or gone is fine; anything else means it may still charge.
+    const sub = await stripeApi(env, "GET", `subscriptions/${acc.stripe_subscription}`).catch((g) => (String(g.message).startsWith("stripe 404") ? { status: "canceled" } : null));
+    if (!sub || !["canceled", "incomplete_expired"].includes(sub.status)) throw e;
+  }
+}
+
 /** "Delete my data": the backup, the account and everything tied to it. Can't be undone. */
 async function deleteAccount(acc, env) {
+  await stopStripePlus(acc, env);
   if (env.BACKUPS) {
     let cursor;
     do {
