@@ -311,11 +311,17 @@ internal fun PickedThumb(uri: Uri, onRemove: () -> Unit) {
             }
                 ?: Icon(Icons.Outlined.Image, null, tint = c.textSoft)
         }
+        // The x looks small, but the whole top corner (48dp) is the button, so it's easy to hit.
         Box(
-            Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(CircleShape).background(c.text)
+            Modifier.align(Alignment.TopEnd).size(SuiSpace.tap).clip(SuiShape.control)
                 .clickable(onClickLabel = stringResource(R.string.chat_remove_picture), onClick = onRemove),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Outlined.Close, stringResource(R.string.chat_remove_picture), tint = c.page, modifier = Modifier.size(14.dp)) }
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            Box(
+                Modifier.padding(4.dp).size(22.dp).clip(CircleShape).background(c.text),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.Close, stringResource(R.string.chat_remove_picture), tint = c.page, modifier = Modifier.size(14.dp)) }
+        }
     }
 }
 
@@ -738,9 +744,9 @@ private fun FilesGrid(
                 if (picked.size == paths.size) stringResource(R.string.chat_none) else stringResource(R.string.chat_all),
                 style = SuiType.labelSm,
                 color = c.textSub,
-                modifier = Modifier.clip(SuiShape.pill).clickable(enabled = enabled) {
+                modifier = Modifier.heightIn(min = SuiSpace.tap).clip(SuiShape.pill).clickable(enabled = enabled, role = Role.Button) {
                     pick(if (picked.size == paths.size) emptySet() else paths.toSet())
-                }.padding(horizontal = 8.dp, vertical = 4.dp),
+                }.wrapContentHeight().padding(horizontal = 12.dp),
             )
         }
         shown.chunked(3).forEach { row ->
