@@ -122,8 +122,15 @@ object LocalToolCalls {
                         i++
                         return JsonArray(items)
                     }
+                    // Gemma sometimes closes a list with `}`. End the list there and leave the `}`
+                    // to close the call; reading on would add empty items for ever.
+                    '}' -> return JsonArray(items)
                     ',' -> i++
-                    else -> items += readValue()
+                    else -> {
+                        val at = i
+                        items += readValue()
+                        if (i == at) error("stuck")
+                    }
                 }
             }
         }
