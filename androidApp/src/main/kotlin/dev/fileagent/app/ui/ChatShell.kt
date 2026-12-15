@@ -662,7 +662,7 @@ private fun TidyCount(count: Int?, bg: Color, fg: Color) {
     }
 }
 
-/** Quick sort as one orange row: what it sorts on the left, a small dark Quick sort button on the right. */
+/** Quick sort as one peach (light) or orange (dark) row: what it sorts on the left, a small dark Quick sort button on the right. */
 @Composable
 internal fun QuickSortRow(title: String, detail: String, onQuick: () -> Unit) {
     val c = LocalSui.current
@@ -672,7 +672,7 @@ internal fun QuickSortRow(title: String, detail: String, onQuick: () -> Unit) {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = LocalDensity.current
     androidx.compose.foundation.layout.BoxWithConstraints(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.primary),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bubble),
     ) {
         // The button sits beside the words while the title fits on one line; on a small phone or
         // with big text it goes under them, so "Sort Downloads" is never cut short.

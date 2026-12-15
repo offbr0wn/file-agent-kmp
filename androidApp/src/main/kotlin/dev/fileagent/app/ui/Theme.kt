@@ -96,6 +96,10 @@ data class SuiColors(
     val cardEdge: Color,
     /** The chosen option in a segmented control. */
     val segmentOn: Color,
+    /** The user's chat bubble and the home Quick sort card: soft peach in light, orange in dark. */
+    val bubble: Color,
+    /** Text on [bubble]. */
+    val onBubble: Color,
 )
 
 // Light: white cards on a near-white page (2026-12-08, less grey). The page stays a touch off-white so it does not glare.
@@ -111,6 +115,8 @@ val SuiLight = SuiColors(
     infoLighter = Color(0xFFEBF1FF), infoDark = Color(0xFF182F8B),
     cardEdge = Color(0xFFE2E2E0),
     segmentOn = Color(0xFFFFFFFF),
+    bubble = Color(0xFFFFE6D5),
+    onBubble = Color(0xFF5C2203),
 )
 
 // Dark uses plain neutral greys (no blue tint), as chosen for the app.
@@ -126,6 +132,8 @@ val SuiDark = SuiColors(
     infoLighter = Color(0x29476CFF), infoDark = Color(0xFF97BAFF),
     cardEdge = Color.Transparent,
     segmentOn = Color(0xFF121212),
+    bubble = Color(0xFFFF8A4C),
+    onBubble = Color(0xFF161616),
 )
 
 val LocalSui = staticCompositionLocalOf { SuiLight }
