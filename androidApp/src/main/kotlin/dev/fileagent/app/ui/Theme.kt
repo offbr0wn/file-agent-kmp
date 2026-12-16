@@ -844,7 +844,7 @@ fun InkButton(
 @Composable
 fun InkTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier.height(40.dp).clip(SuiShape.pill).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        modifier.height(SuiSpace.tap).clip(SuiShape.pill).clickable(onClick = onClick).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = SuiType.labelSm.copy(fontWeight = FontWeight.SemiBold), color = Ink)

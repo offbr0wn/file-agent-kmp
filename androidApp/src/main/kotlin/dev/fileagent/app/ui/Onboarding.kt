@@ -192,7 +192,7 @@ internal fun BoldStep(
                 null
             ) {
                 Box(
-                    Modifier.fillMaxWidth().height(40.dp).clip(SuiShape.pill).clickable(onClick = alt.second),
+                    Modifier.fillMaxWidth().height(SuiSpace.tap).clip(SuiShape.pill).clickable(onClick = alt.second),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(alt.first, style = SuiType.labelSm, color = ink)

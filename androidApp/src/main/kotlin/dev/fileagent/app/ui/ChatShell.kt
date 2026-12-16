@@ -695,7 +695,7 @@ internal fun QuickSortRow(title: String, detail: String, onQuick: () -> Unit) {
         }
         val button: @Composable () -> Unit = {
             Row(
-                Modifier.heightIn(min = 44.dp).clip(SuiShape.pill).background(Ink)
+                Modifier.heightIn(min = SuiSpace.tap).clip(SuiShape.pill).background(Ink)
                     .clickable(onClickLabel = quick, onClick = onQuick).padding(start = 16.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
