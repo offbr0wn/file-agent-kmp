@@ -52,6 +52,9 @@ interface IncomingFiles {
         /** Where copies of files from other apps go, from the top of storage. */
         const val COPIES_FOLDER = "Download/From other apps"
 
+        /** The part of File Agent's own file links that points at shared storage (res/xml/file_paths.xml). */
+        const val OWN_SHARED_ROOT = "storage"
+
         /** The viewer copies files up to this size; bigger ones can still be asked about or saved. */
         const val MAX_VIEW_BYTES = 300L * 1024 * 1024
 
@@ -76,6 +79,33 @@ interface IncomingFiles {
             var n = 2
             while ("$base $n" in taken) n++
             return "$base $n"
+        }
+
+        /**
+         * True when File Agent may read the link another app sent. A file link must point into
+         * shared storage ([storageRoot]). A link to File Agent's own file provider must be one of
+         * its shared storage files ("storage/..."): the provider can also reach the app's private
+         * files (chats, account), and another app could otherwise send such a link to get them
+         * saved to Download or sent to the AI.
+         * [canonical] resolves "..", links and the like, so a path can't sneak out of storage.
+         */
+        fun mayRead(
+            scheme: String?,
+            authority: String?,
+            path: String?,
+            ownPackage: String,
+            storageRoot: String,
+            canonical: (String) -> String = { File(it).canonicalPath },
+        ): Boolean = when (scheme) {
+            "file" -> path != null &&
+                runCatching { canonical(path).startsWith(canonical(storageRoot).trimEnd('/') + "/") }.getOrDefault(false)
+            "content" -> when {
+                authority.isNullOrBlank() -> false
+                authority == ownPackage || authority.startsWith("$ownPackage.") ->
+                    path.orEmpty().trimStart('/').substringBefore('/') == OWN_SHARED_ROOT
+                else -> true
+            }
+            else -> false
         }
 
         /** [name], or "name (2).ext", "name (3).ext"... whichever is free. */
@@ -111,8 +141,13 @@ class GraphIncomingFiles(
 
     override fun describe(uris: List<String>) = uris.map(::describeOne)
 
+    private fun mayRead(uri: Uri) =
+        IncomingFiles.mayRead(uri.scheme, uri.authority, uri.path, app.packageName, storage.absolutePath)
+
     private fun describeOne(link: String): IncomingFile {
         val uri = Uri.parse(link)
+        // A link File Agent won't read: keep only the name it shows.
+        if (!mayRead(uri)) return IncomingFile(link, uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null } ?: "file")
         var name: String? = null
         var size: Long? = null
         if (uri.scheme == "file") {
@@ -202,6 +237,7 @@ class GraphIncomingFiles(
 
     private fun open(file: IncomingFile): InputStream {
         val uri = Uri.parse(file.uri)
+        if (!mayRead(uri)) throw SecurityException("Can't read it")
         return if (uri.scheme == "file") File(uri.path!!).inputStream() else resolver.openInputStream(uri) ?: error("Can't read it")
     }
 
