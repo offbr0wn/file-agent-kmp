@@ -209,7 +209,7 @@ internal fun SheetHeader(title: String, sub: String? = null, onBack: () -> Unit)
 private fun UseMoreFolders(onClick: () -> Unit) {
     val c = LocalSui.current
     Row(
-        Modifier.heightIn(min = 44.dp).clip(SuiShape.pill).clickable(onClick = onClick).padding(horizontal = 4.dp),
+        Modifier.heightIn(min = SuiSpace.tap).clip(SuiShape.pill).clickable(onClick = onClick).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Outlined.Add, null, tint = c.primary, modifier = Modifier.size(18.dp))
