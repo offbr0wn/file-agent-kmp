@@ -266,9 +266,11 @@ class AgentRunner(
             // One live plan card per chat. When a follow-up changed the plan, the card moves down
             // under the new message, so the updated plan shows where the user is looking.
             // A question that left the plan as it was keeps the card where it is.
-            val card = ChatItem(ChatKind.Plan, plan.summary, ChatStatus.Pending)
             val i = items.indexOfLast { it.kind == ChatKind.Plan && it.status == ChatStatus.Pending }
             val changed = st.plan?.actions != plan.actions
+            // An Updated tag tells the user this is the new version of the plan they asked to change.
+            val updated = if (changed) i >= 0 else i >= 0 && items[i].updated
+            val card = ChatItem(ChatKind.Plan, plan.summary, ChatStatus.Pending, updated = updated)
             items = when {
                 i < 0 -> items + card
                 changed -> items.filterIndexed { idx, _ -> idx != i } + card

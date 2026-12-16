@@ -56,6 +56,8 @@ data class ChatItem(
     val picked: List<String> = emptyList(),
     /** On a result note: the change it can undo (its time), while that is still the newest change. */
     val undoAt: Long? = null,
+    /** On a plan card: a later message changed this plan, so it shows an Updated tag. Not saved. */
+    val updated: Boolean = false,
 )
 
 data class ChatMeta(val id: String, val title: String, val updated: Long)

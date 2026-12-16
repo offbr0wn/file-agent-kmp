@@ -202,6 +202,7 @@
     <string name="plan_rename_to">→ %1$s</string>
     <string name="plan_apply">Apply</string>
     <string name="plan_the_plan">The plan</string>
+    <string name="plan_updated">Updated</string>
     <string name="plan_noun_folder">folder</string>
     <string name="plan_noun_folders">folders</string>
     <string name="plan_noun_files">files</string>

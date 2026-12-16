@@ -231,6 +231,7 @@ internal fun Thread(
                             onExpand = { expanded = !expanded },
                             applyingFraction = s.applyingFraction,
                             canStop = s.applyingCanStop,
+                            updated = item.updated,
                         )
                     }
                 } else {
