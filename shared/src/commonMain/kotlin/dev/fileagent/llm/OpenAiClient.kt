@@ -205,7 +205,15 @@ class OpenAiClient(
             val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
                 ?: throw AiApiException(200, readableError(json, text))
             val msg = choice["message"]?.jsonObject ?: JsonObject(emptyMap())
-            val said = (msg["content"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            // Usually a string. Mistral's reasoning models send a list of parts: keep the text parts,
+            // leave out their thinking.
+            val said = when (val c = msg["content"]) {
+                is JsonPrimitive -> c.contentOrNull.orEmpty()
+                is JsonArray -> c.mapNotNull { it as? JsonObject }
+                    .filter { it.type() == "text" }
+                    .joinToString("") { it["text"]?.jsonPrimitive?.contentOrNull.orEmpty() }
+                else -> ""
+            }
             val calls = (msg["tool_calls"] as? JsonArray).orEmpty().mapIndexedNotNull { i, el ->
                 val o = el as? JsonObject ?: return@mapIndexedNotNull null
                 val fn = o["function"] as? JsonObject ?: return@mapIndexedNotNull null

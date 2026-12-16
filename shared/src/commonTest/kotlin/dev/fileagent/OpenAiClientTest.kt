@@ -65,4 +65,18 @@ class OpenAiClientTest {
         assertEquals("Bad key", OpenAiClient.readableError(json, """{"error":{"message":"Bad key"}}"""))
         assertEquals("Quota", OpenAiClient.readableError(json, """[{"error":{"code":429,"message":"Quota"}}]"""))
     }
+
+    @Test
+    fun readsReplyTextSentAsParts() {
+        // Mistral's reasoning models (Magistral) send content as a list: thinking first, then the answer.
+        val reply = """{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":[
+            {"type":"thinking","thinking":[{"type":"text","text":"Let me think."}]},
+            {"type":"text","text":"Your Downloads "},{"type":"text","text":"folder is tidy."}]}}]}"""
+        val turn = OpenAiClient.parseReply(json, reply)
+
+        assertEquals("Your Downloads folder is tidy.", turn.text)
+        assertEquals("end_turn", turn.stopReason)
+        val block = turn.rawContent.single() as JsonObject
+        assertEquals("Your Downloads folder is tidy.", block["text"]!!.jsonPrimitive.content)
+    }
 }
