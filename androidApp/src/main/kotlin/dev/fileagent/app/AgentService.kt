@@ -263,10 +263,17 @@ class AgentRunner(
     private fun finish(plan: Plan) = _state.update { st ->
         var items = closeActivity(st.items, ChatStatus.Done)
         if (plan.actions.isNotEmpty()) {
-            // One live plan card per chat: replace a pending one, or add a new one.
+            // One live plan card per chat. When a follow-up changed the plan, the card moves down
+            // under the new message, so the updated plan shows where the user is looking.
+            // A question that left the plan as it was keeps the card where it is.
             val card = ChatItem(ChatKind.Plan, plan.summary, ChatStatus.Pending)
             val i = items.indexOfLast { it.kind == ChatKind.Plan && it.status == ChatStatus.Pending }
-            items = if (i >= 0) items.toMutableList().also { it[i] = card } else items + card
+            val changed = st.plan?.actions != plan.actions
+            items = when {
+                i < 0 -> items + card
+                changed -> items.filterIndexed { idx, _ -> idx != i } + card
+                else -> items.toMutableList().also { it[i] = card }
+            }
             st.copy(busy = false, plan = plan, items = items)
         } else {
             val lastUser = items.indexOfLast { it.kind == ChatKind.User }
