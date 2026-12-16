@@ -3,8 +3,10 @@ package dev.fileagent.app.data
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.PlaceType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IncomingFilesTest {
@@ -49,5 +51,39 @@ class IncomingFilesTest {
         val list = IncomingFiles.withFolders(listOf("WhatsApp/Media", "Download/Old", "WhatsApp/Media/"), places)
         assertEquals(places + PlaceConfig("Media", PlaceType.Local, localPath = "WhatsApp/Media"), list)
         assertSame(places, IncomingFiles.withFolders(listOf("Download/From other apps"), places))
+    }
+
+    private val own = "dev.fileagent.app"
+
+    @Test fun readsFilesInSharedStorage() {
+        val root = kotlin.io.path.createTempDirectory().toFile()
+        val storage = java.io.File(root, "storage/emulated/0").apply { mkdirs() }
+        assertTrue(IncomingFiles.mayRead("file", null, "${storage.path}/Download/a.pdf", own, storage.path))
+        assertTrue(IncomingFiles.mayRead("content", "com.whatsapp.provider", "/external/a.jpg", own, storage.path))
+        root.deleteRecursively()
+    }
+
+    @Test fun refusesFileLinksToTheAppsPrivateFiles() {
+        val root = kotlin.io.path.createTempDirectory().toFile()
+        val storage = java.io.File(root, "storage/emulated/0").apply { mkdirs() }
+        val private = java.io.File(root, "data/data/$own/files").apply { mkdirs() }
+        assertFalse(IncomingFiles.mayRead("file", null, "${private.path}/chats/1.json", own, storage.path))
+        // ".." can't climb out of storage.
+        assertFalse(IncomingFiles.mayRead("file", null, "${storage.path}/../../../data/data/$own/files/x", own, storage.path))
+        // A folder whose name only starts like storage isn't in it.
+        assertFalse(IncomingFiles.mayRead("file", null, "${storage.path}2/a.pdf", own, storage.path))
+        assertFalse(IncomingFiles.mayRead("file", null, null, own, storage.path))
+        root.deleteRecursively()
+    }
+
+    @Test fun refusesTheAppsOwnProviderForPrivateFiles() {
+        val storage = "/storage/emulated/0"
+        assertFalse(IncomingFiles.mayRead("content", "$own.files", "/app/chats/1.json", own, storage))
+        assertFalse(IncomingFiles.mayRead("content", "$own.files", "/cache/view/a.jpg", own, storage))
+        assertFalse(IncomingFiles.mayRead("content", "$own.debug.files", "/app/x", "$own.debug", storage))
+        // File Agent's own link to a shared file (Open with File Agent from its own Files tab) still works.
+        assertTrue(IncomingFiles.mayRead("content", "$own.files", "/storage/Download/a.pdf", own, storage))
+        assertFalse(IncomingFiles.mayRead("content", null, "/a", own, storage))
+        assertFalse(IncomingFiles.mayRead("http", "example.com", "/a", own, storage))
     }
 }
