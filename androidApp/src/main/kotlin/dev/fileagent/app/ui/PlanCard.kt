@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,9 +40,12 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.isRename
@@ -84,6 +89,7 @@ internal fun PlanCard(
     onExpand: () -> Unit,
     applyingFraction: Float? = null,
     canStop: Boolean = false,
+    updated: Boolean = false,
 ) {
     val c = LocalSui.current
     val files = plan.actions.withIndex().filter { it.value !is PlannedAction.Mkdir }
@@ -133,9 +139,20 @@ internal fun PlanCard(
     var binAt by remember { mutableStateOf<Offset?>(null) }
     val binLabel = stringResource(R.string.settings_bin)
     // Show more / fewer opens and closes smoothly instead of jumping.
-    Column(Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).animateContentSize(tween(SuiMotion.MOVE, easing = SuiMotion.Ease))) {
+    // A plan a later message changed gets an orange ring, so it reads as the new version.
+    val ring = if (updated) Modifier.border(2.dp, c.brand, SuiShape.card) else Modifier
+    Column(
+        Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).then(ring)
+            .animateContentSize(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)),
+    ) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionLabel(stringResource(R.string.plan_the_plan))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel(stringResource(R.string.plan_the_plan))
+                if (updated) {
+                    Spacer(Modifier.width(SuiSpace.inner))
+                    UpdatedTag()
+                }
+            }
             BoldHeadline(
                 when {
                     allPacking && unzips == 0 -> stringResource(
@@ -358,3 +375,22 @@ internal fun PlanClosed(item: ChatItem) {
 
 /** Plan rows fly to the bin under this prefix, so they never clash with Files rows. */
 private const val PLAN_KEY = "plan:"
+
+/** Small orange "Updated" tag on a plan card that a later message changed. */
+@Composable
+private fun UpdatedTag() {
+    val c = LocalSui.current
+    Row(
+        Modifier.padding(bottom = SuiSpace.inner).clip(SuiShape.pill).background(c.brand.copy(alpha = 0.14f))
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(Icons.Outlined.Autorenew, contentDescription = null, tint = c.brand, modifier = Modifier.size(14.dp))
+        Text(
+            stringResource(R.string.plan_updated),
+            style = TextStyle(fontFamily = SuiType.family, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold),
+            color = c.brand,
+        )
+    }
+}

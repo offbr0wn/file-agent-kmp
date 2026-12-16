@@ -548,6 +548,16 @@ class ComponentSnapshotTest {
         PlanCard(ChatUi({}, { emptyList() }, { null }), renamePlan, renamePlan.actions.indices.toSet(), true, null, false, {})
     }
 
+    @Test
+    fun planCardUpdated() = snap("plan_card_updated") {
+        PlanCard(ChatUi({}, { emptyList() }, { null }), renamePlan, renamePlan.actions.indices.toSet(), true, null, false, {}, updated = true)
+    }
+
+    @Test
+    fun planCardUpdatedDark() = snap("plan_card_updated_dark", dark = true) {
+        PlanCard(ChatUi({}, { emptyList() }, { null }), renamePlan, renamePlan.actions.indices.toSet(), true, null, false, {}, updated = true)
+    }
+
     private val zipPlan = dev.fileagent.agent.Plan(
         "zip the ripple folder",
         "Zip Ripple",
