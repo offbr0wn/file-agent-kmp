@@ -238,7 +238,7 @@ fun FilesScreen(
     val top = if (glass) topHeight else 0.dp
     val bottomPad = if (glass) maxOf(MainTabsClearance, bottomHeight + 12.dp) else MainTabsClearance
 
-    Column(Modifier.fillMaxSize().pageBackground().safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
         // ---- top bar
         val bar: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {

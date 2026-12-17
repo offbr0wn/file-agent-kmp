@@ -135,7 +135,7 @@ internal fun SettingsScreen(
     BackHandler { chat.onIntent(ChatIntent.ShowSettings(false)) }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().pageBackground().safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(Icons.Outlined.ArrowBack, stringResource(R.string.settings_back)) { chat.onIntent(ChatIntent.ShowSettings(false)) }
                 Text(
