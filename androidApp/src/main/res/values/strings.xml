@@ -324,6 +324,11 @@
     <string name="settings_ai_optional">AI (optional)</string>
     <string name="settings_ai">AI</string>
     <string name="settings_model">Model</string>
+    <string name="settings_of_free">of %1$d free</string>
+    <string name="settings_of_month">of %1$,d this month</string>
+    <string name="settings_unused_key">Not used while chat is on your %1$s key.</string>
+    <string name="settings_unused_own_key">Not used while chat is on your own key.</string>
+    <string name="settings_unused_on_phone">Not used while chat runs on your phone.</string>
     <string name="settings_messages_left_label">Messages left</string>
     <string name="settings_api_key">API key</string>
     <string name="settings_saved">Saved</string>

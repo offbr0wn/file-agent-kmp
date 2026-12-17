@@ -23,6 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import dev.fileagent.app.HostedState
+import dev.fileagent.app.Provider
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -181,7 +185,8 @@ internal fun OnDot(label: String) {
 
 /** Who is signed in, the plan and messages left, and the one plan button, at the top of Settings. */
 @Composable
-internal fun SettingsAccountCard(account: AccountUi, hostedChat: Boolean) {
+internal fun SettingsAccountCard(account: AccountUi, provider: Provider) {
+    val hostedChat = provider == Provider.Hosted
     val c = LocalSui.current
     val h = account.state.hosted
     val plus = h.plan == HostedPlan.Plus
@@ -219,22 +224,18 @@ internal fun SettingsAccountCard(account: AccountUi, hostedChat: Boolean) {
                 }
             }
             // Messages left for File Agent AI. Plus shows how much of the month is left.
-            // On their own key (or on the phone) free messages don't apply, so the count is hidden.
-            // Plus keeps it: they paid for those messages and can switch back to use them.
-            if ((hostedChat || plus) && h.signedUp) {
+            if (hostedChat && h.signedUp) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         stringResource(R.string.settings_messages_left, h.left),
                         style = SuiType.body.copy(fontWeight = FontWeight.SemiBold),
                         color = c.text,
                     )
-                    if (plus && h.planMessages > 0) {
-                        val f = (h.monthlyLeft.toFloat() / h.planMessages).coerceIn(0f, 1f)
-                        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(c.tile)) {
-                            Box(Modifier.fillMaxWidth(f).height(6.dp).clip(CircleShape).background(c.primary))
-                        }
-                    }
+                    if (plus && h.planMessages > 0) MessagesBar(h.monthlyLeft.toFloat() / h.planMessages)
                 }
+            } else if (h.signedIn && h.signedUp) {
+                // Chat runs on their own key (or the phone): show File Agent AI's count, labelled, as unused.
+                OwnKeyMessagesLeft(h, provider)
             }
             when {
                 !h.signedIn -> PillButton(
@@ -275,6 +276,57 @@ internal fun SettingsAccountCard(account: AccountUi, hostedChat: Boolean) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MessagesBar(fraction: Float) {
+    val c = LocalSui.current
+    val f = fraction.coerceIn(0f, 1f)
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(c.tile)) {
+        Box(Modifier.fillMaxWidth(f).height(6.dp).clip(CircleShape).background(c.primary))
+    }
+}
+
+/** File Agent AI's messages left while chat uses another AI: a tag, the count, a bar and a note that they're unused. */
+@Composable
+internal fun OwnKeyMessagesLeft(h: HostedState, provider: Provider) {
+    val c = LocalSui.current
+    val plus = h.plan == HostedPlan.Plus
+    val full = maxOf(if (plus) h.planMessages else FREE_MESSAGES, 1)
+    val left = if (plus) h.monthlyLeft else h.left
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.clip(RoundedCornerShape(10.dp)).background(c.tile).padding(horizontal = 9.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(Icons.Outlined.AutoAwesome, null, tint = c.primary, modifier = Modifier.size(14.dp))
+            Text(Provider.Hosted.label, style = SuiType.bodySm, fontWeight = FontWeight.SemiBold, color = c.textSub)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                pluralStringResource(R.plurals.ai_messages_left, h.left, h.left),
+                style = SuiType.body.copy(fontWeight = FontWeight.SemiBold),
+                color = c.text,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (plus) stringResource(R.string.settings_of_month, full) else stringResource(R.string.settings_of_free, full),
+                style = SuiType.bodySm,
+                color = c.textSub,
+            )
+        }
+        MessagesBar(left.toFloat() / full)
+        Text(
+            when (provider) {
+                Provider.Local -> stringResource(R.string.settings_unused_on_phone)
+                Provider.Custom -> stringResource(R.string.settings_unused_own_key)
+                else -> stringResource(R.string.settings_unused_key, provider.label)
+            },
+            style = SuiType.bodySm,
+            color = c.textSub,
+        )
     }
 }
 

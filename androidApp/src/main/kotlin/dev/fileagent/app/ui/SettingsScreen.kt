@@ -150,7 +150,7 @@ internal fun SettingsScreen(
             ) {
                 // Who you are and your plan, in one card.
                 Column {
-                    SettingsAccountCard(account, hostedChat = s.provider == Provider.Hosted)
+                    SettingsAccountCard(account, s.provider)
                     account.state.payNote?.let {
                         Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
                     }
