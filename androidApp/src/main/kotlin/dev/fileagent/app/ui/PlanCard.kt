@@ -376,21 +376,21 @@ internal fun PlanClosed(item: ChatItem) {
 /** Plan rows fly to the bin under this prefix, so they never clash with Files rows. */
 private const val PLAN_KEY = "plan:"
 
-/** Small orange "Updated" tag on a plan card that a later message changed. */
+/** Small orange "Updated" tag on a plan card that a later message changed. Dark orange text keeps it readable (WCAG AA). */
 @Composable
 private fun UpdatedTag() {
     val c = LocalSui.current
     Row(
-        Modifier.padding(bottom = SuiSpace.inner).clip(SuiShape.pill).background(c.brand.copy(alpha = 0.14f))
+        Modifier.padding(bottom = SuiSpace.inner).clip(SuiShape.pill).background(c.brandLighter)
             .padding(horizontal = 10.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Icon(Icons.Outlined.Autorenew, contentDescription = null, tint = c.brand, modifier = Modifier.size(14.dp))
+        Icon(Icons.Outlined.Autorenew, contentDescription = null, tint = c.brandDark, modifier = Modifier.size(14.dp))
         Text(
             stringResource(R.string.plan_updated),
             style = TextStyle(fontFamily = SuiType.family, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold),
-            color = c.brand,
+            color = c.brandDark,
         )
     }
 }
