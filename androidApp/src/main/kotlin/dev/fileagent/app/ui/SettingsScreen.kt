@@ -44,7 +44,6 @@ import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DeleteForever
@@ -167,14 +166,10 @@ internal fun SettingsScreen(
                             ListDivider()
                             SettingRow(stringResource(R.string.settings_model), s.modelName, icon = Icons.Outlined.Memory) { showKey = true }
                         }
-                        ListDivider()
+                        // File Agent AI's messages left are on the account card above, so no row here.
+                        if (s.provider != Provider.Hosted) ListDivider()
                         when (s.provider) {
-                            Provider.Hosted -> SettingRow(
-                                stringResource(R.string.settings_messages_left_label),
-                                if (account.state.hosted.signedUp) "${account.state.hosted.left}" else "",
-                                icon = Icons.Outlined.ChatBubbleOutline,
-                                chevron = false,
-                            )
+                            Provider.Hosted -> Unit
                             Provider.Local -> SettingRow(
                                 stringResource(R.string.model_file),
                                 when (ai.state.localModel.status) {
