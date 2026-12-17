@@ -223,20 +223,8 @@ internal fun SettingsAccountCard(account: AccountUi, provider: Provider) {
                     PlanBadge(stringResource(if (plus) R.string.settings_plus_badge else R.string.settings_free_badge))
                 }
             }
-            // Messages left for File Agent AI. Plus shows how much of the month is left.
-            if (hostedChat && h.signedUp) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(R.string.settings_messages_left, h.left),
-                        style = SuiType.body.copy(fontWeight = FontWeight.SemiBold),
-                        color = c.text,
-                    )
-                    if (plus && h.planMessages > 0) MessagesBar(h.monthlyLeft.toFloat() / h.planMessages)
-                }
-            } else if (h.signedIn && h.signedUp) {
-                // Chat runs on their own key (or the phone): show File Agent AI's count, labelled, as unused.
-                OwnKeyMessagesLeft(h, provider)
-            }
+            // File Agent AI's messages left: on File Agent AI (signed in or not), or labelled as unused on another AI.
+            if (h.signedUp && (hostedChat || h.signedIn)) FileAgentMessagesLeft(h, provider)
             when {
                 !h.signedIn -> PillButton(
                     stringResource(
@@ -288,13 +276,16 @@ private fun MessagesBar(fraction: Float) {
     }
 }
 
-/** File Agent AI's messages left while chat uses another AI: a tag, the count, a bar and a note that they're unused. */
+/**
+ * File Agent AI's messages left: a tag, the count, what it's out of, and a bar. While chat uses
+ * another AI a note says they aren't being used.
+ */
 @Composable
-internal fun OwnKeyMessagesLeft(h: HostedState, provider: Provider) {
+internal fun FileAgentMessagesLeft(h: HostedState, provider: Provider) {
     val c = LocalSui.current
     val plus = h.plan == HostedPlan.Plus
     val full = maxOf(if (plus) h.planMessages else FREE_MESSAGES, 1)
-    val left = if (plus) h.monthlyLeft else h.left
+    val topUps = !plus && h.packLeft > 0
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.clip(RoundedCornerShape(10.dp)).background(c.tile).padding(horizontal = 9.dp, vertical = 3.dp),
@@ -312,21 +303,27 @@ internal fun OwnKeyMessagesLeft(h: HostedState, provider: Provider) {
                 modifier = Modifier.weight(1f),
             )
             Text(
-                if (plus) stringResource(R.string.settings_of_month, full) else stringResource(R.string.settings_of_free, full),
+                when {
+                    plus -> stringResource(R.string.settings_of_month, full)
+                    topUps -> stringResource(R.string.settings_free_and_top_ups, full)
+                    else -> stringResource(R.string.settings_of_free, full)
+                },
                 style = SuiType.bodySm,
                 color = c.textSub,
             )
         }
-        MessagesBar(left.toFloat() / full)
-        Text(
-            when (provider) {
-                Provider.Local -> stringResource(R.string.settings_unused_on_phone)
-                Provider.Custom -> stringResource(R.string.settings_unused_own_key)
-                else -> stringResource(R.string.settings_unused_key, provider.label)
-            },
-            style = SuiType.bodySm,
-            color = c.textSub,
-        )
+        MessagesBar(if (plus) h.monthlyLeft.toFloat() / full else h.left.toFloat() / full)
+        if (provider != Provider.Hosted) {
+            Text(
+                when (provider) {
+                    Provider.Local -> stringResource(R.string.settings_unused_on_phone)
+                    Provider.Custom -> stringResource(R.string.settings_unused_own_key)
+                    else -> stringResource(R.string.settings_unused_key, provider.label)
+                },
+                style = SuiType.bodySm,
+                color = c.textSub,
+            )
+        }
     }
 }
 

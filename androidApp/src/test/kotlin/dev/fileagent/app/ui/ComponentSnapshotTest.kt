@@ -424,6 +424,22 @@ class ComponentSnapshotTest {
     }
 
     @Test
+    fun settingsAccountHostedTopUps() = snap("settings_account_hosted_top_ups") {
+        SettingsAccountCard(
+            AccountUi(AccountState(hosted = HostedState(signedUp = true, signedIn = true, email = "sam@gmail.com", monthlyLeft = 7, packLeft = 1360)), onIntent = {}),
+            Provider.Hosted,
+        )
+    }
+
+    @Test
+    fun settingsAccountHostedFreeDark() = snap("settings_account_hosted_free_dark", dark = true) {
+        SettingsAccountCard(
+            AccountUi(AccountState(hosted = HostedState(signedUp = true, signedIn = true, email = "sam@gmail.com", monthlyLeft = 8)), onIntent = {}),
+            Provider.Hosted,
+        )
+    }
+
+    @Test
     fun settingsAccountOwnKeyFree() = snap("settings_account_own_key_free") {
         SettingsAccountCard(
             AccountUi(AccountState(hosted = HostedState(signedUp = true, signedIn = true, email = "sam@gmail.com", monthlyLeft = 8)), onIntent = {}),
