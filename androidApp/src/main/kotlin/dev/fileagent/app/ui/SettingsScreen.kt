@@ -1,5 +1,8 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -135,8 +138,23 @@ internal fun SettingsScreen(
     BackHandler { chat.onIntent(ChatIntent.ShowSettings(false)) }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val floating = LocalGlass.current.on
+        val backdrop = rememberGlassBackdrop()
+        val density = LocalDensity.current
+        var topHeight by remember { mutableStateOf(0.dp) }
+        // Glass: frosted cards on a slightly greyer page, under a floating glass title bar.
+        val page = if (floating) frostedPage(c) else c.page
+        CompositionLocalProvider(LocalFrostedCards provides floating) {
+        Column(Modifier.fillMaxSize().background(page).safeDrawingPadding()) {
+            val bar: @Composable () -> Unit = {
+            Row(
+                if (floating) {
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).glassSurface(SuiShape.pill, 6.dp).padding(2.dp)
+                } else {
+                    Modifier.fillMaxWidth().padding(8.dp)
+                },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 IconButton(Icons.Outlined.ArrowBack, stringResource(R.string.settings_back)) { chat.onIntent(ChatIntent.ShowSettings(false)) }
                 Text(
                     stringResource(R.string.chat_settings),
@@ -145,8 +163,12 @@ internal fun SettingsScreen(
                     modifier = Modifier.padding(start = 4.dp),
                 )
             }
+            }
+            if (!floating) bar()
+            Box(Modifier.weight(1f)) {
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = SuiSpace.pad, vertical = 4.dp),
+                Modifier.fillMaxSize().glassSource(backdrop, page).verticalScroll(rememberScrollState())
+                    .padding(start = SuiSpace.pad, end = SuiSpace.pad, top = 4.dp + if (floating) topHeight else 0.dp, bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(SuiSpace.section),
             ) {
                 // Who you are and your plan, in one card.
@@ -321,6 +343,13 @@ internal fun SettingsScreen(
                 SettingsAccountSection(account) { confirmDelete = true }
                 Spacer(Modifier.height(SuiSpace.inner))
             }
+            if (floating) {
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { topHeight = with(density) { it.height.toDp() } }) {
+                    CompositionLocalProvider(LocalGlassBackdrop provides backdrop) { bar() }
+                }
+            }
+            }
+        }
         }
         // The Bin slides in over Settings from the right, and back out.
         AnimatedVisibility(showBin, enter = PushEnter, exit = PushExit) {

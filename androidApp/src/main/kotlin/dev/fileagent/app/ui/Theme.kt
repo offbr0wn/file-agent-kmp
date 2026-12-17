@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,7 +49,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -719,10 +719,7 @@ fun RoundRadio(on: Boolean) {
 @Composable
 fun ListCard(content: @Composable ColumnScope.() -> Unit) {
     val c = LocalSui.current
-    Column(
-        Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).border(1.dp, c.cardEdge, SuiShape.card),
-        content = content,
-    )
+    Column(Modifier.fillMaxWidth().cardSurface(c), content = content)
 }
 
 @Composable

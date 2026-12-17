@@ -108,3 +108,25 @@ internal fun Modifier.glassSurface(shape: Shape, elevation: Dp = 0.dp): Modifier
     }
     return lifted.clip(shape).background(fill).border(1.dp, edge, shape)
 }
+
+/** Settings in Glass: its cards turn frosted (milky glass with a bright edge) on a slightly greyer page. */
+val LocalFrostedCards = staticCompositionLocalOf { false }
+
+/** The page under frosted cards: a touch greyer than usual, so the milky cards stand out. */
+internal fun frostedPage(c: SuiColors): Color = if (c.page.luminance() < 0.5f) Color(0xFF0E0E0E) else Color(0xFFEBEBE9)
+
+/** A round card: solid with a hairline edge, or frosted glass where [LocalFrostedCards] is on. */
+@Composable
+internal fun Modifier.cardSurface(c: SuiColors): Modifier {
+    if (!LocalFrostedCards.current) return clip(SuiShape.card).background(c.card).border(1.dp, c.cardEdge, SuiShape.card)
+    val dark = c.page.luminance() < 0.5f
+    val easy = LocalGlass.current.easyRead
+    val fill = if (dark) Color.White.copy(alpha = if (easy) 0.1f else 0.07f) else Color.White.copy(alpha = if (easy) 0.85f else 0.62f)
+    // Light catches the top edge and fades towards the bottom.
+    val edge = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = if (dark) 0.22f else 1f),
+        1f to Color.White.copy(alpha = if (dark) 0.05f else 0.5f),
+    )
+    val shade = Color.Black.copy(alpha = 0.2f)
+    return shadow(4.dp, SuiShape.card, ambientColor = shade, spotColor = shade).clip(SuiShape.card).background(fill).border(1.dp, edge, SuiShape.card)
+}
