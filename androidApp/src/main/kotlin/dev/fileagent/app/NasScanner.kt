@@ -41,7 +41,8 @@ class NasScanner internal constructor(
     private val scanContext: CoroutineContext,
     private val ownAddress: () -> String?,
 ) {
-    constructor(context: Context) : this(context, Dispatchers.IO, ::wifiAddress)
+    // A wider IO view so the 254 port checks run in about two waves rather than four.
+    constructor(context: Context) : this(context, Dispatchers.IO.limitedParallelism(128), ::wifiAddress)
 
     private val _found = MutableStateFlow<List<FoundNas>>(emptyList())
     val found: StateFlow<List<FoundNas>> = _found
@@ -52,11 +53,15 @@ class NasScanner internal constructor(
     private var listener: NsdManager.DiscoveryListener? = null
     private val resolving = kotlinx.coroutines.sync.Mutex()
 
-    /** Searches once, for about 12 seconds. Starting again after that searches afresh. */
+    /**
+     * Searches once. Ends as soon as the answers are in: about 3 seconds when a drive is found,
+     * at most 8 seconds when nothing answers. Starting again after that searches afresh.
+     */
     fun start() {
         if (_scanning.value) return
         stop()
         val s = CoroutineScope(SupervisorJob() + scanContext).also { scope = it }
+        startedAt = System.currentTimeMillis()
         _found.value = emptyList()
         announced.clear()
         probed.clear()
@@ -64,18 +69,25 @@ class NasScanner internal constructor(
         router = gateway()
         _scanning.value = true
         startNsd(s)
-        s.launch { probeSubnet() }
-        // Give announcements a few seconds before falling back to the port scan.
+        val probe = s.launch { probeSubnet(s) }
+        // Give announcements a moment before falling back to the port scan.
         s.launch {
-            delay(4_000)
+            delay(SHOW_PROBED_MS)
             showProbed = true
             publish()
         }
         s.launch {
-            delay(12_000)
+            // Drives answer within a second or two. Waiting the full time after one has shown up
+            // only kept the spinner going, so finish once the port scan is done and something is
+            // listed, leaving announcements a short head start to replace plain port answers.
+            withTimeoutOrNull(MAX_SCAN_MS) {
+                probe.join()
+                delay((MIN_SCAN_MS - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0))
+                while (_found.value.isEmpty()) delay(250)
+            }
             _scanning.value = false
-            // Drives answer within seconds. Listening on after that only keeps the Wi-Fi radio
-            // awake, even with the app in the background, so stop once the scan is over.
+            // Listening on after that only keeps the Wi-Fi radio awake, even with the app in the
+            // background, so stop once the scan is over.
             stopNsd()
         }
     }
@@ -101,6 +113,8 @@ class NasScanner internal constructor(
     @Volatile private var router: String? = null
 
     @Volatile private var showProbed = false
+
+    @Volatile private var startedAt = 0L
 
     /**
      * NAS boxes (Synology, UGREEN, QNAP, TrueNAS...) announce themselves on the Wi-Fi, so when any
@@ -143,7 +157,7 @@ class NasScanner internal constructor(
 
     @Suppress("DEPRECATION")
     private suspend fun resolve(manager: NsdManager, info: NsdServiceInfo) {
-        val host = withTimeoutOrNull(5_000) {
+        val host = withTimeoutOrNull(RESOLVE_MS) {
             kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
                 manager.resolveService(
                     info,
@@ -168,8 +182,8 @@ class NasScanner internal constructor(
         return all.firstOrNull { it is java.net.Inet4Address }?.hostAddress
     }
 
-    /** Checks every address on the phone's /24 for an open SMB port. Quick: 200 ms each, in parallel. */
-    private suspend fun probeSubnet() {
+    /** Checks every address on the phone's /24 for an open SMB port. Quick: 250 ms each, in parallel. Names are looked up after. */
+    private suspend fun probeSubnet(scan: CoroutineScope) {
         val mine = ownAddress() ?: return
         val prefix = mine.substringBeforeLast('.')
         // The probes are children of this scan, so stop() cancels them. Reading the `scope` field
@@ -187,8 +201,16 @@ class NasScanner internal constructor(
                         }
                     }.getOrDefault(false)
                     if (open) {
-                        probed[ip] = netbiosName(ip) ?: ip
+                        // List it straight away by address, then swap in its name. Looking the name
+                        // up first held every drive back by up to several seconds.
+                        probed[ip] = ip
                         publish()
+                        scan.launch {
+                            netbiosName(ip)?.let {
+                                probed[ip] = it
+                                publish()
+                            }
+                        }
                     }
                 }
             }
@@ -208,6 +230,11 @@ class NasScanner internal constructor(
     }.getOrNull()
 
     companion object {
+        private const val SHOW_PROBED_MS = 1_500L
+        private const val MIN_SCAN_MS = 3_000L
+        private const val MAX_SCAN_MS = 8_000L
+        private const val RESOLVE_MS = 2_500L
+
         /**
          * Signs in to a NAS and lists its shares.
          * Sign-in errors come back as a short reason. If sign-in works but the NAS
