@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -64,7 +65,7 @@ internal fun Modifier.glassSurface(shape: Shape, elevation: Dp = 0.dp): Modifier
         val lifted = if (elevation > 0.dp) shadow(elevation, shape, clip = false) else this
         return lifted.clip(shape).background(c.card).border(1.dp, c.stroke, shape)
     }
-    val dark = c == SuiDark
+    val dark = c.page.luminance() < 0.5f
     val backdrop = LocalGlassBackdrop.current
     if (backdrop != null && canBlur) {
         val fill = when {

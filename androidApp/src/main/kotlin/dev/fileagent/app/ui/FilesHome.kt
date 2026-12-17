@@ -78,9 +78,11 @@ internal fun FilesHome(
     onView: (String) -> Unit,
     localFile: (String) -> java.io.File?,
     onChooseFolders: () -> Unit = {},
+    /** Room at the top for a top bar floating over the page (Glass). */
+    top: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val c = LocalSui.current
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(top = top)) {
         SearchBox(s.query, onIntent)
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = SuiSpace.page, vertical = 8.dp),
