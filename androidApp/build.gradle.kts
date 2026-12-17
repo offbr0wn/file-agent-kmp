@@ -15,7 +15,7 @@ fun envOrProperty(env: String, property: String): String =
 android {
     namespace = "dev.fileagent.app"
     compileSdk {
-        version = release(37) { minorApiLevel = 1 }
+        version = release(37) { minorApiLevel = 2 }
     }
     defaultConfig {
         // Sign in with Google: the Web client ID from Google Cloud (not a secret). Empty = sign-in off.
