@@ -1,6 +1,7 @@
 package dev.fileagent.app
 
 import android.content.Context
+import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import com.hierynomus.mserref.NtStatus
@@ -41,8 +42,7 @@ class NasScanner internal constructor(
     private val scanContext: CoroutineContext,
     private val ownAddress: () -> String?,
 ) {
-    // A wider IO view so the 254 port checks run in about two waves rather than four.
-    constructor(context: Context) : this(context, Dispatchers.IO.limitedParallelism(128), ::wifiAddress)
+    constructor(context: Context) : this(context, Dispatchers.IO, { wifiAddress(context) })
 
     private val _found = MutableStateFlow<List<FoundNas>>(emptyList())
     val found: StateFlow<List<FoundNas>> = _found
@@ -54,8 +54,9 @@ class NasScanner internal constructor(
     private val resolving = kotlinx.coroutines.sync.Mutex()
 
     /**
-     * Searches once. Ends as soon as the answers are in: about 3 seconds when a drive is found,
-     * at most 8 seconds when nothing answers. Starting again after that searches afresh.
+     * Searches once, for up to 12 seconds. Drives are listed as soon as they answer; the search
+     * ends early (after about 3 seconds) only once a NAS has announced itself. Starting again
+     * after that searches afresh.
      */
     fun start() {
         if (_scanning.value) return
@@ -77,13 +78,13 @@ class NasScanner internal constructor(
             publish()
         }
         s.launch {
-            // Drives answer within a second or two. Waiting the full time after one has shown up
-            // only kept the spinner going, so finish once the port scan is done and something is
-            // listed, leaving announcements a short head start to replace plain port answers.
+            // Finish early only once a NAS has announced itself. A port-scan answer may be a PC
+            // or a TV, and stopping on that cut off the NAS's own announcement,
+            // which can take several seconds to arrive and resolve.
             withTimeoutOrNull(MAX_SCAN_MS) {
                 probe.join()
                 delay((MIN_SCAN_MS - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0))
-                while (_found.value.isEmpty()) delay(250)
+                while (announced.isEmpty()) delay(250)
             }
             _scanning.value = false
             // Listening on after that only keeps the Wi-Fi radio awake, even with the app in the
@@ -182,9 +183,18 @@ class NasScanner internal constructor(
         return all.firstOrNull { it is java.net.Inet4Address }?.hostAddress
     }
 
-    /** Checks every address on the phone's /24 for an open SMB port. Quick: 250 ms each, in parallel. Names are looked up after. */
+    /**
+     * Checks every address on the phone's /24 for an open SMB port: 250 ms each, in parallel. If
+     * nothing answers that quickly (a busy Wi-Fi, or a NAS waking its disks), checks again with
+     * more patience. Names are looked up after.
+     */
     private suspend fun probeSubnet(scan: CoroutineScope) {
         val mine = ownAddress() ?: return
+        probePass(scan, mine, 250)
+        if (probed.isEmpty() && announced.isEmpty()) probePass(scan, mine, 900)
+    }
+
+    private suspend fun probePass(scan: CoroutineScope, mine: String, timeoutMs: Int) {
         val prefix = mine.substringBeforeLast('.')
         // The probes are children of this scan, so stop() cancels them. Reading the `scope` field
         // here instead crashed the app when the scan was stopped (leaving the Files home, e.g. via
@@ -193,10 +203,10 @@ class NasScanner internal constructor(
             for (n in 1..254) {
                 val ip = "$prefix.$n"
                 launch {
-                    if (ip == mine || ip == router) return@launch
+                    if (ip == mine || ip == router || ip in probed) return@launch
                     val open = runCatching {
                         Socket().use {
-                            it.connect(InetSocketAddress(ip, 445), 250)
+                            it.connect(InetSocketAddress(ip, 445), timeoutMs)
                             true
                         }
                     }.getOrDefault(false)
@@ -232,8 +242,8 @@ class NasScanner internal constructor(
     companion object {
         private const val SHOW_PROBED_MS = 1_500L
         private const val MIN_SCAN_MS = 3_000L
-        private const val MAX_SCAN_MS = 8_000L
-        private const val RESOLVE_MS = 2_500L
+        private const val MAX_SCAN_MS = 12_000L
+        private const val RESOLVE_MS = 5_000L
 
         /**
          * Signs in to a NAS and lists its shares.
@@ -334,8 +344,29 @@ private fun serverNameOf(conn: Any): String? = runCatching {
     (ctx.javaClass.methods.firstOrNull { it.name == "getNetBiosName" }?.invoke(ctx) as? String)?.takeIf { it.isNotBlank() }
 }.getOrNull()
 
-/** The phone's own address on the Wi-Fi. */
-private fun wifiAddress(): String? = runCatching {
+/**
+ * The phone's own address on the Wi-Fi. Asks for the Wi-Fi (or Ethernet) network itself first:
+ * the first private address on any interface can belong to a VPN or hotspot, and then the wrong
+ * network was searched.
+ */
+private fun wifiAddress(context: Context): String? = lanAddress(context) ?: anyLocalAddress()
+
+private fun lanAddress(context: Context): String? = runCatching {
+    val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+    @Suppress("DEPRECATION")
+    cm.allNetworks.asSequence()
+        .filter { n ->
+            val caps = cm.getNetworkCapabilities(n) ?: return@filter false
+            val lan = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            lan && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        }
+        .flatMap { cm.getLinkProperties(it)?.linkAddresses.orEmpty().asSequence() }
+        .map { it.address }
+        .firstOrNull { it is java.net.Inet4Address && it.isSiteLocalAddress }
+        ?.hostAddress
+}.getOrNull()
+
+private fun anyLocalAddress(): String? = runCatching {
     java.net.NetworkInterface.getNetworkInterfaces().toList()
         .filter { it.isUp && !it.isLoopback }
         .flatMap { it.inetAddresses.toList() }
