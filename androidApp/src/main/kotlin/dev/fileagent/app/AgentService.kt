@@ -157,6 +157,9 @@ class AgentRunner(
             }.getOrNull()
         }
         sentPlaces = places
+        // A plan shown without the AI (Quick sort, Free up space, Bin picked) becomes the AI's own,
+        // so a question about it doesn't end with no plan and close the card.
+        val waiting = _state.value.plan
         _state.update {
             it.copy(
                 busy = true,
@@ -171,11 +174,9 @@ class AgentRunner(
         scope.launch {
             runCatching {
                 if (existing == null) {
-                    val s = agent.newSession(prompt, pictures)
-                    session = s
-                    agent.run(s, ::onEvent)
+                    newRun(agent, prompt, pictures, waiting)
                 } else {
-                    agent.followUp(existing, prompt, ::onEvent, pictures)
+                    agent.followUp(existing, withPlan(FileAgent.adoptPlan(existing, waiting), prompt), ::onEvent, pictures)
                 }
             }.recoverCatching { err ->
                 // An old chat history can stop working after a model or provider change
@@ -188,9 +189,7 @@ class AgentRunner(
                             ChatItem(ChatKind.Activity, "", ChatStatus.Running),
                     )
                 }
-                val s = agent.newSession(prompt, pictures)
-                session = s
-                agent.run(s, ::onEvent)
+                newRun(agent, prompt, pictures, waiting)
             }.onSuccess { plan -> finish(plan) }
                 .onFailure { err ->
                     val msg = errorText(err)
@@ -206,6 +205,16 @@ class AgentRunner(
         }
         return true
     }
+
+    /** Starts the AI's memory of this chat afresh, holding any [waiting] plan as its own. */
+    private suspend fun newRun(agent: FileAgent, prompt: String, pictures: List<FileAgent.ImageInput>, waiting: Plan?): Plan {
+        val s = agent.newSession(withPlan(FileAgent.planNote(waiting), prompt), pictures)
+        FileAgent.adoptPlan(s, waiting)
+        session = s
+        return agent.run(s, ::onEvent)
+    }
+
+    private fun withPlan(note: String, prompt: String) = if (note.isEmpty()) prompt else "$note\n$prompt"
 
     private fun onEvent(e: AgentEvent) {
         if (e is AgentEvent.OpenFolder) _folderRequests.tryEmit(e.path)
@@ -324,9 +333,18 @@ class AgentRunner(
     fun showQuickPlan(request: String, plan: Plan, tidy: String? = null) {
         if (_state.value.busy) return
         val id = _state.value.chatId ?: store.newId()
+        val shown = plan.takeIf { p -> p.actions.any { it !is dev.fileagent.agent.PlannedAction.Mkdir } }
         _state.update { st ->
-            val items = st.items + ChatItem(ChatKind.User, request) +
-                if (plan.actions.any { it !is dev.fileagent.agent.PlannedAction.Mkdir }) {
+            // A new plan replaces one still waiting, so the older card closes instead of staying
+            // open. "Already tidy" (no plan) leaves a waiting plan as it is.
+            val old = st.items.indexOfLast { it.kind == ChatKind.Plan && it.status == ChatStatus.Pending }
+            val before = if (shown == null || old < 0) {
+                st.items
+            } else {
+                st.items.toMutableList().also { it[old] = it[old].copy(status = ChatStatus.Discarded) }
+            }
+            val items = before + ChatItem(ChatKind.User, request) +
+                if (shown != null) {
                     ChatItem(ChatKind.Plan, plan.summary, ChatStatus.Pending)
                 } else {
                     ChatItem(ChatKind.Assistant, tidy ?: "Already tidy. Nothing to sort.")
@@ -335,7 +353,7 @@ class AgentRunner(
                 chatId = id,
                 title = if (st.items.isEmpty()) request else st.title,
                 items = items,
-                plan = plan.takeIf { p -> p.actions.any { it !is dev.fileagent.agent.PlannedAction.Mkdir } },
+                plan = shown ?: st.plan,
                 error = null,
             )
         }
