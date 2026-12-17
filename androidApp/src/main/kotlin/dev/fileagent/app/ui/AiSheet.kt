@@ -122,7 +122,7 @@ internal fun KeySheet(ai: AiUi, account: AccountUi, start: Provider? = null, onC
         if (provider == Provider.Custom && baseUrl.isNotBlank()) ai.onIntent(AiIntent.SetCustomBaseUrl(baseUrl))
         onClose()
     }
-    ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
+    AppSheet(onDismissRequest = dismiss, sheetState = sheet, containerColor = c.card) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = SuiSpace.page + 4.dp).padding(bottom = SuiSpace.section),

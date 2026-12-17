@@ -58,7 +58,7 @@ internal fun Modifier.glassSource(backdrop: LayerBackdrop?, page: Color): Modifi
  * it is frosted: see-through colour with a bright top edge, no blur.
  */
 @Composable
-internal fun Modifier.glassSurface(shape: Shape, elevation: Dp = 0.dp): Modifier {
+internal fun Modifier.glassSurface(shape: Shape, elevation: Dp = 0.dp, fillAlpha: Float? = null): Modifier {
     val c = LocalSui.current
     val glass = LocalGlass.current
     if (!glass.on) {
@@ -68,9 +68,10 @@ internal fun Modifier.glassSurface(shape: Shape, elevation: Dp = 0.dp): Modifier
     val dark = c.page.luminance() < 0.5f
     val backdrop = LocalGlassBackdrop.current
     if (backdrop != null && canBlur) {
+        val clear = fillAlpha ?: if (dark) 0.35f else 0.4f
         val fill = when {
-            dark -> Color(0xFF1E1E1E).copy(alpha = if (glass.easyRead) 0.8f else 0.35f)
-            else -> Color.White.copy(alpha = if (glass.easyRead) 0.8f else 0.4f)
+            dark -> Color(0xFF1E1E1E).copy(alpha = if (glass.easyRead) maxOf(0.8f, clear) else clear)
+            else -> Color.White.copy(alpha = if (glass.easyRead) maxOf(0.8f, clear) else clear)
         }
         return drawBackdrop(
             backdrop = backdrop,

@@ -51,7 +51,7 @@ internal fun StyleSheet(
 ) {
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
+    AppSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card) {
         StylePicker(
             selected,
             easyRead,

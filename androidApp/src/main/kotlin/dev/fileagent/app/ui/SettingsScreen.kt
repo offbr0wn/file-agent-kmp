@@ -738,7 +738,7 @@ private fun MemorySheet(chat: ChatUi, s: ChatState, onClose: () -> Unit) {
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var fact by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
+    AppSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = SuiSpace.page + 4.dp).padding(bottom = SuiSpace.section),

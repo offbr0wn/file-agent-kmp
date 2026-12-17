@@ -42,7 +42,7 @@ import dev.fileagent.rules.RuleSorter
 internal fun AutoTidySheet(tidy: AutoTidyUi, onClose: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val c = LocalSui.current
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.page, shape = SheetShape) {
+    AppSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.page) {
         AutoTidyPanel(tidy, Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = SuiSpace.section))
     }
 }
