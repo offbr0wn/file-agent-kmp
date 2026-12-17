@@ -83,7 +83,7 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
 
     DisposableEffect(Unit) { onDispose { nasUi.onIntent(NasIntent.StopScan) } }
 
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
+    AppSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = SuiSpace.page + 4.dp).padding(bottom = SuiSpace.section),
@@ -378,7 +378,7 @@ internal fun NasConnectSheet(
         onClose()
     }
 
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
+    AppSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = SuiSpace.page + 4.dp).padding(bottom = SuiSpace.section),

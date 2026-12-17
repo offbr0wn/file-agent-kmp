@@ -345,7 +345,7 @@ private fun PlanBadge(label: String) {
 internal fun CloudBackupSheet(account: AccountUi, onTurnOff: () -> Unit, onDeleteBackup: () -> Unit, onClose: () -> Unit) {
     val c = LocalSui.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card, shape = SheetShape) {
+    AppSheet(onDismissRequest = onClose, sheetState = sheet, containerColor = c.card) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             CloudBackupSection(account, onTurnOff, onDeleteBackup)
         }

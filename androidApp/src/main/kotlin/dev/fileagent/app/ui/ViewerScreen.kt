@@ -19,6 +19,13 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -146,74 +153,118 @@ private fun openWith(context: android.content.Context, file: File) {
 fun ViewerScreen(v: Viewing, onIntent: (ViewerIntent) -> Unit, mediaSource: (String) -> MediaDataSource?) {
     val c = LocalSui.current
     BackHandler { onIntent(ViewerIntent.Close) }
-    Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIcon(Icons.Outlined.Close, stringResource(R.string.settings_close)) { onIntent(ViewerIntent.Close) }
-            Text(
-                v.name,
-                style = SuiType.label,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            )
-            v.file?.let { f ->
-                RoundIcon(Icons.Outlined.OpenInNew, stringResource(R.string.viewer_open_in_another_app)) {
-                    onIntent(ViewerIntent.OpenWith(f))
+    val glass = LocalGlass.current.on
+    // Glass: the photo fills the screen and the top bar floats over it as a dark glass capsule.
+    // Tapping the picture hides the bar, and shows it again.
+    var barShown by remember(v.path) { mutableStateOf(true) }
+    val topBar: @Composable () -> Unit = {
+        // Read inside, so the glass takes the viewer's dark colours.
+        val barModifier = if (glass) {
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).glassSurface(SuiShape.pill, 8.dp).padding(horizontal = 2.dp, vertical = 2.dp)
+        } else {
+            Modifier.fillMaxWidth().padding(8.dp)
+        }
+            Row(barModifier, verticalAlignment = Alignment.CenterVertically) {
+                RoundIcon(Icons.Outlined.Close, stringResource(R.string.settings_close)) { onIntent(ViewerIntent.Close) }
+                Text(
+                    v.name,
+                    style = SuiType.label,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+                v.file?.let { f ->
+                    RoundIcon(Icons.Outlined.OpenInNew, stringResource(R.string.viewer_open_in_another_app)) {
+                        onIntent(ViewerIntent.OpenWith(f))
+                    }
+                }
+            }
+
+    }
+    val fromApp: @Composable () -> Unit = {
+            // Opened from another app: say so, with its size.
+            v.external?.let { ext ->
+                Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+                    Row(
+                        Modifier.clip(SuiShape.pill).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Info, null, tint = ViewerSoftWhite, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            ext.size?.let { stringResource(R.string.viewer_from_another_app_size, sizeLabel(it)) }
+                                ?: stringResource(R.string.viewer_from_another_app),
+                            style = SuiType.labelSm,
+                            color = ViewerSoftWhite,
+                        )
+                    }
+                }
+            }
+
+    }
+    val content: @Composable () -> Unit = {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val file = v.file
+                when {
+                    v.failed -> Text(
+                        v.error ?: stringResource(R.string.viewer_can_t_open_this_file),
+                        style = SuiType.body, color = Color.White, modifier = Modifier.padding(SuiSpace.section))
+                    v.loading -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
+                    ) {
+                        CircularProgressIndicator(color = c.brand)
+                        Text(
+                            v.percent?.let { stringResource(R.string.viewer_loading_percent, it) } ?: stringResource(R.string.viewer_loading),
+                            style = SuiType.label, color = Color.White)
+                    }
+                    v.kind == MediaKind.Video || v.kind == MediaKind.Audio -> MediaView(v, mediaSource)
+                    file == null -> Text(stringResource(R.string.viewer_can_t_open_this_file), style = SuiType.body, color = Color.White)
+                    v.kind == MediaKind.Image -> PhotoView(file)
+                    v.kind == MediaKind.Text -> TextView(file)
+                    v.kind == MediaKind.Pdf -> PdfView(file)
+                    else -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(SuiSpace.pad),
+                    ) {
+                        Icon(iconForExtension(file.extension), null, tint = Color.White, modifier = Modifier.size(56.dp))
+                        Text(stringResource(R.string.viewer_no_preview_for_this_type), style = SuiType.body, color = Color.White)
+                        PillButton(stringResource(R.string.viewer_open_in_another_app), {
+                            onIntent(ViewerIntent.OpenWith(file))
+                        }, icon = Icons.Outlined.OpenInNew, primary = true)
+                    }
+                }
+            }
+
+    }
+    if (!glass) {
+        Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
+            topBar()
+            fromApp()
+            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+            if (v.external != null) ExternalBar(v, onIntent)
+        }
+        return
+    }
+    val backdrop = rememberGlassBackdrop()
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+            Box(
+                Modifier.weight(1f).fillMaxWidth().glassSource(backdrop, Color.Black)
+                    .pointerInput(v.path) { detectTapGestures { barShown = !barShown } },
+            ) { content() }
+            if (v.external != null) ExternalBar(v, onIntent)
+        }
+        AnimatedVisibility(barShown, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(SuiMotion.FADE)), exit = fadeOut(tween(SuiMotion.FADE))) {
+            // The viewer is always dark, so its glass is the dark kind in either theme.
+            CompositionLocalProvider(LocalSui provides SuiDark, LocalGlassBackdrop provides backdrop) {
+                Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+                    topBar()
+                    fromApp()
                 }
             }
         }
-        // Opened from another app: say so, with its size.
-        v.external?.let { ext ->
-            Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
-                Row(
-                    Modifier.clip(SuiShape.pill).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Outlined.Info, null, tint = ViewerSoftWhite, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        ext.size?.let { stringResource(R.string.viewer_from_another_app_size, sizeLabel(it)) }
-                            ?: stringResource(R.string.viewer_from_another_app),
-                        style = SuiType.labelSm,
-                        color = ViewerSoftWhite,
-                    )
-                }
-            }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val file = v.file
-            when {
-                v.failed -> Text(
-                    v.error ?: stringResource(R.string.viewer_can_t_open_this_file),
-                    style = SuiType.body, color = Color.White, modifier = Modifier.padding(SuiSpace.section))
-                v.loading -> Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
-                ) {
-                    CircularProgressIndicator(color = c.brand)
-                    Text(
-                        v.percent?.let { stringResource(R.string.viewer_loading_percent, it) } ?: stringResource(R.string.viewer_loading),
-                        style = SuiType.label, color = Color.White)
-                }
-                v.kind == MediaKind.Video || v.kind == MediaKind.Audio -> MediaView(v, mediaSource)
-                file == null -> Text(stringResource(R.string.viewer_can_t_open_this_file), style = SuiType.body, color = Color.White)
-                v.kind == MediaKind.Image -> PhotoView(file)
-                v.kind == MediaKind.Text -> TextView(file)
-                v.kind == MediaKind.Pdf -> PdfView(file)
-                else -> Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(SuiSpace.pad),
-                ) {
-                    Icon(iconForExtension(file.extension), null, tint = Color.White, modifier = Modifier.size(56.dp))
-                    Text(stringResource(R.string.viewer_no_preview_for_this_type), style = SuiType.body, color = Color.White)
-                    PillButton(stringResource(R.string.viewer_open_in_another_app), {
-                        onIntent(ViewerIntent.OpenWith(file))
-                    }, icon = Icons.Outlined.OpenInNew, primary = true)
-                }
-            }
-        }
-        if (v.external != null) ExternalBar(v, onIntent)
     }
 }
 

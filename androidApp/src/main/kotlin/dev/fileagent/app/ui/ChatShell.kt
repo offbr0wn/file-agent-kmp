@@ -179,13 +179,21 @@ internal fun ChatShell(
         if (s.chatPlaces.isEmpty()) showFolders = true else chat.onIntent(ChatIntent.FreeUpSpace(kinds))
     }
 
+    // Glass: the side menu is a glass card floating over the chat, with a gap all around.
+    val menuBackdrop = rememberGlassBackdrop()
+    val menuShape = RoundedCornerShape(30.dp)
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
+            CompositionLocalProvider(LocalGlassBackdrop provides menuBackdrop) {
             ModalDrawerSheet(
-                drawerContainerColor = c.sidebar,
-                drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
-                modifier = Modifier.width(300.dp),
+                drawerContainerColor = if (glass.on) Color.Transparent else c.sidebar,
+                drawerShape = if (glass.on) menuShape else RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+                modifier = if (glass.on) {
+                    Modifier.width(300.dp).padding(10.dp).glassSurface(menuShape, 8.dp, fillAlpha = 0.6f)
+                } else {
+                    Modifier.width(300.dp)
+                },
             ) {
                 Sidebar(
                     s,
@@ -209,12 +217,13 @@ internal fun ChatShell(
                     },
                 )
             }
+            }
         },
     ) {
         // The chat runs to the very bottom edge (under the gesture bar); only the top bar and the
         // message box keep clear of the system bars and the keyboard.
         Column(
-            Modifier.fillMaxSize().background(c.page)
+            Modifier.fillMaxSize().then(if (menuBackdrop != null) Modifier.glassSource(menuBackdrop, c.page) else Modifier.background(c.page))
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
             val topBar: @Composable () -> Unit = {
