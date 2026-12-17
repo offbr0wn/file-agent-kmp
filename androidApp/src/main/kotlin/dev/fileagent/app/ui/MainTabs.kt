@@ -114,10 +114,7 @@ internal fun MainTabsBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
         Box(
             Modifier
                 .tabsMorph()
-                .shadow(8.dp, SuiShape.pill, clip = false)
-                .clip(SuiShape.pill)
-                .background(c.card)
-                .border(1.dp, c.stroke, SuiShape.pill)
+                .glassSurface(SuiShape.pill, 8.dp)
                 .padding(8.dp),
         ) {
             Box(Modifier.offset { IntOffset(slide.roundToPx(), 0) }.width(TabWidth).height(48.dp).clip(SuiShape.pill).background(c.brandLighter))
@@ -156,10 +153,7 @@ fun MainTabsButton(onFiles: () -> Unit) {
         Modifier
             .tabsMorph()
             .size(56.dp)
-            .shadow(8.dp, CircleShape, clip = false)
-            .clip(CircleShape)
-            .background(c.card)
-            .border(1.dp, c.stroke, CircleShape)
+            .glassSurface(CircleShape, 8.dp)
             .clickable(role = Role.Tab, onClickLabel = label, onClick = onFiles)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

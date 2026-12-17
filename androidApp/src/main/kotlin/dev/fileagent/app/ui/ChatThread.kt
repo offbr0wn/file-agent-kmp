@@ -111,6 +111,8 @@ internal fun Thread(
     speak: ((String) -> Unit)?,
     /** Room under the last message for the message box floating over the chat. */
     bottom: Dp = 0.dp,
+    /** Room above the first message for a top bar floating over the chat (Glass). */
+    top: Dp = 0.dp,
 ) {
     val list = rememberLazyListState()
     val pendingIndex = s.items.indexOfLast { it.kind == ChatKind.Plan && it.status == ChatStatus.Pending }
@@ -150,7 +152,7 @@ internal fun Thread(
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = SuiSpace.inner, bottom = SuiSpace.inner + bottom),
+        contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = SuiSpace.inner + top, bottom = SuiSpace.inner + bottom),
         verticalArrangement = Arrangement.spacedBy(SuiSpace.pad),
     ) {
         val replyAt = layout.replyAt

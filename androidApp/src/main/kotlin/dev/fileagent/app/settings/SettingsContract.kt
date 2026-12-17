@@ -1,6 +1,7 @@
 package dev.fileagent.app.settings
 
 import dev.fileagent.app.AppFont
+import dev.fileagent.app.AppStyle
 import dev.fileagent.app.ReplyStyle
 import dev.fileagent.app.ThemeMode
 
@@ -10,6 +11,10 @@ data class SettingsState(
     val theme: ThemeMode = ThemeMode.System,
     /** The font for all text. */
     val font: AppFont = AppFont.Original,
+    /** Classic or Glass (beta). */
+    val style: AppStyle = AppStyle.Classic,
+    /** Glass: less see-through. */
+    val glassEasyRead: Boolean = false,
 
     /** Reading size multiplier. */
     val textScale: Float = 1f,
@@ -27,6 +32,10 @@ sealed interface SettingsIntent {
     data class SetTheme(val theme: ThemeMode) : SettingsIntent
 
     data class SetFont(val font: AppFont) : SettingsIntent
+
+    data class SetStyle(val style: AppStyle) : SettingsIntent
+
+    data class SetGlassEasyRead(val on: Boolean) : SettingsIntent
 
     data class SetTextScale(val scale: Float) : SettingsIntent
 

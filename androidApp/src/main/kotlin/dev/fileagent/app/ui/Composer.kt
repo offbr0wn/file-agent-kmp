@@ -195,7 +195,7 @@ internal fun Composer(
                 Spacer(Modifier.width(8.dp))
             }
             Column(
-                Modifier.weight(1f).clip(shape).background(c.card).border(1.dp, c.stroke, shape)
+                Modifier.weight(1f).glassSurface(shape)
                     .padding(8.dp),
             ) {
                 if (sharing) SharedTray(s.shared, onClearShared)

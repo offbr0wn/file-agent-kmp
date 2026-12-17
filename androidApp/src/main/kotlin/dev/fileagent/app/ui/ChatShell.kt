@@ -73,6 +73,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -131,6 +132,7 @@ internal fun ChatShell(
     onTabsShown: (Boolean) -> Unit = {},
 ) {
     val c = LocalSui.current
+    val glass = LocalGlass.current
     val drawer = rememberDrawerState(DrawerValue.Closed)
     // Counts chats opened from the side menu, so the chat pane knows to play the switch.
     var opened by remember { mutableIntStateOf(0) }
@@ -215,7 +217,8 @@ internal fun ChatShell(
             Modifier.fillMaxSize().background(c.page)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
-            TopBar(
+            val topBar: @Composable () -> Unit = {
+                TopBar(
                 title = if (s.items.isEmpty()) "" else s.title,
                 onMenu = { scope.launch { drawer.open() } },
                 onHome = ::goHome.takeIf { canGoHome },
@@ -226,7 +229,13 @@ internal fun ChatShell(
                 } else {
                     null
                 },
-            )
+                )
+            }
+            // Glass: the top bar floats over the chat too, so it scrolls on under both bars.
+            if (!glass.on) topBar()
+            val backdrop = rememberGlassBackdrop()
+            var topHeight by remember { mutableStateOf(0.dp) }
+            val top = if (glass.on) topHeight else 0.dp
             // The message box floats over the chat, which scrolls on behind it, under a soft fade.
             val density = LocalDensity.current
             var composerHeight by remember { mutableStateOf(0.dp) }
@@ -244,7 +253,7 @@ internal fun ChatShell(
                     targetState = pane,
                     transitionSpec = { chatPaneTransition(initialState, targetState, rise) },
                     label = "chatPane",
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().glassSource(backdrop, c.page),
                 ) { shown ->
                     // The pane on its way out keeps the state it last showed, so the chat lifting away
                     // still shows its own messages, not the one replacing it.
@@ -253,8 +262,8 @@ internal fun ChatShell(
                     if (transition.targetState == EnterExitState.Visible) kept[0] = latest
                     val ps = kept[0]
                     when (shown) {
-                        ChatPane.SharedAsk -> SharedAsk(chat, ps, bottom = composerHeight)
-                        ChatPane.SharedIntro -> SharedIntro(ps, bottom = composerHeight)
+                        ChatPane.SharedAsk -> SharedAsk(chat, ps, bottom = composerHeight, top = top)
+                        ChatPane.SharedIntro -> SharedIntro(ps, bottom = composerHeight, top = top)
                         ChatPane.Home -> Home(
                             chat,
                             ps,
@@ -264,17 +273,26 @@ internal fun ChatShell(
                             onFolders = { showFolders = true },
                             onSpace = ::space,
                             bottom = composerHeight,
+                            top = top,
                         )
-                        is ChatPane.Thread -> Thread(chat, ps, account, settings, speak, bottom = composerHeight)
+                        is ChatPane.Thread -> Thread(chat, ps, account, settings, speak, bottom = composerHeight, top = top)
                     }
+                }
+                if (glass.on) {
+                    Box(
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                            .onSizeChanged { topHeight = with(density) { it.height.toDp() } },
+                    ) { CompositionLocalProvider(LocalGlassBackdrop provides backdrop) { topBar() } }
                 }
                 // A light fade under the box: the chat stays visible as it scrolls behind it.
                 Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                         .onSizeChanged { composerHeight = with(density) { it.height.toDp() } }
-                        .background(Brush.verticalGradient(0f to c.page.copy(alpha = 0f), 1f to c.page.copy(alpha = 0.7f)))
+                        // Glass shows the chat through the box itself, so it needs no fade.
+                        .then(if (glass.on) Modifier else Modifier.background(Brush.verticalGradient(0f to c.page.copy(alpha = 0f), 1f to c.page.copy(alpha = 0.7f))))
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
                 ) {
+                    CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
                     Composer(
                         s = s,
                         placeholder = stringResource(if (s.plan != null) R.string.chat_ask_about_this_plan else R.string.chat_ask_file_agent),
@@ -287,6 +305,7 @@ internal fun ChatShell(
                         leading = { MainTabsButton { chat.onIntent(ChatIntent.ShowFiles(true)) } },
                         onClearShared = { chat.onIntent(ChatIntent.ClearShared) },
                     )
+                    }
                 }
             }
             // The floating pill is for Files; the chat has its round button instead.
@@ -455,7 +474,13 @@ internal fun TopBar(
     usage: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalSui.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Glass: the bar floats as a capsule.
+    val bar = if (LocalGlass.current.on) {
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).glassSurface(SuiShape.pill, 6.dp).padding(horizontal = 2.dp, vertical = 2.dp)
+    } else {
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
+    }
+    Row(bar, verticalAlignment = Alignment.CenterVertically) {
         IconButton(Icons.Outlined.Menu, stringResource(R.string.chat_open_chats), onClick = onMenu)
         val homeLabel = stringResource(R.string.chat_go_home)
         Box(
@@ -550,6 +575,8 @@ private fun Home(
     onSpace: (Set<SpaceKind>) -> Unit,
     /** Room at the end for the message box floating over the screen. */
     bottom: Dp = 0.dp,
+    /** Room at the top for a top bar floating over the screen (Glass). */
+    top: Dp = 0.dp,
 ) {
     val c = LocalSui.current
     val place = s.chatPlaces.firstOrNull()
@@ -563,7 +590,7 @@ private fun Home(
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start = SuiSpace.page, end = SuiSpace.page, top = 8.dp, bottom = 8.dp + bottom),
+            .padding(start = SuiSpace.page, end = SuiSpace.page, top = 8.dp + top, bottom = 8.dp + bottom),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         // Hello, and where we are: the folder name is the button that changes it.

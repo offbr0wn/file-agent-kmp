@@ -31,6 +31,8 @@ class SettingsViewModel(
     SettingsState(
         theme = prefs.theme,
         font = prefs.font,
+        style = prefs.style,
+        glassEasyRead = prefs.glassEasyRead,
         textScale = prefs.textScale,
         replyStyle = prefs.replyStyle,
         onboarded = prefs.onboarded,
@@ -53,6 +55,14 @@ class SettingsViewModel(
             is SettingsIntent.SetFont -> {
                 prefs.font = intent.font
                 setState { copy(font = intent.font) }
+            }
+            is SettingsIntent.SetStyle -> {
+                prefs.style = intent.style
+                setState { copy(style = intent.style) }
+            }
+            is SettingsIntent.SetGlassEasyRead -> {
+                prefs.glassEasyRead = intent.on
+                setState { copy(glassEasyRead = intent.on) }
             }
             is SettingsIntent.SetTextScale -> {
                 prefs.textScale = intent.scale

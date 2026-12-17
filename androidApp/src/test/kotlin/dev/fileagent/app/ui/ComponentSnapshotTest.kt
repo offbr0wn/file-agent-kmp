@@ -73,6 +73,12 @@ class ComponentSnapshotTest {
     }
 
     @Test
+    fun styleSheet() = snap("style_sheet") { StylePicker(dev.fileagent.app.AppStyle.Glass, false, {}, {}) }
+
+    @Test
+    fun styleSheetDark() = snap("style_sheet_dark", dark = true) { StylePicker(dev.fileagent.app.AppStyle.Glass, true, {}, {}) }
+
+    @Test
     fun chatTopBar() = snap("chat_top_bar") {
         TopBar("Clean up my Downloads", onMenu = {}, onHome = {}, onRename = {})
     }

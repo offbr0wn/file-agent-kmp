@@ -3,6 +3,7 @@ package dev.fileagent.app.settings
 import android.content.Context
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.AppFont
+import dev.fileagent.app.AppStyle
 import dev.fileagent.app.ReplyStyle
 import dev.fileagent.app.ThemeMode
 import java.io.File
@@ -14,6 +15,12 @@ interface PreferenceStore {
 
     /** The font used for all text. */
     var font: AppFont
+
+    /** Classic or Glass (beta). */
+    var style: AppStyle
+
+    /** Glass: less see-through. */
+    var glassEasyRead: Boolean
 
     /** Reading size: 1.0 normal, 1.15 large, 1.3 larger. */
     var textScale: Float
@@ -28,6 +35,8 @@ interface PreferenceStore {
 class GraphPreferences(private val graph: AppGraph, private val context: Context) : PreferenceStore {
     override var theme by graph::theme
     override var font by graph::font
+    override var style by graph::style
+    override var glassEasyRead by graph::glassEasyRead
     override var textScale by graph::textScale
     override var replyStyle by graph::replyStyle
     override var onboarded by graph::onboarded

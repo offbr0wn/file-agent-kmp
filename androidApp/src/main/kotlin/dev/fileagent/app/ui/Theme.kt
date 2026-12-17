@@ -258,7 +258,12 @@ object SuiSpace {
 }
 
 @Composable
-fun SuiTheme(mode: ThemeMode = ThemeMode.System, font: AppFont = AppFont.Original, content: @Composable () -> Unit) {
+fun SuiTheme(
+    mode: ThemeMode = ThemeMode.System,
+    font: AppFont = AppFont.Original,
+    glass: GlassLook = GlassLook(),
+    content: @Composable () -> Unit,
+) {
     // The user can follow the phone, or force light or dark.
     val dark = when (mode) {
         ThemeMode.Light -> false
@@ -282,7 +287,7 @@ fun SuiTheme(mode: ThemeMode = ThemeMode.System, font: AppFont = AppFont.Origina
     }
     val family = font.family
     val typography = remember(family) { typographyIn(family) }
-    CompositionLocalProvider(LocalSui provides c, LocalAppFont provides family) {
+    CompositionLocalProvider(LocalSui provides c, LocalAppFont provides family, LocalGlass provides glass) {
         MaterialTheme(colorScheme = scheme, typography = typography, content = content)
     }
 }

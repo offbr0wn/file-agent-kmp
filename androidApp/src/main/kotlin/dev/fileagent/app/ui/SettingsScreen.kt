@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Notes
@@ -124,6 +125,7 @@ internal fun SettingsScreen(
     var showFolders by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
     var showFont by remember { mutableStateOf(false) }
+    var showStyle by remember { mutableStateOf(false) }
     var showBackup by remember { mutableStateOf(false) }
     var showBin by remember { mutableStateOf(false) }
     var showTidy by remember { mutableStateOf(false) }
@@ -204,6 +206,13 @@ internal fun SettingsScreen(
                                 stringResource(it.label)
                             }) { settings.onIntent(SettingsIntent.SetTheme(it)) }
                         }
+                        ListDivider()
+                        SettingRow(
+                            stringResource(R.string.style),
+                            stringResource(settings.state.style.label),
+                            icon = Icons.Outlined.Layers,
+                            trailing = { BetaTag() },
+                        ) { showStyle = true }
                         ListDivider()
                         SettingBlock(stringResource(R.string.text_size), Icons.Outlined.FormatSize) {
                             Segmented(listOf(1f, 1.15f, 1.3f), settings.state.textScale, {
@@ -333,6 +342,14 @@ internal fun SettingsScreen(
     if (showTidy) AutoTidySheet(tidy) { showTidy = false }
     if (showBackup) {
         CloudBackupSheet(account, onTurnOff = { confirmBackupOff = true }, onDeleteBackup = { confirmBackupDelete = true }) { showBackup = false }
+    }
+    if (showStyle) {
+        StyleSheet(
+            settings.state.style,
+            settings.state.glassEasyRead,
+            { settings.onIntent(SettingsIntent.SetStyle(it)) },
+            { settings.onIntent(SettingsIntent.SetGlassEasyRead(it)) },
+        ) { showStyle = false }
     }
     if (showFont) FontSheet(settings.state.font, { settings.onIntent(SettingsIntent.SetFont(it)) }) { showFont = false }
     if (confirmBackupOff) {

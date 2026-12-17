@@ -40,5 +40,16 @@ enum class AppFont(val key: String, @StringRes val label: Int, @StringRes val no
     }
 }
 
+/** How cards and bars look, picked in Settings. [key] is what's saved. Glass is in beta. */
+enum class AppStyle(val key: String, @StringRes val label: Int, @StringRes val note: Int) {
+    Classic("classic", R.string.style_classic, R.string.style_classic_note),
+    Glass("glass", R.string.style_glass, R.string.style_glass_note),
+    ;
+
+    companion object {
+        fun from(key: String?) = entries.firstOrNull { it.key == key } ?: Classic
+    }
+}
+
 /** Where the on-phone model download stands. */
 enum class ModelStatus { None, Downloading, Ready, Failed }
