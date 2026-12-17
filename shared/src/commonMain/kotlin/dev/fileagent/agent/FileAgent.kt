@@ -1124,6 +1124,43 @@ class FileAgent(
             }
         }
 
+        /**
+         * A plan the app made without the AI (Quick sort, Free up space, picked files to the bin) is
+         * waiting for Apply. Makes it the AI's plan, so a follow-up message can change it instead of
+         * ending with no plan. Returns the note that tells the AI about it, to send before the user's
+         * message, or "" when the AI already has this plan (or there is none).
+         */
+        fun adoptPlan(session: Session, plan: Plan?): String {
+            if (plan == null || plan.actions.isEmpty() || session.actions == plan.actions) return ""
+            session.actions.clear()
+            session.actions += plan.actions
+            session.summary = plan.summary
+            return planNote(plan)
+        }
+
+        /** The waiting plan, told to the AI in a few lines it can act on with unpropose and the propose tools. "" for none. */
+        fun planNote(plan: Plan?): String {
+            if (plan == null || plan.actions.isEmpty()) return ""
+            val lines = plan.actions.map { a ->
+                when (a) {
+                    is PlannedAction.Mkdir -> "new folder ${a.path}"
+                    is PlannedAction.Move -> "move ${a.from} -> ${a.to}"
+                    is PlannedAction.Delete -> "to the bin ${a.path}"
+                    is PlannedAction.Zip -> "zip ${a.paths.joinToString(", ")} -> ${a.to}"
+                    is PlannedAction.Unzip -> "unzip ${a.path} -> ${a.to}"
+                    is PlannedAction.Copy -> "copy ${a.from} -> ${a.to}"
+                }
+            }
+            val shown = lines.take(MAX_NOTE_LINES).joinToString("\n") { "- $it" }
+            val more = if (lines.size > MAX_NOTE_LINES) "\n- and ${lines.size - MAX_NOTE_LINES} more" else ""
+            val about = plan.summary.ifBlank { plan.request }
+            return "[The app made a plan without you (\"$about\") with ${plan.actions.size} changes. It is waiting for the " +
+                "user to Apply it and is now your plan: use unpropose to take changes out, the propose tools to add some.\n" +
+                "$shown$more]"
+        }
+
+        private const val MAX_NOTE_LINES = 60
+
         /** Marks the current plan finished (applied or discarded) so the next request starts fresh. */
         fun planDone(session: Session, outcome: String) {
             session.actions.clear()
