@@ -219,7 +219,8 @@ internal fun SettingsAccountCard(account: AccountUi, hostedChat: Boolean) {
                 }
             }
             // Messages left for File Agent AI. Plus shows how much of the month is left.
-            if (h.signedUp) {
+            // Hidden when chat runs on the person's own key (or on the phone): the count doesn't apply.
+            if (hostedChat && h.signedUp) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         stringResource(R.string.settings_messages_left, h.left),
