@@ -10,6 +10,16 @@
     <string name="text_size">Text size</string>
     <string name="ai_replies">AI replies</string>
     <string name="font">Font</string>
+    <string name="style">Style</string>
+    <string name="style_sheet_note">Works in light and dark. You can switch back any time.</string>
+    <string name="style_classic">Classic</string>
+    <string name="style_classic_note">Solid cards, as today</string>
+    <string name="style_glass">Glass</string>
+    <string name="style_glass_note">See-through bars</string>
+    <string name="style_beta_tag">BETA</string>
+    <string name="style_easy_read">Easier to read</string>
+    <string name="style_easy_read_note">Makes glass less see-through</string>
+    <string name="style_beta_note">Glass is in beta. On older phones it looks frosted but doesn\'t blur.</string>
     <string name="font_sheet_note">Changes the text everywhere in the app</string>
     <string name="font_preview_ask">Tidy my downloads</string>
     <string name="font_preview_reply">Moved 24 files into 4 folders. Photos, PDFs, Music and Apps.</string>

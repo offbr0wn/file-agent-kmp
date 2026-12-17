@@ -655,6 +655,16 @@ class AppGraph(context: Context) {
         get() = AppFont.from(prefs.getString("font", null))
         set(v) = prefs.edit().putString("font", v.key).apply()
 
+    /** How cards and bars look. Nothing saved means Classic. */
+    var style: AppStyle
+        get() = AppStyle.from(prefs.getString("style", null))
+        set(v) = prefs.edit().putString("style", v.key).apply()
+
+    /** Glass style: less see-through, easier to read. */
+    var glassEasyRead: Boolean
+        get() = prefs.getBoolean("glass_easy_read", false)
+        set(v) = prefs.edit().putBoolean("glass_easy_read", v).apply()
+
     /** False until the first-run guide is finished. People who used the app before it existed skip it. */
     var onboarded: Boolean
         get() = prefs.getBoolean("onboarded", prefs.contains("places") || prefs.contains("last_chat_places"))

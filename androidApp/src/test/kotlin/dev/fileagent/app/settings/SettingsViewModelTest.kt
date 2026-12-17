@@ -3,6 +3,7 @@ package dev.fileagent.app.settings
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.app.AppFont
+import dev.fileagent.app.AppStyle
 import dev.fileagent.app.ReplyStyle
 import dev.fileagent.app.ThemeMode
 import dev.fileagent.app.bin.Bin
@@ -29,6 +30,8 @@ class SettingsViewModelTest {
     private class FakePrefs : PreferenceStore {
         override var theme = ThemeMode.System
         override var font = AppFont.Original
+        override var style = AppStyle.Classic
+        override var glassEasyRead = false
         override var textScale = 1f
         override var replyStyle = ReplyStyle.Short
         override var onboarded = false
@@ -115,6 +118,20 @@ class SettingsViewModelTest {
         restart()
         assertEquals(AppFont.Nunito, state.font)
         assertEquals(AppFont.Nunito, AppFont.from(AppFont.Nunito.key))
+    }
+
+    @Test
+    fun glassStyleIsSavedAndShown() {
+        assertEquals(AppStyle.Classic, state.style)
+        assertEquals(AppStyle.Classic, AppStyle.from(null))
+        assertEquals(AppStyle.Classic, AppStyle.from("unknown"))
+        send(SettingsIntent.SetStyle(AppStyle.Glass))
+        send(SettingsIntent.SetGlassEasyRead(true))
+        assertEquals(AppStyle.Glass, prefs.style)
+        assertTrue(prefs.glassEasyRead)
+        restart()
+        assertEquals(AppStyle.Glass, state.style)
+        assertTrue(state.glassEasyRead)
     }
 
     @Test

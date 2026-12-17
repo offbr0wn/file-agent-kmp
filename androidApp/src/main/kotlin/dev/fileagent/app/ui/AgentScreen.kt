@@ -158,12 +158,14 @@ fun AgentScreen(
             // Each tab says whether it wants the bar right now (hidden in a chat, while picking files...).
             val tabsWanted = remember { mutableStateMapOf<MainTab, Boolean>() }
             val nudge = with(LocalDensity.current) { 24.dp.roundToPx() }
+            // Glass: the Chat/Files pill shows the page through it.
+            val pageBackdrop = rememberGlassBackdrop()
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = { pageTransition(initialState, targetState, nudge) },
                 label = "page",
                 // Lines and buttons stay close together on wide screens; phones held upright are narrower.
-                modifier = Modifier.align(Alignment.TopCenter).widthIn(max = SuiSpace.content).fillMaxSize(),
+                modifier = Modifier.align(Alignment.TopCenter).widthIn(max = SuiSpace.content).fillMaxSize().glassSource(pageBackdrop, c.page),
             ) { shown ->
                 when (shown) {
                     Screen.Welcome -> Welcome(chat, s, ai, account, settings, hasAccess, onGrantAccess)
@@ -185,7 +187,7 @@ fun AgentScreen(
                 enter = fadeIn(tween(PAGE_MS * 6 / 10, easing = LinearEasing)),
                 exit = fadeOut(tween(PAGE_MS * 6 / 10, easing = LinearEasing)),
             ) {
-                CompositionLocalProvider(LocalTabsMorph provides TabsMorph(shared, this)) {
+                CompositionLocalProvider(LocalTabsMorph provides TabsMorph(shared, this), LocalGlassBackdrop provides pageBackdrop) {
                     MainTabs(tab) { chat.onIntent(ChatIntent.ShowFiles(it == MainTab.Files)) }
                 }
             }

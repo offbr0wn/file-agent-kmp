@@ -81,11 +81,11 @@ internal fun sharedNoun(files: List<IncomingFile>): String {
 
 /** The empty chat after another app shared files: what came in and what to try. */
 @Composable
-internal fun SharedIntro(s: ChatState, bottom: Dp) {
+internal fun SharedIntro(s: ChatState, bottom: Dp, top: Dp = 0.dp) {
     val c = LocalSui.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start = SuiSpace.section, end = SuiSpace.section, top = 40.dp, bottom = bottom + SuiSpace.pad),
+            .padding(start = SuiSpace.section, end = SuiSpace.section, top = 40.dp + top, bottom = bottom + SuiSpace.pad),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -189,14 +189,14 @@ private fun SharedThumb(f: IncomingFile) {
 
 /** The shared files aren't in any place: add their folder, or work on copies. */
 @Composable
-internal fun SharedAsk(chat: ChatUi, s: ChatState, bottom: Dp) {
+internal fun SharedAsk(chat: ChatUi, s: ChatState, bottom: Dp, top: Dp = 0.dp) {
     val c = LocalSui.current
     val outside = s.shared.filter { it.placePath == null }
     val folder = outside.firstNotNullOfOrNull { it.folder }
     val canAdd = folder != null
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start = SuiSpace.page, end = SuiSpace.page, top = SuiSpace.inner, bottom = bottom + SuiSpace.pad),
+            .padding(start = SuiSpace.page, end = SuiSpace.page, top = SuiSpace.inner + top, bottom = bottom + SuiSpace.pad),
         verticalArrangement = Arrangement.spacedBy(SuiSpace.pad),
     ) {
         UserBubble(s.sharedAsk.orEmpty())
