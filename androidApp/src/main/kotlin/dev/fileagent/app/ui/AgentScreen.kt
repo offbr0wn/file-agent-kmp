@@ -145,7 +145,7 @@ fun AgentScreen(
         LocalFolderOpener provides { path -> chat.onIntent(ChatIntent.ShowFiles(true, path)) },
     ) {
         // Shared bounds let the chat's round Files button grow into the pill, and shrink back.
-        SharedTransitionLayout(Modifier.fillMaxSize().background(c.page)) {
+        SharedTransitionLayout(Modifier.fillMaxSize().pageBackground()) {
         val shared = this
         Box(Modifier.fillMaxSize()) {
             val screen = when {

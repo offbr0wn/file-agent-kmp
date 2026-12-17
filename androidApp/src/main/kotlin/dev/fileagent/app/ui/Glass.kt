@@ -8,6 +8,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -47,8 +49,42 @@ private val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 internal fun rememberGlassBackdrop(): LayerBackdrop? = if (LocalGlass.current.on && canBlur) rememberLayerBackdrop() else null
 
 /** Records this page (on its own background) for the glass that floats over it. */
+@Composable
 internal fun Modifier.glassSource(backdrop: LayerBackdrop?, page: Color): Modifier =
-    if (backdrop == null) this else layerBackdrop(backdrop).background(page)
+    if (backdrop == null) this else layerBackdrop(backdrop).pageBackground(page)
+
+/**
+ * The page behind everything. Classic: plain [page]. Glass: the same colour with a soft warm glow
+ * (orange top right, peach lower left), so the glass bars have light and colour to show through.
+ */
+@Composable
+internal fun Modifier.pageBackground(page: Color = LocalSui.current.page): Modifier {
+    if (!LocalGlass.current.on) return background(page)
+    val c = LocalSui.current
+    val dark = c == SuiDark
+    val warm = c.brand
+    val peach = if (dark) Color(0xFFB8572A) else Color(0xFFFFB98F)
+    return background(page).drawBehind {
+        val w = size.width
+        val h = size.height
+        drawRect(
+            Brush.radialGradient(
+                0f to warm.copy(alpha = if (dark) 0.26f else 0.22f),
+                1f to warm.copy(alpha = 0f),
+                center = Offset(w * 0.95f, h * 0.06f),
+                radius = maxOf(w, 1f) * 0.95f,
+            ),
+        )
+        drawRect(
+            Brush.radialGradient(
+                0f to peach.copy(alpha = if (dark) 0.22f else 0.3f),
+                1f to peach.copy(alpha = 0f),
+                center = Offset(w * 0.02f, h * 0.72f),
+                radius = maxOf(w, 1f) * 0.85f,
+            ),
+        )
+    }
+}
 
 /**
  * The floating parts (message box, Files button, Chat/Files pill, top bar): a solid card with a

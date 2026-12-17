@@ -42,6 +42,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
@@ -225,8 +229,18 @@ fun FilesScreen(
     fun back() = onIntent(FilesIntent.Back)
     BackHandler { back() }
 
-    Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
+    val glass = LocalGlass.current.on
+    val backdrop = rememberGlassBackdrop()
+    val density = LocalDensity.current
+    var topHeight by remember { mutableStateOf(0.dp) }
+    var bottomHeight by remember { mutableStateOf(0.dp) }
+    // Glass: the top bar and the action bar float over the list, which scrolls on under them.
+    val top = if (glass) topHeight else 0.dp
+    val bottomPad = if (glass) maxOf(MainTabsClearance, bottomHeight + 12.dp) else MainTabsClearance
+
+    Column(Modifier.fillMaxSize().pageBackground().safeDrawingPadding()) {
         // ---- top bar
+        val bar: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             // Files is a tab now, so the list of places has no back arrow.
             if (picking || !atRoot) {
@@ -296,7 +310,9 @@ fun FilesScreen(
         }
 
         if (!atRoot && !picking) FilterRow(s.sort, s.kind, onIntent)
+        }
 
+        val notices: @Composable () -> Unit = {
         if (busy) {
             Column(Modifier.padding(horizontal = SuiSpace.page, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(s.busy.orEmpty(), style = SuiType.labelSm, color = c.textSub)
@@ -330,6 +346,84 @@ fun FilesScreen(
             }
         }
 
+        }
+        if (!glass) {
+            bar()
+            notices()
+        }
+
+        // ---- bottom bar
+        val bottomBar: @Composable () -> Unit = {
+        if (s.clip.isNotEmpty()) {
+            val copying = s.clipMode == ClipMode.Copy
+            CarriedStack(s.clip.map { it.substringAfterLast('/') }, Modifier.padding(start = SuiSpace.pad, end = SuiSpace.pad, top = 8.dp))
+            // Move or copy: the switch picks which, and the big button says exactly what will happen.
+            Box(Modifier.padding(start = SuiSpace.pad, end = SuiSpace.pad, top = SuiSpace.inner)) {
+                Segmented(
+                    listOf(ClipMode.Move, ClipMode.Copy),
+                    s.clipMode,
+                    label = {
+                        when (it) {
+                            ClipMode.Move -> stringResource(R.string.files_move)
+                            ClipMode.Copy -> stringResource(R.string.files_copy)
+                        }
+                    },
+                    onPick = { onIntent(FilesIntent.SetClipMode(it)) },
+                )
+            }
+            Row(Modifier.fillMaxWidth().padding(SuiSpace.pad), horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
+                PillButton(stringResource(R.string.model_cancel), { onIntent(FilesIntent.CancelClip) })
+                PillButton(
+                    when {
+                        atRoot -> stringResource(R.string.files_open_a_folder)
+                        copying -> stringResource(R.string.files_copy_here, s.clip.size)
+                        else -> stringResource(R.string.files_move_here, s.clip.size)
+                    },
+                    { onIntent(FilesIntent.Paste) },
+                    Modifier.weight(1f),
+                    icon = if (copying) Icons.Outlined.ContentCopy else Icons.Outlined.DriveFileMove,
+                    primary = true,
+                    enabled = !atRoot && !busy,
+                )
+            }
+        } else if (picking) {
+            // Only phone files can be shared; NAS files would need copying to the phone first.
+            val canShare = s.picked.all { p -> s.entries.orEmpty().any { it.path == p && !it.isDir } && localFile(p) != null }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = SuiSpace.inner, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PickAction(Icons.Outlined.DriveFileMove, stringResource(R.string.files_move_or_copy), enabled = !busy) {
+                    onIntent(FilesIntent.Cut)
+                }
+                if (s.picked.size == 1) {
+                    PickAction(Icons.Outlined.Edit, stringResource(R.string.files_rename), enabled = !busy) {
+                        onIntent(FilesIntent.StartRename(s.picked.first()))
+                    }
+                }
+                if (canShare) {
+                    PickAction(Icons.Outlined.Share, stringResource(R.string.files_share), enabled = !busy) {
+                        onIntent(FilesIntent.SharePicked)
+                    }
+                }
+                // One picked zip unzips; anything else zips into one new file.
+                val oneZip = s.picked.singleOrNull()?.let { p -> s.entries.orEmpty().any { it.path == p && !it.isDir && it.extension == "zip" } } == true
+                PickAction(
+                    if (oneZip) Icons.Outlined.Unarchive else Icons.Outlined.FolderZip,
+                    if (oneZip) stringResource(R.string.files_unzip) else stringResource(R.string.files_zip),
+                    enabled = !busy,
+                ) {
+                    onIntent(FilesIntent.ZipPicked)
+                }
+                PickAction(Icons.Outlined.DeleteOutline, stringResource(R.string.settings_bin), danger = true, enabled = !busy) {
+                    fly.launch(s.picked, FlyTo.Bin)
+                    binning = true
+                    onIntent(FilesIntent.BinPicked)
+                }
+            }
+        }
+        }
+
         // ---- list
         val entries = s.shown
         val landing = s.landing
@@ -343,8 +437,9 @@ fun FilesScreen(
             ({ p -> from[p] ?: p })
         }
         val pullState = rememberPullToRefreshState()
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         Box(
-            Modifier.weight(1f).fillMaxWidth().pullToRefresh(
+            Modifier.fillMaxSize().glassSource(backdrop, c.page).pullToRefresh(
                 isRefreshing = s.refreshing,
                 state = pullState,
                 enabled = !atRoot && !picking && s.clip.isEmpty() && !busy && entries != null,
@@ -352,8 +447,8 @@ fun FilesScreen(
             ),
         ) {
             when {
-                atRoot && !picking -> FilesHome(s, places, nasOffline, onIntent, onView, localFile, onChooseFolders)
-                entries == null -> SkeletonRows(6, Modifier.padding(top = 8.dp), inset = SuiSpace.page)
+                atRoot && !picking -> FilesHome(s, places, nasOffline, onIntent, onView, localFile, onChooseFolders, top = top)
+                entries == null -> SkeletonRows(6, Modifier.padding(top = 8.dp + top), inset = SuiSpace.page)
                 entries.isEmpty() -> Column(
                     Modifier.align(Alignment.Center).padding(horizontal = 40.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -371,8 +466,8 @@ fun FilesScreen(
                         color = c.textSoft,
                     )
                 }
-                s.grid && !atRoot -> FileGrid(entries, s.picked, onIntent, onView, localFile)
-                else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = MainTabsClearance)) {
+                s.grid && !atRoot -> FileGrid(entries, s.picked, onIntent, onView, localFile, top = top, bottom = bottomPad)
+                else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp + top, bottom = bottomPad)) {
                     items(entries, key = { keyOf(it.path) }) { e ->
                         val on = e.path in s.picked
                         val pickLabel = stringResource(R.string.a11y_pick_name, e.name)
@@ -456,86 +551,40 @@ fun FilesScreen(
                     }
                 }
             }
+        }
+        CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
             if (!atRoot && !picking && s.clip.isEmpty() && !busy && s.entries.orEmpty().isNotEmpty()) {
                 TidyButton(
                     Modifier.align(Alignment.BottomEnd).padding(end = SuiSpace.page, bottom = if (showTabs) MainTabsClearance else SuiSpace.page),
                 ) { onIntent(FilesIntent.TidyHere) }
             }
-            RefreshBadge(pullState, s.refreshing, s.refreshed?.id, s.refreshed?.found ?: 0)
+            Box(Modifier.fillMaxSize().padding(top = top)) {
+                RefreshBadge(pullState, s.refreshing, s.refreshed?.id, s.refreshed?.found ?: 0)
+            }
             // The tabs float over the list, which scrolls behind them. While picking or moving,
             // the action bar takes the bottom instead. The bar is drawn over the whole app.
             SideEffect { onTabsShown(showTabs) }
+            if (glass) {
+                Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { topHeight = with(density) { it.height.toDp() } }) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+                            .glassSurface(RoundedCornerShape(28.dp), 6.dp),
+                    ) { bar() }
+                    notices()
+                }
+                if (s.clip.isNotEmpty() || picking) {
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                            .onSizeChanged { bottomHeight = with(density) { it.height.toDp() } }
+                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                            .glassSurface(RoundedCornerShape(28.dp), 8.dp),
+                    ) { bottomBar() }
+                }
+            }
+        }
         }
 
-        // ---- bottom bar
-        if (s.clip.isNotEmpty()) {
-            val copying = s.clipMode == ClipMode.Copy
-            CarriedStack(s.clip.map { it.substringAfterLast('/') }, Modifier.padding(start = SuiSpace.pad, end = SuiSpace.pad, top = 8.dp))
-            // Move or copy: the switch picks which, and the big button says exactly what will happen.
-            Box(Modifier.padding(start = SuiSpace.pad, end = SuiSpace.pad, top = SuiSpace.inner)) {
-                Segmented(
-                    listOf(ClipMode.Move, ClipMode.Copy),
-                    s.clipMode,
-                    label = {
-                        when (it) {
-                            ClipMode.Move -> stringResource(R.string.files_move)
-                            ClipMode.Copy -> stringResource(R.string.files_copy)
-                        }
-                    },
-                    onPick = { onIntent(FilesIntent.SetClipMode(it)) },
-                )
-            }
-            Row(Modifier.fillMaxWidth().padding(SuiSpace.pad), horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
-                PillButton(stringResource(R.string.model_cancel), { onIntent(FilesIntent.CancelClip) })
-                PillButton(
-                    when {
-                        atRoot -> stringResource(R.string.files_open_a_folder)
-                        copying -> stringResource(R.string.files_copy_here, s.clip.size)
-                        else -> stringResource(R.string.files_move_here, s.clip.size)
-                    },
-                    { onIntent(FilesIntent.Paste) },
-                    Modifier.weight(1f),
-                    icon = if (copying) Icons.Outlined.ContentCopy else Icons.Outlined.DriveFileMove,
-                    primary = true,
-                    enabled = !atRoot && !busy,
-                )
-            }
-        } else if (picking) {
-            // Only phone files can be shared; NAS files would need copying to the phone first.
-            val canShare = s.picked.all { p -> s.entries.orEmpty().any { it.path == p && !it.isDir } && localFile(p) != null }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = SuiSpace.inner, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PickAction(Icons.Outlined.DriveFileMove, stringResource(R.string.files_move_or_copy), enabled = !busy) {
-                    onIntent(FilesIntent.Cut)
-                }
-                if (s.picked.size == 1) {
-                    PickAction(Icons.Outlined.Edit, stringResource(R.string.files_rename), enabled = !busy) {
-                        onIntent(FilesIntent.StartRename(s.picked.first()))
-                    }
-                }
-                if (canShare) {
-                    PickAction(Icons.Outlined.Share, stringResource(R.string.files_share), enabled = !busy) {
-                        onIntent(FilesIntent.SharePicked)
-                    }
-                }
-                // One picked zip unzips; anything else zips into one new file.
-                val oneZip = s.picked.singleOrNull()?.let { p -> s.entries.orEmpty().any { it.path == p && !it.isDir && it.extension == "zip" } } == true
-                PickAction(
-                    if (oneZip) Icons.Outlined.Unarchive else Icons.Outlined.FolderZip,
-                    if (oneZip) stringResource(R.string.files_unzip) else stringResource(R.string.files_zip),
-                    enabled = !busy,
-                ) {
-                    onIntent(FilesIntent.ZipPicked)
-                }
-                PickAction(Icons.Outlined.DeleteOutline, stringResource(R.string.settings_bin), danger = true, enabled = !busy) {
-                    fly.launch(s.picked, FlyTo.Bin)
-                    binning = true
-                    onIntent(FilesIntent.BinPicked)
-                }
-            }
-        }
+        if (!glass) bottomBar()
     }
 
     s.nameDialog?.let { d ->
@@ -780,11 +829,13 @@ private fun FileGrid(
     onIntent: (FilesIntent) -> Unit,
     onView: (String) -> Unit,
     localFile: (String) -> java.io.File?,
+    top: Dp = 0.dp,
+    bottom: Dp = MainTabsClearance,
 ) {
     val c = LocalSui.current
     LazyVerticalGrid(
         GridCells.Fixed(3),
-        contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = 8.dp, bottom = MainTabsClearance),
+        contentPadding = PaddingValues(start = SuiSpace.page, end = SuiSpace.page, top = 8.dp + top, bottom = bottom),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -817,14 +868,17 @@ private fun FileGrid(
 @Composable
 private fun TidyButton(modifier: Modifier, onClick: () -> Unit) {
     val c = LocalSui.current
+    // Glass: a glass button with an orange mark, like the other floating parts.
+    val glass = LocalGlass.current.on
+    val fg = if (glass) c.text else Ink
     Row(
-        modifier.height(56.dp).shadow(6.dp, SuiShape.pill).clip(SuiShape.pill).background(c.primary)
+        (if (glass) modifier.height(56.dp).glassSurface(SuiShape.pill, 6.dp) else modifier.height(56.dp).shadow(6.dp, SuiShape.pill).clip(SuiShape.pill).background(c.primary))
             .clickable(onClick = onClick).padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.AutoAwesome, null, tint = Ink, modifier = Modifier.size(20.dp))
+        Icon(Icons.Outlined.AutoAwesome, null, tint = if (glass) c.primary else Ink, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
-        Text(stringResource(R.string.files_tidy_this_folder), style = SuiType.label, color = Ink)
+        Text(stringResource(R.string.files_tidy_this_folder), style = SuiType.label, color = fg)
     }
 }
 
@@ -845,7 +899,7 @@ private fun androidx.compose.foundation.layout.RowScope.PickAction(
     }
     Column(
         Modifier.weight(1f).heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp))
-            .background(if (danger && enabled) c.errorLighter else c.tile)
+            .background((if (danger && enabled) c.errorLighter else c.tile).copy(alpha = if (LocalGlass.current.on) 0.6f else 1f))
             .clickable(enabled = enabled, onClick = onClick).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

@@ -214,7 +214,7 @@ internal fun ChatShell(
         // The chat runs to the very bottom edge (under the gesture bar); only the top bar and the
         // message box keep clear of the system bars and the keyboard.
         Column(
-            Modifier.fillMaxSize().background(c.page)
+            Modifier.fillMaxSize().pageBackground()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
             val topBar: @Composable () -> Unit = {
