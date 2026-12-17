@@ -203,7 +203,7 @@ class NasScanner internal constructor(
             for (n in 1..254) {
                 val ip = "$prefix.$n"
                 launch {
-                    if (ip == mine || ip == router || ip in probed) return@launch
+                    if (ip == mine || ip == router || probed.containsKey(ip)) return@launch
                     val open = runCatching {
                         Socket().use {
                             it.connect(InetSocketAddress(ip, 445), timeoutMs)
