@@ -17,6 +17,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.fileagent.app.AppFont
 import dev.fileagent.app.BackupState
+import dev.fileagent.app.HostedPlan
 import dev.fileagent.app.HostedState
 import dev.fileagent.app.account.AccountState
 import dev.fileagent.app.ChatItem
@@ -414,6 +415,27 @@ class ComponentSnapshotTest {
     @Test
     fun settingsAccountSignedIn() = snap("settings_account_signed_in") {
         SettingsAccountSection(AccountUi(AccountState(hosted = HostedState(signedUp = true, signedIn = true)), onIntent = {}), onDelete = {})
+    }
+
+    @Test
+    fun settingsAccountOwnKeyFree() = snap("settings_account_own_key_free") {
+        SettingsAccountCard(
+            AccountUi(AccountState(hosted = HostedState(signedUp = true, signedIn = true, email = "sam@gmail.com", monthlyLeft = 8)), onIntent = {}),
+            Provider.DeepSeek,
+        )
+    }
+
+    @Test
+    fun settingsAccountOwnKeyPlusDark() = snap("settings_account_own_key_plus_dark", dark = true) {
+        SettingsAccountCard(
+            AccountUi(
+                AccountState(
+                    hosted = HostedState(signedUp = true, signedIn = true, email = "sam@gmail.com", plan = HostedPlan.Plus, monthlyLeft = 712),
+                ),
+                onIntent = {},
+            ),
+            Provider.DeepSeek,
+        )
     }
 
     @Test

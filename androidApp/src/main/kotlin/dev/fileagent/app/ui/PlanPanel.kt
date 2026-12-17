@@ -50,7 +50,7 @@ import java.text.NumberFormat
 import java.util.Date
 
 /** Messages a new account starts with: the bar is full at this many on the free plan. */
-private const val FREE_MESSAGES = 10
+internal const val FREE_MESSAGES = 10
 
 private val OfferShape = RoundedCornerShape(20.dp)
 
