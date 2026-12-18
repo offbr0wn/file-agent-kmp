@@ -1,9 +1,7 @@
 package dev.fileagent.app.nas
 
 import dev.fileagent.app.PlaceType
-import dev.fileagent.app.FoundNas
 import dev.fileagent.app.PlaceConfig
-import dev.fileagent.app.ShareLookup
 import dev.fileagent.app.data.PlacesRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

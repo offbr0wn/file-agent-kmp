@@ -1,5 +1,6 @@
-package dev.fileagent.app
+package dev.fileagent.app.ai
 
+import dev.fileagent.app.ModelStatus
 import android.app.ActivityManager
 import android.app.DownloadManager
 import android.content.Context

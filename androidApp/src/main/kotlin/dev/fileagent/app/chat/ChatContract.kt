@@ -2,8 +2,6 @@ package dev.fileagent.app.chat
 
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.UndoBatch
-import dev.fileagent.app.ChatItem
-import dev.fileagent.app.ChatMeta
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.Provider
 import dev.fileagent.app.data.IncomingFile

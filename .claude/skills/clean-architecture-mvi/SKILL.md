@@ -19,6 +19,8 @@ Paths below are relative to `androidApp/src/main/kotlin/dev/fileagent/app/`.
 | Data implementations | same files, `Graph*` / `Hosted*` classes | `AppGraph`, Android, network, disk. |
 | Shared engine | `shared/` (KMP) | Agent, plans, file systems. No Android. |
 
+The app's root package holds only app wiring and Android entry points: `AppGraph`, `FileAgentApp`, `MainActivity`, `AgentService`, `AutoTidyWorker`, crash reports, and shared enums (`Choices.kt`, `Labels.kt`). Engines and clients live in their feature package: `account/` (`HostedAccount`, `Store`, `GoogleSignIn`), `ai/` (`LocalAi`, `Models`, `LocalToolCalls`), `backup/` (`CloudBackup`), `chat/` (`ChatStore`, `MediaLook`, `PictureClues`), `nas/` (`NasScanner`), `update/` (`UpdateInfo`), `data/` (`Vault`). Put new ones there too.
+
 Dependencies point inward: UI → ViewModel → interfaces ← implementations. `AppGraph` is the only place that wires implementations together.
 
 ## A feature, file by file
@@ -55,7 +57,7 @@ Use `settings/` or `ai/` as the template.
   - When a ViewModel must hand text to something outside the screen (the "working" notification), inject a small text interface backed by strings.xml, and let the screen use the same class. Example: `files/FilesText.kt` (`FilesText` / `ResourceFilesText`).
   - Chat replies and notes the app writes into a chat are chat content: they are saved with the chat and some are matched when tapped (Quick sort, Find copies). They stay in code until they get a type.
 - **Waiting and motion.** A button whose action is running gets `PillButton(loading = true)` with a "doing" label (Backing up…), and its state says which action runs (`BackupState.task`, `BinState.running`), not just `busy`. Lists that are loading show `SkeletonRows`, the AI thinking shows `ThinkingDots`. Animations use `SuiMotion` (`Ease`, `PAGE`, `MOVE`, `FADE`) from `ui/Motion.kt`.
-- **Small files.** One screen or sheet per file in `ui/`. Shared widgets go in `ui/Theme.kt`.
+- **Small files.** One screen or sheet per file in `ui/`, and split a file once it passes about 600 lines (as `ChatThread`, `FilesScreen` and `SettingsScreen` were). Shared widgets go in `ui/Theme.kt`.
 
 ## Tests
 

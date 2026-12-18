@@ -1,5 +1,12 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.account.HostedPlan
+import dev.fileagent.app.account.HostedState
+import dev.fileagent.app.backup.BackupState
+import dev.fileagent.app.chat.ChatItem
+import dev.fileagent.app.chat.ChatKind
+import dev.fileagent.app.chat.ChatStatus
+import dev.fileagent.app.update.UpdateInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,13 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.fileagent.app.AppFont
-import dev.fileagent.app.BackupState
-import dev.fileagent.app.HostedPlan
-import dev.fileagent.app.HostedState
 import dev.fileagent.app.account.AccountState
-import dev.fileagent.app.ChatItem
-import dev.fileagent.app.ChatKind
-import dev.fileagent.app.ChatStatus
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.PlaceType
 import dev.fileagent.app.files.FilesState
@@ -32,7 +33,6 @@ import dev.fileagent.app.chat.ChatState
 import dev.fileagent.app.chat.HomeStats
 import dev.fileagent.app.chat.SharedChoice
 import dev.fileagent.app.ThemeMode
-import dev.fileagent.app.UpdateInfo
 import dev.fileagent.app.bin.BinGroup
 import dev.fileagent.app.bin.BinItem
 import dev.fileagent.app.bin.BinNote
@@ -109,7 +109,7 @@ class ComponentSnapshotTest {
         BoldAccess(granted = true, onGrant = {}, step = 2)
     }
 
-    private val planPrices = mapOf(dev.fileagent.app.Product.Plus to "£4.99", dev.fileagent.app.Product.TopUp to "£2.99")
+    private val planPrices = mapOf(dev.fileagent.app.account.Product.Plus to "£4.99", dev.fileagent.app.account.Product.TopUp to "£2.99")
 
     @Test
     fun planPanel() = snap("plan_panel") {

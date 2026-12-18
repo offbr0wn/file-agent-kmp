@@ -1,5 +1,6 @@
 package dev.fileagent.app
 
+import dev.fileagent.app.ai.LocalLlm
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

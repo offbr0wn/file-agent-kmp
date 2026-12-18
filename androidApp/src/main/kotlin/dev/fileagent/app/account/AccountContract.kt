@@ -1,10 +1,7 @@
 package dev.fileagent.app.account
 
+import dev.fileagent.app.backup.BackupState
 import android.app.Activity
-import dev.fileagent.app.BackupState
-import dev.fileagent.app.HostedState
-import dev.fileagent.app.Product
-
 /** The File Agent AI account, payments, sign-in and cloud backup. */
 data class AccountState(
     /** The paid File Agent AI account: messages left and where to pay. */

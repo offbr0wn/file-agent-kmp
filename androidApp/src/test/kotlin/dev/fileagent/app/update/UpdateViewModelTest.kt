@@ -1,6 +1,5 @@
 package dev.fileagent.app.update
 
-import dev.fileagent.app.UpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher

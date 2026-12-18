@@ -1,5 +1,9 @@
 package dev.fileagent.app
 
+import dev.fileagent.app.ai.ModelInfo
+import dev.fileagent.app.ai.geminiThinks
+import dev.fileagent.app.ai.noFreeQuota
+import dev.fileagent.app.ai.startingModel
 import dev.fileagent.llm.AiApiException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

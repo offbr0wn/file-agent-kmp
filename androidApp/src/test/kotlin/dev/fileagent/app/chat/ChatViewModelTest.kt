@@ -1,15 +1,12 @@
 package dev.fileagent.app.chat
 
-import dev.fileagent.app.ChatStatus
-import dev.fileagent.app.ChatKind
-import dev.fileagent.app.ChatItem
+import dev.fileagent.app.account.HostedState
+import dev.fileagent.app.ai.ModelInfo
 import dev.fileagent.app.PlaceType
 import dev.fileagent.agent.ExecutionResult
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
-import dev.fileagent.app.HostedState
-import dev.fileagent.app.ModelInfo
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.Provider
 import dev.fileagent.app.RunState
@@ -663,7 +660,7 @@ class ChatViewModelTest {
 
     @Test fun `binning picked files unticks them in their grid`() {
         val vm = vm()
-        val grid = dev.fileagent.app.ChatItem(ChatKind.Files, "", images = listOf("Downloads/x.jpg", "Downloads/y.jpg", "Downloads/z.jpg"), picked = listOf("Downloads/x.jpg", "Downloads/y.jpg"))
+        val grid = dev.fileagent.app.chat.ChatItem(ChatKind.Files, "", images = listOf("Downloads/x.jpg", "Downloads/y.jpg", "Downloads/z.jpg"), picked = listOf("Downloads/x.jpg", "Downloads/y.jpg"))
         session.state.update { it.copy(chatId = "c", items = listOf(grid)) }
         scope.advanceUntilIdle()
         vm.send(ChatIntent.BinPicked(listOf("Downloads/x.jpg", "Downloads/y.jpg")))

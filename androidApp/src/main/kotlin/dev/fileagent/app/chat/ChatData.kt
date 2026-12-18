@@ -1,6 +1,5 @@
 package dev.fileagent.app.chat
 
-import dev.fileagent.app.ChatStatus
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -13,10 +12,8 @@ import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.app.AgentRunner
 import dev.fileagent.app.AppGraph
-import dev.fileagent.app.PictureClues
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.RunState
-import dev.fileagent.app.pictureHash
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.rules.RuleSorter
 import dev.fileagent.rules.TidyCheck

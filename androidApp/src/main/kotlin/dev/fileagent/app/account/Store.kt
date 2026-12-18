@@ -1,4 +1,4 @@
-package dev.fileagent.app
+package dev.fileagent.app.account
 
 import android.app.Activity
 import kotlinx.coroutines.flow.StateFlow

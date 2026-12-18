@@ -1,5 +1,7 @@
-package dev.fileagent.app
+package dev.fileagent.app.backup
 
+import dev.fileagent.app.account.HostedAccount
+import dev.fileagent.app.data.Vault
 import android.content.Context
 import android.util.Base64
 import kotlinx.coroutines.CancellationException

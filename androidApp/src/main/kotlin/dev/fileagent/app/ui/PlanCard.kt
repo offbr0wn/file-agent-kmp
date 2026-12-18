@@ -1,5 +1,7 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.chat.ChatItem
+import dev.fileagent.app.chat.ChatStatus
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -49,8 +51,6 @@ import androidx.compose.ui.unit.sp
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.isRename
-import dev.fileagent.app.ChatItem
-import dev.fileagent.app.ChatStatus
 import dev.fileagent.app.R
 import dev.fileagent.app.chat.ChatIntent
 

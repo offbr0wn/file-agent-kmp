@@ -1,5 +1,6 @@
 package dev.fileagent.app
 
+import dev.fileagent.app.update.UpdateInfo
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider

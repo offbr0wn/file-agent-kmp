@@ -1,5 +1,7 @@
-package dev.fileagent.app
+package dev.fileagent.app.chat
 
+import dev.fileagent.app.MediaKind
+import dev.fileagent.app.fileKind
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix

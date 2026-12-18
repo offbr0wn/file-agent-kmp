@@ -1,7 +1,5 @@
 package dev.fileagent.app.ai
 
-import dev.fileagent.app.LocalModelState
-import dev.fileagent.app.ModelInfo
 import dev.fileagent.app.Provider
 
 /** Which AI is used, the saved keys and models for each one, and the on-phone model. */

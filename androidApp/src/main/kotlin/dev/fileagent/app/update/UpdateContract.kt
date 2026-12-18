@@ -1,7 +1,5 @@
 package dev.fileagent.app.update
 
-import dev.fileagent.app.UpdateInfo
-
 /** In-app updates: the installed version, a check or download in progress, and the app-open notice. */
 data class UpdateState(
     /** e.g. "1.0.142". */

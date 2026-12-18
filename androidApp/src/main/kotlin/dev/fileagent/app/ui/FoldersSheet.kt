@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.nas.FoundNas
 import dev.fileagent.app.PlaceType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,7 +53,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.fileagent.app.FoundNas
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.R
 import dev.fileagent.app.chat.ChatIntent

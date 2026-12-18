@@ -1,11 +1,7 @@
 package dev.fileagent.app.account
 
-import dev.fileagent.app.HostedPlan
+import dev.fileagent.app.backup.BackupState
 import android.app.Activity
-import dev.fileagent.app.BackupState
-import dev.fileagent.app.HostedState
-import dev.fileagent.app.Product
-import dev.fileagent.app.Store
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow

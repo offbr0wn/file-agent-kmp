@@ -1,4 +1,4 @@
-package dev.fileagent.app
+package dev.fileagent.app.nas
 
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.asCoroutineDispatcher

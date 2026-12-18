@@ -1,7 +1,5 @@
 package dev.fileagent.app.nas
 
-import dev.fileagent.app.FoundNas
-
 /** NAS drives: what the scan found, which saved ones are offline, and a sign-in in progress. */
 data class NasState(
     /** NAS drives found on the Wi-Fi. */

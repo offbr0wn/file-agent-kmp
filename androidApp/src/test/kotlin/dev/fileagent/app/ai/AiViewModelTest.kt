@@ -1,7 +1,5 @@
 package dev.fileagent.app.ai
 
-import dev.fileagent.app.LocalModelState
-import dev.fileagent.app.ModelInfo
 import dev.fileagent.app.ModelStatus
 import dev.fileagent.app.Provider
 import kotlinx.coroutines.Dispatchers

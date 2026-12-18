@@ -1,4 +1,4 @@
-package dev.fileagent.app
+package dev.fileagent.app.data
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties

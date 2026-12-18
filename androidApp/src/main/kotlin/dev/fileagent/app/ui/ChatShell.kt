@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.account.HostedPlan
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
@@ -106,7 +107,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.fileagent.app.HostedPlan
 import dev.fileagent.app.Provider
 import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
@@ -542,7 +542,7 @@ internal fun TopBar(
  * where it reads "Get more". Tap to see the plan and buy more.
  */
 @Composable
-private fun UsagePill(hosted: dev.fileagent.app.HostedState, onClick: () -> Unit) {
+private fun UsagePill(hosted: dev.fileagent.app.account.HostedState, onClick: () -> Unit) {
     val c = LocalSui.current
     val h = hosted
     val left = h.left
