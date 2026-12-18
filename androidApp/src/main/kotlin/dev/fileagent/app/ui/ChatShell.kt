@@ -64,7 +64,6 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.ArrowForward
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalDrawerSheet
@@ -341,7 +340,7 @@ private fun RenameChatBox(start: String, onClose: () -> Unit, onSave: (String) -
     val c = LocalSui.current
     var name by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
     val focus = remember { FocusRequester() }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onClose,
         containerColor = c.card,
         title = { Text(stringResource(R.string.chat_rename_chat), style = SuiType.title, color = c.text) },
@@ -430,7 +429,7 @@ private fun Sidebar(s: ChatState, onHome: () -> Unit, onNew: () -> Unit, onOpen:
     }
 
     confirm?.let { id ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirm = null },
             containerColor = c.card,
             title = { Text(stringResource(R.string.chat_delete_this_chat), style = SuiType.title, color = c.text) },

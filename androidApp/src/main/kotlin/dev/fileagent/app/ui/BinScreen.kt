@@ -26,7 +26,6 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Undo
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -155,7 +154,7 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
 
     confirm?.let { intent ->
         val n = if (intent == BinIntent.DeleteAll) s.groups.orEmpty().sumOf { it.items.size } else s.picked.size
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirm = null },
             containerColor = c.card,
             title = { Text(pluralStringResource(R.plurals.bin_delete_title, n, n), style = SuiType.title, color = c.text) },
