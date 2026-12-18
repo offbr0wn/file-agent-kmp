@@ -98,6 +98,45 @@ class QuickPlanFollowUpTest {
         assertEquals(bin, r.state.value.plan)
     }
 
+    @Test
+    fun theAiHearsAboutAQuickSortThatFoundNothing() {
+        val llm = Answers()
+        val r = runner(llm)
+        r.showQuickPlan("Quick sort Download", Plan("Quick sort Download", "", emptyList()), "Download is already tidy.\n::choices Tidy inside the folders | Show folder sizes")
+        r.send("yes")
+        r.waitIdle()
+        val first = llm.sent.first()
+        assertTrue(first, first.contains("Quick sort Download"))
+        assertTrue(first, first.contains("Download is already tidy."))
+        assertTrue(first, first.contains("offered: Tidy inside the folders | Show folder sizes."))
+        assertTrue(first, first.contains("only folder is Download"))
+        assertEquals("the chat shows only what the user typed", "yes", r.state.value.items.last { it.kind == ChatKind.User }.text)
+
+        // The next message doesn't repeat what the AI has now seen.
+        r.send("thanks")
+        r.waitIdle()
+        assertTrue(llm.sent.last(), !llm.sent.last().contains("In the app since your last reply"))
+    }
+
+    @Test
+    fun whatTheAiHasSeenSurvivesReopeningTheChat() {
+        val store = ChatStore(tmp.newFolder("saved"))
+        val llm = Answers()
+        fun open() = AgentRunner(newAgent = { FileAgent(llm, NoFiles) }, store = store, defaultPlaces = { listOf("Download") }, onPlacesChosen = {})
+        val first = open()
+        first.send("hello")
+        first.waitIdle()
+        val id = first.state.value.chatId!!
+        first.addNote("Moved 3 files")
+        Thread.sleep(300)
+        val again = open()
+        again.openChat(id)
+        again.send("ok")
+        again.waitIdle()
+        assertTrue(llm.sent.last(), llm.sent.last().contains("Note in the chat: Moved 3 files"))
+        assertTrue(llm.sent.last(), !llm.sent.last().contains("The user tapped: \"hello\""))
+    }
+
     private object NoFiles : FileSystemGateway {
         override val root = "/"
         override fun list(path: String) = emptyList<FileEntry>()

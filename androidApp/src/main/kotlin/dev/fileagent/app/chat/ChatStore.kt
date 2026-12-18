@@ -73,6 +73,8 @@ data class SavedChat(
     val pendingPlan: Plan?,
     /** Folders this chat may use (place names). */
     val places: List<String> = emptyList(),
+    /** How many of [items] the AI has seen; null for chats saved before this was kept. */
+    val aiSeen: Int? = null,
 )
 
 /** Saves every chat as a small JSON file in the app's private storage. */
@@ -126,6 +128,7 @@ class ChatStore(private val dir: File) {
             pendingPlan = o.optString("plan").ifBlank { null }
                 ?.let { json.decodeFromString(Plan.serializer(), it) },
             places = o.optJSONArray("places")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+            aiSeen = o.optInt("aiSeen", -1).takeIf { it >= 0 },
         )
     }.getOrNull()
 
@@ -145,6 +148,7 @@ class ChatStore(private val dir: File) {
             .put("session", chat.sessionJson ?: "")
             .put("plan", chat.pendingPlan?.let { json.encodeToString(Plan.serializer(), it) } ?: "")
             .put("places", JSONArray(chat.places))
+        chat.aiSeen?.let { o.put("aiSeen", it) }
         writeWhole(File(dir, "${chat.id}.json"), o.toString())
         metaCache.remove("${chat.id}.json")
     }
