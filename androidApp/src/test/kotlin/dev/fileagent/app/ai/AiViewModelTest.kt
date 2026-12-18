@@ -216,7 +216,7 @@ class AiViewModelTest {
         val (vm, _) = vm()
         vm.send(AiIntent.DownloadLocalModel)
         assertFalse(local.started)
-        assertEquals("Not enough free space. It needs about 3 GB.", vm.state.value.localProblem)
+        assertEquals(LocalProblem.NoRoom, vm.state.value.localProblem)
     }
 
     @Test fun `the on-phone model turns the AI on when ready, and off when deleted`() {

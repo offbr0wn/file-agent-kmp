@@ -113,9 +113,6 @@ interface ChatFiles {
 
     /** Copies a picked picture into the app, shrunk for the AI. Returns its path, or null. */
     fun savePicture(uri: Uri): String?
-
-    /** Connects to [place] and says what it found. */
-    fun testPlace(place: PlaceConfig): String
 }
 
 class GraphChatFiles(private val app: Application, private val graph: AppGraph) : ChatFiles {
@@ -179,11 +176,6 @@ class GraphChatFiles(private val app: Application, private val graph: AppGraph) 
             n to sz
         }
     }.getOrNull() ?: (null to null)
-
-    override fun testPlace(place: PlaceConfig) = runCatching {
-        val n = graph.backendFor(place).list("").size
-        "${place.name}: connected, $n items found."
-    }.getOrElse { "${place.name}: failed (${it.message ?: it::class.simpleName})" }
 }
 
 /** Facts the AI keeps across chats. */

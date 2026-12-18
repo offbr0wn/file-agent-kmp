@@ -32,7 +32,6 @@ data class ChatState(
     val showSettings: Boolean = false,
     val undo: List<UndoBatch> = emptyList(),
     val places: List<PlaceConfig> = emptyList(),
-    val placeTest: String? = null,
     val memory: List<String> = emptyList(),
     /** The file manager is open. Its own state lives in FilesViewModel. */
     val showFiles: Boolean = false,
@@ -159,14 +158,12 @@ sealed interface ChatIntent {
     data class RemoveMemory(val fact: String) : ChatIntent
 
     /**
-     * Saves a place and turns it on for the open chat. Check [ChatViewModel.placeProblem] first.
+     * Saves a place and turns it on for the open chat. Check [ChatViewModel.placeNameOk] first.
      * [only]: the chat switches to this place alone, as when picking one folder.
      */
     data class AddPlace(val place: PlaceConfig, val only: Boolean = false) : ChatIntent
 
     data class RemovePlace(val name: String) : ChatIntent
-
-    data class TestPlace(val place: PlaceConfig) : ChatIntent
 
     /** Another app shared files (or the viewer's Ask about it): a new chat starts with them in the message box. */
     data class ShareIn(val uris: List<String>) : ChatIntent

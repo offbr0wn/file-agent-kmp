@@ -44,6 +44,7 @@ import dev.fileagent.app.HostedState
 import dev.fileagent.app.Product
 import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
+import dev.fileagent.app.account.SignInReason
 import dev.fileagent.app.account.AccountViewModel
 import java.text.DateFormat
 import java.text.NumberFormat
@@ -226,12 +227,13 @@ private fun RestorePlan(h: HostedState, onIntent: (AccountIntent) -> Unit) {
     var key by rememberSaveable { mutableStateOf("") }
     var problem by rememberSaveable { mutableStateOf<String?>(null) }
     val reason = stringResource(R.string.ai_sign_in_to_restore)
+    val badKey = stringResource(R.string.account_key_looks_wrong)
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
         if (h.signedIn) {
             Text(stringResource(R.string.ai_signed_in_plan_here), style = SuiType.bodySm, color = c.textSub)
         } else {
             Text(reason, style = SuiType.bodySm, color = c.textSub)
-            PillButton(stringResource(R.string.folders_sign_in), { onIntent(AccountIntent.AskSignIn(reason)) }, Modifier.fillMaxWidth())
+            PillButton(stringResource(R.string.folders_sign_in), { onIntent(AccountIntent.AskSignIn(SignInReason.RestorePlan)) }, Modifier.fillMaxWidth())
         }
         Field(key, {
             key = it
@@ -242,7 +244,7 @@ private fun RestorePlan(h: HostedState, onIntent: (AccountIntent) -> Unit) {
             PillButton(
                 stringResource(R.string.ai_restore_account),
                 {
-                    problem = AccountViewModel.keyProblem(key)
+                    problem = badKey.takeUnless { AccountViewModel.keyLooksRight(key) }
                     if (problem == null) onIntent(AccountIntent.RestoreKey(key))
                 },
                 small = true,

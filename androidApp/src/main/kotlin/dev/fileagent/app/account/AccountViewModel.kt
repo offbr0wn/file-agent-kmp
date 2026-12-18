@@ -54,18 +54,18 @@ class AccountViewModel(
             is AccountIntent.Buy -> buy(intent.product)
             AccountIntent.ManageSubscription -> manageSubscription()
             AccountIntent.BackupOn ->
-                if (!current.hosted.signedIn) askSignIn("Sign in to back up your chats.") else viewModelScope.launch { backup.turnOn() }
+                if (!current.hosted.signedIn) askSignIn(SignInReason.Backup) else viewModelScope.launch { backup.turnOn() }
             AccountIntent.BackupNow -> viewModelScope.launch { backup.sync(manual = true) }
             is AccountIntent.BackupOff -> viewModelScope.launch { backup.turnOff(intent.deleteCloud) }
             AccountIntent.BackupRestore ->
                 if (!current.hosted.signedIn) {
-                    askSignIn("Sign in to bring back your chats.")
+                    askSignIn(SignInReason.Restore)
                 } else {
                     viewModelScope.launch { if (backup.restore() != null) onChatsRestored() }
                 }
             AccountIntent.CopyAccountKey -> sendEffect(AccountEffect.CopyAccountKey(api.token))
             is AccountIntent.RestoreKey -> {
-                if (keyProblem(intent.key) != null) return
+                if (!keyLooksRight(intent.key)) return
                 api.setToken(intent.key.trim())
                 refresh()
             }
@@ -81,7 +81,7 @@ class AccountViewModel(
         refresh()
     }
 
-    private fun askSignIn(reason: String) = setState { copy(signInFor = reason, signInError = null) }
+    private fun askSignIn(reason: SignInReason) = setState { copy(signInFor = reason, signInError = null) }
 
     private fun closeSignIn() {
         pendingBuy = null
@@ -164,7 +164,7 @@ class AccountViewModel(
                 runCatching { api.ensure() }
                 repo.reset()
             }
-            setState { copy(deleteNote = r.exceptionOrNull()?.message ?: "Deleted. Your File Agent AI account and cloud backup are gone.") }
+            setState { copy(deleted = DeleteResult(r.isSuccess, r.exceptionOrNull()?.message)) }
         }
     }
 
@@ -172,13 +172,7 @@ class AccountViewModel(
         // Purchases belong to a Google-linked account, so they're never lost with a phone.
         if (!current.hosted.signedIn) {
             pendingBuy = product
-            askSignIn(
-                if (product == Product.Plus) {
-                    "Sign in to get Plus. It stays with you on any phone."
-                } else {
-                    "Sign in to top up. Your messages stay with you on any phone."
-                },
-            )
+            askSignIn(if (product == Product.Plus) SignInReason.Plus else SignInReason.TopUp)
             return
         }
         sendEffect(AccountEffect.WithActivity { buyWith(it, product) })
@@ -202,10 +196,10 @@ class AccountViewModel(
     }
 
     companion object {
-        /** Why [key] can't be an account key, or null when it looks right. */
-        fun keyProblem(key: String): String? {
+        /** Whether [key] looks like an account key (the screen says so when it doesn't). */
+        fun keyLooksRight(key: String): Boolean {
             val k = key.trim()
-            return if (!k.startsWith("fa_") || k.length < 40) "That doesn't look like an account key" else null
+            return k.startsWith("fa_") && k.length >= 40
         }
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {

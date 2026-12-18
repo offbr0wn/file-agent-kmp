@@ -834,4 +834,16 @@
     <string name="auto_tidy_menu_month">New files sort by month each evening</string>
     <string name="auto_tidy_menu_off">Sorts new files each evening</string>
     <string name="files_more">More</string>
+    <string name="sign_in_reason_general">Sign in to get Plus and back up your chats.</string>
+    <string name="sign_in_reason_restore_chats">Sign in to bring back your chats.</string>
+    <string name="sign_in_reason_plus">Sign in to get Plus. It stays with you on any phone.</string>
+    <string name="sign_in_reason_top_up">Sign in to top up. Your messages stay with you on any phone.</string>
+    <string name="account_key_looks_wrong">That doesn\'t look like an account key</string>
+    <string name="settings_deleted_my_data">Deleted. Your File Agent AI account and cloud backup are gone.</string>
+    <string name="settings_delete_failed">Couldn\'t delete your data. Try again.</string>
+    <string name="model_no_room">Not enough free space. It needs about 3 GB.</string>
+    <string name="model_could_not_start">Couldn\'t start the download</string>
+    <string name="folders_bad_name">Give it a short name without /</string>
+    <string name="account_key_clip_label">File Agent account key</string>
+    <string name="settings_crash_clip_label">File Agent crash</string>
 </resources>

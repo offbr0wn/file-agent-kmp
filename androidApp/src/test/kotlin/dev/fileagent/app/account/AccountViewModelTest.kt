@@ -175,7 +175,7 @@ class AccountViewModelTest {
     @Test
     fun buyingWhileSignedOutAsksToSignInFirst() {
         send(AccountIntent.Buy(Product.Plus))
-        assertEquals("Sign in to get Plus. It stays with you on any phone.", state.signInFor)
+        assertEquals(SignInReason.Plus, state.signInFor)
         assertTrue(store.bought.isEmpty())
     }
 
@@ -226,7 +226,7 @@ class AccountViewModelTest {
     @Test
     fun backupNeedsSignInFirst() {
         send(AccountIntent.BackupOn)
-        assertEquals("Sign in to back up your chats.", state.signInFor)
+        assertEquals(SignInReason.Backup, state.signInFor)
         assertFalse(backup.on)
     }
 
@@ -255,9 +255,9 @@ class AccountViewModelTest {
 
     @Test
     fun aBackedUpKeyIsCheckedThenUsed() {
-        assertEquals("That doesn't look like an account key", AccountViewModel.keyProblem("nope"))
+        assertFalse(AccountViewModel.keyLooksRight("nope"))
         val key = "fa_" + "x".repeat(40)
-        assertNull(AccountViewModel.keyProblem(key))
+        assertTrue(AccountViewModel.keyLooksRight(key))
         send(AccountIntent.RestoreKey(" $key "))
         assertEquals(key, api.token)
     }
@@ -267,7 +267,7 @@ class AccountViewModelTest {
         send(AccountIntent.DeleteMyData)
         assertTrue(api.deleted)
         assertFalse(state.hosted.signedUp)
-        assertEquals("Deleted. Your File Agent AI account and cloud backup are gone.", state.deleteNote)
+        assertEquals(DeleteResult(ok = true), state.deleted)
     }
 
     @Test

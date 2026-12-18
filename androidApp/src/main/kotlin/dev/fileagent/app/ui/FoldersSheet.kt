@@ -326,6 +326,7 @@ internal fun NasConnectSheet(
     var name by remember { mutableStateOf(foundName.ifBlank { "NAS" }) }
     var host by remember { mutableStateOf(foundHost) }
     val pickShare = stringResource(R.string.folders_pick_a_share)
+    val badName = stringResource(R.string.folders_bad_name)
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf(setOf<String>()) }
@@ -358,8 +359,10 @@ internal fun NasConnectSheet(
             // Folders are called by their share name. Add the NAS name only if that name is taken.
             val clash = s.places.any { it.name == share && !(it.type == PlaceType.Smb && it.host == host.trim() && it.share == share) }
             val placeName = if (clash) "${server.ifBlank { host.trim() }} $share" else share
-            error = ChatViewModel.placeProblem(placeName)
-            if (error != null) return
+            if (!ChatViewModel.placeNameOk(placeName)) {
+                error = badName
+                return
+            }
             chat.onIntent(
                 ChatIntent.AddPlace(
                     PlaceConfig(

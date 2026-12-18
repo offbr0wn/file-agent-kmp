@@ -168,8 +168,6 @@ class ChatViewModelTest {
         }
 
         override fun savePicture(uri: android.net.Uri): String? = null
-
-        override fun testPlace(place: PlaceConfig) = "${place.name}: connected, 3 items found."
     }
 
     private class FakeMemory : MemoryStore {
@@ -682,7 +680,7 @@ class ChatViewModelTest {
         assertEquals(listOf("Downloads", "Camera"), session.state.value.places)
         vm.send(ChatIntent.AddPlace(PlaceConfig("a/b", PlaceType.Local)))
         assertEquals(2, savedPlaces.size)
-        assertEquals("Give it a short name without /", ChatViewModel.placeProblem("a/b"))
+        assertFalse(ChatViewModel.placeNameOk("a/b"))
         vm.send(ChatIntent.RemovePlace("Camera"))
         assertEquals(listOf("Downloads"), session.state.value.places)
         vm.send(ChatIntent.TogglePhoneFolder("Download"))
@@ -701,17 +699,14 @@ class ChatViewModelTest {
         assertTrue(savedPlaces.any { it.name == "Camera" })
     }
 
-    @Test fun `memory, settings and a place test`() {
+    @Test fun `memory and settings`() {
         val vm = vm()
         vm.send(ChatIntent.AddMemory("Keeps receipts"))
         assertEquals(listOf("Likes tidy folders", "Keeps receipts"), vm.state.value.memory)
         vm.send(ChatIntent.RemoveMemory("Likes tidy folders"))
         assertEquals(listOf("Keeps receipts"), vm.state.value.memory)
-        vm.send(ChatIntent.TestPlace(savedPlaces.first()))
-        assertEquals("Downloads: connected, 3 items found.", vm.state.value.placeTest)
         vm.send(ChatIntent.ShowSettings(true))
         assertTrue(vm.state.value.showSettings)
-        assertNull(vm.state.value.placeTest)
         vm.send(ChatIntent.ShowFiles(true))
         assertTrue(vm.state.value.showFiles)
         assertFalse(vm.state.value.busy)

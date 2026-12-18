@@ -24,6 +24,7 @@ class AccountUi(val state: AccountState, val onIntent: (AccountIntent) -> Unit)
 fun AccountEffects(effects: Flow<AccountEffect>) {
     val context = LocalContext.current
     val copied = stringResource(R.string.account_key_copied)
+    val clipLabel = stringResource(R.string.account_key_clip_label)
     LaunchedEffect(effects) {
         effects.collect { effect ->
             when (effect) {
@@ -34,7 +35,7 @@ fun AccountEffects(effects: Flow<AccountEffect>) {
                 }
                 is AccountEffect.CopyAccountKey -> {
                     val cm = context.getSystemService(ClipboardManager::class.java)
-                    cm.setPrimaryClip(ClipData.newPlainText("File Agent account key", effect.key))
+                    cm.setPrimaryClip(ClipData.newPlainText(clipLabel, effect.key))
                     Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
                 }
             }
