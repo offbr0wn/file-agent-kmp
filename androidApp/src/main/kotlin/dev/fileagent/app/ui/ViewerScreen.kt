@@ -98,6 +98,7 @@ import androidx.compose.foundation.border
 import dev.fileagent.app.R
 import dev.fileagent.app.viewer.ViewerEffect
 import dev.fileagent.app.viewer.ViewerIntent
+import dev.fileagent.app.data.NasMediaSource
 import dev.fileagent.app.viewer.ViewerViewModel
 import dev.fileagent.app.viewer.Viewing
 import kotlinx.coroutines.Dispatchers
@@ -131,7 +132,7 @@ fun ViewerRoute(vm: ViewerViewModel, onAsk: (IncomingFile) -> Unit = {}) {
         enter = fadeIn(tween(SuiMotion.FADE)) + scaleIn(tween(SuiMotion.MOVE, easing = SuiMotion.Ease), initialScale = 0.92f),
         exit = fadeOut(tween(SuiMotion.FADE)) + scaleOut(tween(SuiMotion.MOVE, easing = SuiMotion.Ease), targetScale = 0.96f),
     ) {
-        last?.let { v -> ViewerScreen(v, vm::onIntent, vm::mediaSource) }
+        last?.let { v -> ViewerScreen(v, vm::onIntent) { path -> vm.openReader(path)?.let(::NasMediaSource) } }
     }
 }
 
