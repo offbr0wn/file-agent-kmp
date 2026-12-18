@@ -61,6 +61,18 @@ fun startingModel(p: Provider, list: List<ModelInfo>): ModelInfo? {
     return list.firstOrNull()
 }
 
+/** Room for Gemini's reply, thinking included. */
+const val GEMINI_MAX_TOKENS = 32_768
+
+/** Gemini 2.5 and newer think, and take reasoning_effort. Older ones (1.5, 2.0) refuse it. */
+fun geminiThinks(model: String): Boolean {
+    val id = model.substringAfterLast('/').lowercase()
+    if (!id.startsWith("gemini")) return false
+    val version = Regex("""gemini-(\d+(?:\.\d+)?)""").find(id)?.groupValues?.get(1)?.toDoubleOrNull()
+    // Aliases like gemini-flash-latest point at a current, thinking model.
+    return version == null || version >= 2.5
+}
+
 /**
  * True when Google says the key's free plan has no quota at all for this model ("free_tier ... limit: 0"),
  * as it does for Gemini Pro. Waiting won't help; only another model or billing will.
