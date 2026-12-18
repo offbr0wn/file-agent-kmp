@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -86,15 +88,18 @@ internal fun StylePicker(
             }
         }
         if (selected == AppStyle.Glass) {
+            // The whole row is the switch, so a tap on the words works too and TalkBack reads it as one control.
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(SuiShape.row)
+                    .toggleable(value = easyRead, role = Role.Switch, onValueChange = onEasyRead)
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(stringResource(R.string.style_easy_read), style = SuiType.label, color = c.text)
                     Text(stringResource(R.string.style_easy_read_note), style = SuiType.bodySm, color = c.textSoft)
                 }
-                TidySwitch(easyRead, onEasyRead)
+                TidySwitch(easyRead, null)
             }
         }
         Text(
