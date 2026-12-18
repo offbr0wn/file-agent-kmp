@@ -112,6 +112,9 @@ import dev.fileagent.app.files.FilesIntent
 import dev.fileagent.app.files.FilesState
 import dev.fileagent.app.files.FilesViewModel
 import dev.fileagent.app.files.NameDialog
+import dev.fileagent.app.files.FilesNote
+import dev.fileagent.app.files.ResourceFilesText
+import androidx.compose.ui.platform.LocalContext
 import dev.fileagent.app.nas.NasIntent
 import dev.fileagent.fs.FileEntry
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -212,11 +215,12 @@ fun FilesScreen(
     val atRoot = s.atRoot
     val picking = s.picking
     val busy = s.busy != null
+    val words = rememberFilesText()
     val showTabs = !picking && s.clip.isEmpty()
     val fly = LocalFlyAway.current
     // The note that came after the last move to the bin, so Undo on it can bring the files back.
     var binning by remember { mutableStateOf(false) }
-    var binnedNote by remember { mutableStateOf<String?>(null) }
+    var binnedNote by remember { mutableStateOf<FilesNote?>(null) }
     LaunchedEffect(s.note) {
         if (binning && s.note != null) {
             binnedNote = s.note
@@ -313,13 +317,13 @@ fun FilesScreen(
         val notices: @Composable () -> Unit = {
         if (busy) {
             Column(Modifier.padding(horizontal = SuiSpace.page, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(s.busy.orEmpty(), style = SuiType.labelSm, color = c.textSub)
+                Text(s.busy?.let(words::busy).orEmpty(), style = SuiType.labelSm, color = c.textSub)
                 LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(SuiShape.pill), color = c.brand, trackColor = c.tile)
             }
         }
         s.error?.let {
             Text(
-                it,
+                words.error(it),
                 style = SuiType.bodySm,
                 color = c.errorDark,
                 modifier = Modifier.padding(horizontal = SuiSpace.page, vertical = 8.dp).fillMaxWidth()
@@ -332,7 +336,7 @@ fun FilesScreen(
                     .padding(start = SuiSpace.pad, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(note, style = SuiType.labelSm, color = c.text, modifier = Modifier.weight(1f))
+                Text(words.note(note), style = SuiType.labelSm, color = c.text, modifier = Modifier.weight(1f))
                 // Only when the line reports a change ("Already here" changed nothing).
                 if (s.undoAt != null) {
                     PillButton(stringResource(R.string.files_undo), {
@@ -595,7 +599,7 @@ fun FilesScreen(
                     stringResource(R.string.files_rename),
                     d.path.substringAfterLast('/'),
                     stringResource(R.string.files_rename),
-                    d.problem,
+                    d.problem?.let(words::problem),
                     onClose = close,
                     onEdit = edited,
                     onSave = save,
@@ -604,7 +608,7 @@ fun FilesScreen(
                 stringResource(R.string.files_name_zip),
                 d.suggested,
                 stringResource(R.string.files_zip),
-                d.problem,
+                d.problem?.let(words::problem),
                 onClose = close,
                 onEdit = edited,
                 onSave = save,
@@ -613,7 +617,7 @@ fun FilesScreen(
                 stringResource(R.string.files_new_folder),
                 "",
                 stringResource(R.string.files_make),
-                d.problem,
+                d.problem?.let(words::problem),
                 onClose = close,
                 onEdit = edited,
                 onSave = save,
@@ -937,4 +941,11 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
         send.setType(type).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(android.content.Intent.createChooser(send, null))
     }
+}
+
+/** Files' words from strings.xml, shared with the "working" notification. */
+@Composable
+private fun rememberFilesText(): ResourceFilesText {
+    val res = LocalContext.current.resources
+    return remember(res) { ResourceFilesText(res) }
 }

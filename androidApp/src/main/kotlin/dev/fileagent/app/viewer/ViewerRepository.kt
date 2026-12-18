@@ -1,8 +1,7 @@
 package dev.fileagent.app.viewer
 
-import android.media.MediaDataSource
-import dev.fileagent.app.data.NasMediaSource
 import dev.fileagent.fs.PlacesFileSystem
+import dev.fileagent.fs.RandomReader
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -18,8 +17,8 @@ interface ViewerRepository {
      */
     suspend fun download(path: String, onProgress: (Int) -> Unit): File
 
-    /** A stream for playing a NAS file without copying it. */
-    fun mediaSource(path: String): MediaDataSource?
+    /** Random access to a NAS file, for playing it without copying it. Null when it can't be opened. */
+    fun openReader(path: String): RandomReader?
 }
 
 class PlacesViewerRepository(
@@ -58,7 +57,7 @@ class PlacesViewerRepository(
         return out
     }
 
-    override fun mediaSource(path: String): MediaDataSource? = fs().openRandom(path)?.let { NasMediaSource(it) }
+    override fun openReader(path: String): RandomReader? = fs().openRandom(path)
 
     private companion object {
         const val MAX_BYTES = 300L * 1024 * 1024

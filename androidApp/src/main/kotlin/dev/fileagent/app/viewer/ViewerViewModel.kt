@@ -1,11 +1,11 @@
 package dev.fileagent.app.viewer
 
-import android.media.MediaDataSource
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.fileagent.app.AppGraph
+import dev.fileagent.fs.RandomReader
 import dev.fileagent.app.MediaKind
 import dev.fileagent.app.data.IncomingFile
 import dev.fileagent.app.data.IncomingFiles
@@ -44,8 +44,8 @@ class ViewerViewModel(
         }
     }
 
-    /** A stream for playing a NAS file. Call off the main thread. */
-    fun mediaSource(path: String): MediaDataSource? = repo.mediaSource(path)
+    /** Random access to a NAS file, for the player. A read-only lookup: call off the main thread. */
+    fun openReader(path: String): RandomReader? = repo.openReader(path)
 
     private fun open(path: String) {
         job?.cancel()

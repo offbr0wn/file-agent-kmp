@@ -51,6 +51,9 @@ Use `settings/` or `ai/` as the template.
   - Name keys `<screen>_<meaning>`. Reuse an existing key for the same word.
   - Strings the code compares against (for example note text the chat parses) stay in code until they get a type.
 - **No user-visible text in ViewModels or data classes.** State carries facts (a percent, `failed`, a nullable server reason) and the screen picks the string. Examples: `Viewing.percent`, `UpdateStep.Failed`.
+  - Refusals and reasons are enums or sealed types, not strings: `SignInReason`, `LocalProblem`, `NameProblem`, `FilesNote`, `FilesError`. Validation helpers return a Boolean or an enum (`keyLooksRight`, `placeNameOk`, `nameProblem`).
+  - When a ViewModel must hand text to something outside the screen (the "working" notification), inject a small text interface backed by strings.xml, and let the screen use the same class. Example: `files/FilesText.kt` (`FilesText` / `ResourceFilesText`).
+  - Chat replies and notes the app writes into a chat are chat content: they are saved with the chat and some are matched when tapped (Quick sort, Find copies). They stay in code until they get a type.
 - **Waiting and motion.** A button whose action is running gets `PillButton(loading = true)` with a "doing" label (Backing up…), and its state says which action runs (`BackupState.task`, `BinState.running`), not just `busy`. Lists that are loading show `SkeletonRows`, the AI thinking shows `ThinkingDots`. Animations use `SuiMotion` (`Ease`, `PAGE`, `MOVE`, `FADE`) from `ui/Motion.kt`.
 - **Small files.** One screen or sheet per file in `ui/`. Shared widgets go in `ui/Theme.kt`.
 

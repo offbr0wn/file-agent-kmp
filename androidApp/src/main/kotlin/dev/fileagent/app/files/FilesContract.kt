@@ -8,16 +8,16 @@ data class FilesState(
     val path: String = "",
     /** What is in that folder. Null while loading. */
     val entries: List<FileEntry>? = null,
-    val error: String? = null,
+    val error: FilesError? = null,
     val picked: Set<String> = emptySet(),
     /** Files waiting for "Move here" or "Copy here". */
     val clip: List<String> = emptyList(),
     /** Whether the held files are moved or copied. Kept after a paste, so the last choice sticks. */
     val clipMode: ClipMode = ClipMode.Move,
-    /** e.g. "Moving 2 of 5" while a change runs. */
-    val busy: String? = null,
+    /** The change running now, e.g. moving 2 of 5. */
+    val busy: FilesBusy? = null,
     /** Short result line, e.g. "3 in bin", shown with an Undo button. */
-    val note: String? = null,
+    val note: FilesNote? = null,
     /**
      * The change [note] reports, by its time in the undo history. Undo puts back only that one,
      * never a newer change made elsewhere (an evening Auto-tidy, a chat plan). Null: nothing to undo.
@@ -159,14 +159,48 @@ enum class FileKind(val extensions: Set<String>) {
 
 /** Asks for a name, and shows why the last one was refused. */
 sealed interface NameDialog {
-    val problem: String?
+    val problem: NameProblem?
 
-    data class Rename(val path: String, override val problem: String? = null) : NameDialog
+    data class Rename(val path: String, override val problem: NameProblem? = null) : NameDialog
 
-    data class NewFolder(override val problem: String? = null) : NameDialog
+    data class NewFolder(override val problem: NameProblem? = null) : NameDialog
 
     /** Names the zip that [paths] go into; [suggested] is filled in. */
-    data class Zip(val paths: List<String>, val suggested: String, override val problem: String? = null) : NameDialog
+    data class Zip(val paths: List<String>, val suggested: String, override val problem: NameProblem? = null) : NameDialog
+}
+
+/** Why a typed name was refused. The screen picks the words. */
+enum class NameProblem { Empty, BadCharacters, Dots, NoPlaceOpen }
+
+/** A change made in Files. */
+enum class FilesTask { Bin, Move, Rename, NewFolder, Copy, Zip, Unzip }
+
+/** A change that is running: [step] of [total] items, or a [percent] for zip, unzip and copy. */
+data class FilesBusy(val task: FilesTask, val step: Int = 1, val total: Int = 1, val percent: Int? = null)
+
+/** The result line after a change. */
+sealed interface FilesNote {
+    /** [done] of [total] items went through. */
+    data class Done(val task: FilesTask, val done: Int, val total: Int) : FilesNote
+
+    data object Zipped : FilesNote
+
+    data object Unzipped : FilesNote
+
+    /** [copied] files copied, [skipped] were already there. */
+    data class Copied(val copied: Int, val skipped: Int) : FilesNote
+}
+
+/** What went wrong. [reason] is the system's own words. */
+sealed interface FilesError {
+    /** The folder couldn't be read. */
+    data class CantOpen(val reason: String?) : FilesError
+
+    /** [failed] items of a [task] failed; [reason] is the first one's. */
+    data class Failed(val task: FilesTask, val failed: Int, val reason: String) : FilesError
+
+    /** Undo couldn't put [count] files back. */
+    data class NotPutBack(val count: Int) : FilesError
 }
 
 /** What the user can do in the file manager. */

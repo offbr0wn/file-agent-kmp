@@ -74,7 +74,7 @@ class FilesViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        vm = FilesViewModel(repo, undo, work, io = dispatcher, compute = dispatcher, now = { 1L })
+        vm = FilesViewModel(repo, undo, work, PlainText, io = dispatcher, compute = dispatcher, now = { 1L })
     }
 
     @After
@@ -101,7 +101,7 @@ class FilesViewModelTest {
     fun aFolderThatFailsShowsTheProblem() {
         send(FilesIntent.Browse("Gone"))
         assertEquals(emptyList<FileEntry>(), state.entries)
-        assertEquals("No such folder", state.error)
+        assertEquals(FilesError.CantOpen("No such folder"), state.error)
     }
 
     @Test
@@ -123,7 +123,7 @@ class FilesViewModelTest {
         send(FilesIntent.Browse("Phone"), FilesIntent.PickAll, FilesIntent.BinPicked)
         assertEquals(3, repo.applied.single().size)
         assertTrue(repo.applied.single().all { it is PlannedAction.Delete })
-        assertEquals("3 in bin", state.note)
+        assertEquals(FilesNote.Done(FilesTask.Bin, 3, 3), state.note)
         assertNull(state.busy)
         assertEquals(1, saved.size)
         assertTrue(state.picked.isEmpty())
@@ -135,7 +135,7 @@ class FilesViewModelTest {
         assertEquals(listOf("Phone/a.txt"), state.clip)
         send(FilesIntent.Browse("Phone/A"), FilesIntent.Paste)
         assertEquals(PlannedAction.Move("Phone/a.txt", "Phone/A/a.txt", "Moved in Files"), repo.applied.single().single())
-        assertEquals("Moved", state.note)
+        assertEquals(FilesNote.Done(FilesTask.Move, 1, 1), state.note)
         assertTrue(state.clip.isEmpty())
     }
 
@@ -144,7 +144,7 @@ class FilesViewModelTest {
         send(FilesIntent.Browse("Phone"), FilesIntent.TogglePick("Phone/a.txt"), FilesIntent.Cut)
         send(FilesIntent.SetClipMode(ClipMode.Copy), FilesIntent.Browse("Phone/A"), FilesIntent.Paste)
         assertEquals(PlannedAction.Copy("Phone/a.txt", "Phone/A/a.txt", "Copied in Files"), repo.applied.single().single())
-        assertEquals("Copied 1 here, originals kept", state.note)
+        assertEquals(FilesNote.Copied(1, 0), state.note)
         assertTrue(state.clip.isEmpty())
         assertEquals(ClipMode.Copy, state.clipMode)
         assertEquals(1, saved.size)
@@ -153,19 +153,19 @@ class FilesViewModelTest {
     @Test
     fun aBadNameKeepsTheBoxOpenWithTheProblem() {
         send(FilesIntent.Browse("Phone"), FilesIntent.StartNewFolder, FilesIntent.SubmitName("a/b"))
-        assertEquals("Don't use / \\ : * ? \" < > |", state.nameDialog?.problem)
+        assertEquals(NameProblem.BadCharacters, state.nameDialog?.problem)
         send(FilesIntent.NameEdited)
         assertNull(state.nameDialog?.problem)
         send(FilesIntent.SubmitName(" New "))
         assertNull(state.nameDialog)
         assertEquals(PlannedAction.Mkdir("Phone/New", "Made in Files"), repo.applied.single().single())
-        assertEquals("Folder made", state.note)
+        assertEquals(FilesNote.Done(FilesTask.NewFolder, 1, 1), state.note)
     }
 
     @Test
     fun newFolderNeedsAPlaceOpen() {
         send(FilesIntent.Browse(""), FilesIntent.StartNewFolder, FilesIntent.SubmitName("New"))
-        assertEquals("Open a place first", state.nameDialog?.problem)
+        assertEquals(NameProblem.NoPlaceOpen, state.nameDialog?.problem)
         assertTrue(repo.applied.isEmpty())
     }
 
@@ -180,7 +180,7 @@ class FilesViewModelTest {
     fun failuresAreShownAndNotRecorded() {
         repo.failNext = "Locked"
         send(FilesIntent.Browse("Phone"), FilesIntent.StartRename("Phone/a.txt"), FilesIntent.SubmitName("c.txt"))
-        assertEquals("1 failed: Locked", state.error)
+        assertEquals(FilesError.Failed(FilesTask.Rename, 1, "Locked"), state.error)
         assertNull(state.note)
         assertTrue(saved.isEmpty())
     }
@@ -449,3 +449,14 @@ class FilesViewModelTest {
 private fun dir(path: String) = FileEntry(path, path.substringAfterLast('/'), isDir = true, sizeBytes = 0, modifiedMillis = 0)
 
 private fun file(path: String) = FileEntry(path, path.substringAfterLast('/'), isDir = false, sizeBytes = 1, modifiedMillis = 0)
+
+/** Notification words for tests: the screen's real words come from strings.xml. */
+private object PlainText : FilesText {
+    override fun working(task: FilesTask, total: Int) = "$task $total"
+
+    override fun finished(note: FilesNote?, error: FilesError?) = "${error ?: note ?: "Done"}"
+
+    override fun undoing() = "Undoing"
+
+    override fun undone(stuck: Int) = "Undone, $stuck stuck"
+}

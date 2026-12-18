@@ -29,6 +29,8 @@ class FilesViewModel(
     private val repo: FilesRepository,
     private val undo: UndoHistory,
     private val work: FileWorkRunner,
+    /** Words for the "working" notification. */
+    private val text: FilesText,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Where search and Recently added are worked out, so typing never waits on them. */
     private val compute: CoroutineDispatcher = Dispatchers.Default,
@@ -67,7 +69,7 @@ class FilesViewModel(
             is FilesIntent.SetClipMode -> setState { copy(clipMode = intent.mode) }
             FilesIntent.BinPicked -> {
                 val picked = current.picked.toList()
-                if (picked.isNotEmpty()) run("Moving", "in bin", picked.map { PlannedAction.Delete(it, "Deleted in Files") })
+                if (picked.isNotEmpty()) run(FilesTask.Bin, picked.map { PlannedAction.Delete(it, "Deleted in Files") })
             }
             FilesIntent.ZipPicked -> zipPicked()
             is FilesIntent.StartRename -> setState { copy(nameDialog = NameDialog.Rename(intent.path)) }
@@ -253,7 +255,7 @@ class FilesViewModel(
                 } else {
                     copy(
                         entries = r.getOrDefault(emptyList()),
-                        error = r.exceptionOrNull()?.let { e -> e.message ?: "Can't open this folder" } ?: error,
+                        error = r.exceptionOrNull()?.let { e -> FilesError.CantOpen(e.message) } ?: error,
                     )
                 }
             }
@@ -279,7 +281,7 @@ class FilesViewModel(
                     copy(
                         refreshing = false,
                         entries = list ?: entries,
-                        error = r.exceptionOrNull()?.let { e -> e.message ?: "Can't open this folder" },
+                        error = r.exceptionOrNull()?.let { e -> FilesError.CantOpen(e.message) },
                         refreshed = if (list != null) Refreshed(++lastId, fresh.size) else refreshed,
                         landing = if (fresh.isNotEmpty()) Landing(++lastId, LandingWhy.Refreshed, fresh) else landing,
                     )
@@ -308,19 +310,19 @@ class FilesViewModel(
             // Copies into the same folder get a "(2)" name; files the same as one already there are skipped.
             val copies = st.clip.map { PlannedAction.Copy(it, join(st.path, it.substringAfterLast('/')), "Copied in Files") }
             setState { copy(clip = emptyList()) }
-            return pack("Copying", copies)
+            return pack(FilesTask.Copy, copies)
         }
         val moves = st.clip
             .filter { it.substringBeforeLast('/', "") != st.path }
             .map { PlannedAction.Move(it, join(st.path, it.substringAfterLast('/')), "Moved in Files") }
         setState { copy(clip = emptyList()) }
-        if (moves.isNotEmpty()) run("Moving", "moved", moves)
+        if (moves.isNotEmpty()) run(FilesTask.Move, moves)
     }
 
     private fun submitName(raw: String) {
         val dialog = current.nameDialog ?: return
         val name = raw.trim()
-        val problem = nameProblem(name) ?: if (dialog is NameDialog.NewFolder && current.atRoot) "Open a place first" else null
+        val problem = nameProblem(name) ?: if (dialog is NameDialog.NewFolder && current.atRoot) NameProblem.NoPlaceOpen else null
         if (problem != null) {
             setState { copy(nameDialog = dialog.withProblem(problem)) }
             return
@@ -329,15 +331,15 @@ class FilesViewModel(
         when (dialog) {
             is NameDialog.Rename -> {
                 val to = join(dialog.path.substringBeforeLast('/', ""), name)
-                if (to != dialog.path) run(RENAMING, "renamed", listOf(PlannedAction.Move(dialog.path, to, "Renamed in Files")))
+                if (to != dialog.path) run(FilesTask.Rename, listOf(PlannedAction.Move(dialog.path, to, "Renamed in Files")))
             }
             is NameDialog.NewFolder ->
-                run("Making folder", "folder made", listOf(PlannedAction.Mkdir(join(current.path, name), "Made in Files")))
+                run(FilesTask.NewFolder, listOf(PlannedAction.Mkdir(join(current.path, name), "Made in Files")))
             is NameDialog.Zip -> {
                 val dir = dialog.paths.first().substringBeforeLast('/', "")
                 val file = if (name.endsWith(".zip", ignoreCase = true)) name else "$name.zip"
                 val to = freeName(join(dir, file)) { taken(it) }
-                pack("Zipping", listOf(PlannedAction.Zip(dialog.paths, to, "Zipped in Files")))
+                pack(FilesTask.Zip, listOf(PlannedAction.Zip(dialog.paths, to, "Zipped in Files")))
             }
         }
     }
@@ -352,7 +354,7 @@ class FilesViewModel(
         val one = current.entries.orEmpty().firstOrNull { it.path == picked.singleOrNull() }
         if (one != null && !one.isDir && one.extension == "zip") {
             val to = freeName(unzipFolderFor(one.path)) { taken(it) }
-            pack("Unzipping", listOf(PlannedAction.Unzip(one.path, to, "Unzipped in Files")))
+            pack(FilesTask.Unzip, listOf(PlannedAction.Unzip(one.path, to, "Unzipped in Files")))
             return
         }
         // One item: named after it. Several: named after the folder they are in.
@@ -368,19 +370,19 @@ class FilesViewModel(
      * A zip, unzip or copy from Files: a percent in the busy line, held open by the foreground
      * service, and Undo like every other change. Tapping Stop isn't offered here; the chat has it.
      */
-    private fun pack(verb: String, actions: List<PlannedAction>) {
+    private fun pack(task: FilesTask, actions: List<PlannedAction>) {
         if (current.busy != null || actions.isEmpty()) return
         val action = actions.first()
         indexedAt = 0L
-        setState { copy(busy = "$verb…", note = null, undoAt = null, error = null, picked = emptySet()) }
-        work.run("$verb…", onFailure = { setState { copy(busy = null) } }) {
+        setState { copy(busy = FilesBusy(task), note = null, undoAt = null, error = null, picked = emptySet()) }
+        work.run(text.working(task, 1), onFailure = { setState { copy(busy = null) } }) {
             var lastPct = -1
             val result = withContext(io) {
                 repo.pack(actions, now()) { done, total ->
                     val pct = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
                     if (pct != lastPct) {
                         lastPct = pct
-                        setState { copy(busy = "$verb · $pct%") }
+                        setState { copy(busy = FilesBusy(task, percent = pct)) }
                     }
                 }
             }
@@ -400,39 +402,30 @@ class FilesViewModel(
                     landing = if (why == null && made.isNotEmpty()) Landing(++lastId, LandingWhy.Moved, made) else landing,
                     note = when {
                         why != null -> null
-                        action is PlannedAction.Zip -> "Zipped"
-                        action is PlannedAction.Unzip -> "Unzipped"
-                        copied == 0 -> if (result.skipped > 0) "Already here" else null
-                        else -> buildString {
-                            append("Copied $copied here, originals kept")
-                            if (result.skipped > 0) append(", ${result.skipped} already here")
-                        }
+                        action is PlannedAction.Zip -> FilesNote.Zipped
+                        action is PlannedAction.Unzip -> FilesNote.Unzipped
+                        copied == 0 && result.skipped == 0 -> null
+                        else -> FilesNote.Copied(copied, result.skipped)
                     },
-                    error = why?.let { w ->
-                        when (action) {
-                            is PlannedAction.Zip -> "Couldn't zip: $w"
-                            is PlannedAction.Unzip -> "Couldn't unzip: $w"
-                            else -> "Couldn't copy: $w"
-                        }
-                    },
+                    error = why?.let { w -> FilesError.Failed(task, result.failures.size, w) },
                 )
             }
             val err = current.error
             browse(current.path, keepNote = true, keepEntries = true)
             if (err != null) setState { copy(error = err) }
-            err ?: current.note ?: "Done"
+            text.finished(current.note, err)
         }
     }
 
     /** Runs file manager changes through the same executor as plans, so Undo works. */
-    private fun run(verb: String, doneWord: String, actions: List<PlannedAction>) {
+    private fun run(task: FilesTask, actions: List<PlannedAction>) {
         if (current.busy != null) return
         indexedAt = 0L // files moved: look again next time the home opens
         val total = actions.size
-        setState { copy(busy = if (total > 1) "$verb 1 of $total" else verb, note = null, undoAt = null, error = null) }
-        work.run(if (total > 1) "$verb $total files…" else "$verb…", onFailure = { setState { copy(busy = null) } }) {
+        setState { copy(busy = FilesBusy(task, 1, total), note = null, undoAt = null, error = null) }
+        work.run(text.working(task, total), onFailure = { setState { copy(busy = null) } }) {
             val result = withContext(io) {
-                repo.apply(actions, now()) { i, n -> if (n > 1) setState { copy(busy = "$verb ${i + 1} of $n") } }
+                repo.apply(actions, now()) { i, n -> if (n > 1) setState { copy(busy = FilesBusy(task, i + 1, n)) } }
             }
             val done = result.batch.done.size
             if (result.batch.changesFiles) undo.add(result.batch)
@@ -441,19 +434,15 @@ class FilesViewModel(
                 copy(
                     busy = null,
                     undoAt = result.batch.appliedAtMillis.takeIf { result.batch.changesFiles },
-                    landing = landingFor(result.batch.done, renaming = verb == RENAMING) ?: landing,
-                    note = when {
-                        done == 0 -> null
-                        total == 1 -> doneWord.replaceFirstChar { c -> c.uppercase() }
-                        else -> "$done $doneWord"
-                    },
-                    error = why?.let { w -> "${result.failures.size} failed: $w" },
+                    landing = landingFor(result.batch.done, renaming = task == FilesTask.Rename) ?: landing,
+                    note = if (done == 0) null else FilesNote.Done(task, done, total),
+                    error = why?.let { w -> FilesError.Failed(task, result.failures.size, w) },
                 )
             }
             val err = current.error
             browse(current.path, keepNote = true, keepEntries = true)
             if (err != null) setState { copy(error = err) }
-            err ?: current.note ?: "Done"
+            text.finished(current.note, err)
         }
     }
 
@@ -467,15 +456,15 @@ class FilesViewModel(
             return
         }
         indexedAt = 0L
-        work.run("Putting files back…", onFailure = {
+        work.run(text.undoing(), onFailure = {
             undo.add(last)
             setState { copy(busy = null) }
         }) {
             val problems = withContext(io) { repo.undo(last) }
             setState { copy(note = null, undoAt = null) }
             browse(current.path, keepEntries = true)
-            if (problems.isNotEmpty()) setState { copy(error = "${problems.size} could not be put back") }
-            if (problems.isEmpty()) "Undid it" else "${problems.size} could not be put back"
+            if (problems.isNotEmpty()) setState { copy(error = FilesError.NotPutBack(problems.size)) }
+            text.undone(problems.size)
         }
     }
 
@@ -494,7 +483,6 @@ class FilesViewModel(
     }
 
     companion object {
-        private const val RENAMING = "Renaming"
         private const val WALK_MAX = 5_000
         private const val RECENT = 5
         private const val MAX_FOUND = 200
@@ -534,22 +522,24 @@ class FilesViewModel(
         /** Builds it from the app's graph, for `viewModel(factory = FilesViewModel.Factory)`. */
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                val graph = AppGraph.get(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]!!)
-                FilesViewModel(graph.filesRepository, graph.undoHistory, graph.fileWork)
+                val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]!!
+                val graph = AppGraph.get(app)
+                FilesViewModel(graph.filesRepository, graph.undoHistory, graph.fileWork, ResourceFilesText(app.resources))
             }
         }
 
         /** Why [name] can't be a file or folder name, or null when it can. */
-        fun nameProblem(name: String): String? = when {
-            name.isEmpty() -> "Type a name"
-            name.any { it in "/\\:*?\"<>|" } -> "Don't use / \\ : * ? \" < > |"
-            name == "." || name == ".." -> "Pick another name"
+        fun nameProblem(name: String): NameProblem? = when {
+            name.isEmpty() -> NameProblem.Empty
+            name.any { it in "/\\:*?\"<>|" } -> NameProblem.BadCharacters
+            name == "." || name == ".." -> NameProblem.Dots
             else -> null
         }
+
     }
 }
 
-private fun NameDialog.withProblem(problem: String): NameDialog = when (this) {
+private fun NameDialog.withProblem(problem: NameProblem): NameDialog = when (this) {
     is NameDialog.Rename -> copy(problem = problem)
     is NameDialog.NewFolder -> copy(problem = problem)
     is NameDialog.Zip -> copy(problem = problem)

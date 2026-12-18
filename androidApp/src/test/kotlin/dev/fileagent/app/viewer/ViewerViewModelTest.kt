@@ -3,7 +3,6 @@ package dev.fileagent.app.viewer
 import dev.fileagent.app.MediaKind
 import dev.fileagent.app.data.FakeIncomingFiles
 import dev.fileagent.app.data.IncomingFile
-import android.media.MediaDataSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,7 +37,7 @@ class ViewerViewModelTest {
             return File("/cache/${path.substringAfterLast('/')}")
         }
 
-        override fun mediaSource(path: String): MediaDataSource? = null
+        override fun openReader(path: String): dev.fileagent.fs.RandomReader? = null
     }
 
     private val repo = FakeRepo()
