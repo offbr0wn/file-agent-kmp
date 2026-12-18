@@ -55,7 +55,15 @@ data class BackupState(
  * Runs only while the app is open: after a chat changes and when the app opens. Never in the
  * background.
  */
-class CloudBackup(context: Context, private val hosted: HostedAccount) {
+class CloudBackup internal constructor(
+    context: Context,
+    /** The account's sign-in token for the server. */
+    private val token: () -> String,
+    /** Sends one request to the server: method, path, body. Gives back the status code and body. */
+    private val http: (String, String, ByteArray?) -> Pair<Int, ByteArray>,
+) {
+    constructor(context: Context, hosted: HostedAccount) : this(context, { hosted.token }, { m, p, b -> serverCall(hosted.token, m, p, b) })
+
     private val prefs = context.getSharedPreferences("cloud_backup", Context.MODE_PRIVATE)
     private val files = context.filesDir
     private val lock = Mutex()
@@ -96,7 +104,7 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
      */
     suspend fun sync(manual: Boolean = false) {
         if (!prefs.getBoolean(ON, false)) return
-        if (hosted.token.isBlank()) {
+        if (token().isBlank()) {
             if (manual) note("Sign in again in Settings, Account.")
             return
         }
@@ -211,24 +219,36 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
         val done = doneMap()
         var changed = false
         var sent = 0
-        for ((path, f) in local) {
-            val stamp = "${f.length()}:${f.lastModified()}"
-            if (done[path] == stamp) continue
-            put(name(key, path), seal(key, f.readBytes(), name(key, path)))
-            done[path] = stamp
-            changed = true
-            sent++
-            saveDone(done) // so a cut-off sync carries on where it stopped
-        }
+        // Remove deleted chats first: when the backup is full, that is what makes room. Removing
+        // them after the uploads never happened, because the first upload that didn't fit stopped
+        // the sync, so deleting chats on the phone never freed space in the cloud.
         for (path in done.keys - local.keys) {
-            runCatching { call("DELETE", "/v1/backup/" + name(key, path)) }
+            val gone = runCatching { call("DELETE", "/v1/backup/" + name(key, path)).first }.getOrNull()
+            // Forget it only once the server has let it go, so a failed delete is tried again.
+            if (gone == null || (gone !in 200..299 && gone != 404)) continue
             done.remove(path)
             changed = true
+            saveDone(done)
+        }
+        try {
+            for ((path, f) in local) {
+                val stamp = "${f.length()}:${f.lastModified()}"
+                if (done[path] == stamp) continue
+                put(name(key, path), seal(key, f.readBytes(), name(key, path)))
+                done[path] = stamp
+                changed = true
+                sent++
+                saveDone(done) // so a cut-off sync carries on where it stopped
+            }
+        } catch (e: Exception) {
+            // Some files went up before this one failed. Without a new list of what's in the
+            // cloud, a restore never brings them back: the next sync sees them as done and,
+            // with nothing else changed, never writes the list either.
+            if (changed) runCatching { putManifest(key, local, done) }
+            throw e
         }
         if (changed || prefs.getLong(LAST, 0) == 0L) {
-            val list = JSONArray()
-            local.forEach { (path, f) -> list.put(JSONObject().put("path", path).put("mtime", f.lastModified())) }
-            put("manifest", seal(key, JSONObject().put("v", 1).put("files", list).toString().toByteArray(), "manifest"))
+            putManifest(key, local, done)
             saveDone(done)
         }
         runCatching {
@@ -236,6 +256,13 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
             _state.update { it.copy(used = o.optLong("used"), quota = o.optLong("quota")) }
         }
         return Uploaded(sent, changed)
+    }
+
+    /** The list a restore reads: every chat file that is in the cloud now. */
+    private fun putManifest(key: ByteArray, local: Map<String, File>, done: Map<String, String>) {
+        val list = JSONArray()
+        local.forEach { (path, f) -> if (path in done) list.put(JSONObject().put("path", path).put("mtime", f.lastModified())) }
+        put("manifest", seal(key, JSONObject().put("v", 1).put("files", list).toString().toByteArray(), "manifest"))
     }
 
     private fun download(key: ByteArray): Int {
@@ -360,26 +387,7 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
     private fun call(method: String, path: String, body: ByteArray? = null): Pair<Int, String> =
         callBytes(method, path, body).let { it.first to String(it.second) }
 
-    private fun callBytes(method: String, path: String, body: ByteArray? = null): Pair<Int, ByteArray> {
-        val c = URL(HostedAccount.SERVER + path).openConnection() as HttpURLConnection
-        try {
-            c.requestMethod = method
-            c.connectTimeout = 15_000
-            c.readTimeout = 60_000
-            c.setRequestProperty("authorization", "Bearer ${hosted.token}")
-            if (body != null) {
-                c.doOutput = true
-                c.setRequestProperty("content-type", "application/octet-stream")
-                c.setFixedLengthStreamingMode(body.size)
-                c.outputStream.use { it.write(body) }
-            }
-            val code = c.responseCode
-            val bytes = (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes() } ?: ByteArray(0)
-            return code to bytes
-        } finally {
-            c.disconnect()
-        }
-    }
+    private fun callBytes(method: String, path: String, body: ByteArray? = null): Pair<Int, ByteArray> = http(method, path, body)
 
     private class BackupError(message: String) : Exception(message)
 
@@ -391,6 +399,27 @@ class CloudBackup(context: Context, private val hosted: HostedAccount) {
         private const val PAUSED = "paused"
 
         private fun b64d(s: String) = Base64.decode(s, Base64.NO_WRAP)
+
+        private fun serverCall(token: String, method: String, path: String, body: ByteArray?): Pair<Int, ByteArray> {
+            val c = URL(HostedAccount.SERVER + path).openConnection() as HttpURLConnection
+            try {
+                c.requestMethod = method
+                c.connectTimeout = 15_000
+                c.readTimeout = 60_000
+                c.setRequestProperty("authorization", "Bearer $token")
+                if (body != null) {
+                    c.doOutput = true
+                    c.setRequestProperty("content-type", "application/octet-stream")
+                    c.setFixedLengthStreamingMode(body.size)
+                    c.outputStream.use { it.write(body) }
+                }
+                val code = c.responseCode
+                val bytes = (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes() } ?: ByteArray(0)
+                return code to bytes
+            } finally {
+                c.disconnect()
+            }
+        }
     }
 }
 
