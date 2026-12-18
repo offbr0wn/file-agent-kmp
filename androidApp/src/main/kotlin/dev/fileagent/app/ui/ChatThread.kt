@@ -395,8 +395,7 @@ internal fun AssistantText(
         val stepLines = remember(steps?.text) { steps?.text?.lines()?.filter { it.isNotBlank() }.orEmpty() }
         Column(
             Modifier.fillMaxWidth()
-                .clip(ReplyBubbleShape)
-                .background(c.card)
+                .cardSurface(c, ReplyBubbleShape, classicEdge = false)
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -716,7 +715,7 @@ private fun FilesGrid(
     val shown = if (all) paths else paths.take(12)
 
     Column(
-        Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).padding(SuiSpace.inner),
+        Modifier.fillMaxWidth().cardSurface(c, classicEdge = false).padding(SuiSpace.inner),
         verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
     ) {
         Row(Modifier.padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -983,7 +982,9 @@ internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null, onUndo: (()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             Row(
-                Modifier.clip(SuiShape.pill).background(c.tile).padding(horizontal = 14.dp, vertical = 8.dp),
+                // Glass: a frosted pill with a light edge, like the cards around it.
+                (if (LocalFrostedCards.current) Modifier.cardSurface(c, SuiShape.pill) else Modifier.clip(SuiShape.pill).background(c.tile))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
@@ -1005,7 +1006,7 @@ internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null, onUndo: (()
         }
         if (onEmptyBin != null) {
             Column(
-                Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).padding(SuiSpace.pad),
+                Modifier.fillMaxWidth().cardSurface(c, classicEdge = false).padding(SuiSpace.pad),
                 verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
             ) {
                 Text(stringResource(R.string.chat_space_you_can_free), style = SuiType.label, color = c.text)

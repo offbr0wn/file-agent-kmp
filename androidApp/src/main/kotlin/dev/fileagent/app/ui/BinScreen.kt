@@ -30,6 +30,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,34 +85,70 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
     val fly = LocalFlyAway.current
     BackHandler { if (s.picked.isNotEmpty()) bin.onIntent(BinIntent.ClearPicked) else onClose() }
 
-    Column(Modifier.fillMaxSize().background(c.page).safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(Icons.Outlined.ArrowBack, stringResource(R.string.settings_back), onClick = onClose)
-        }
-        val groups = s.groups
-        when {
-            groups == null -> Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = SuiSpace.page, vertical = 8.dp)) {
-                ListCard { SkeletonRows(4) }
-            }
-            groups.isEmpty() -> BinEmpty(Modifier.weight(1f))
-            else -> LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = SuiSpace.page, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
+    // Glass: a floating glass title bar over frosted cards on a slightly greyer page, like Settings.
+    val floating = LocalGlass.current.on
+    val page = if (floating) frostedPage(c) else c.page
+    val backdrop = rememberGlassBackdrop()
+    val density = LocalDensity.current
+    var topHeight by remember { mutableStateOf(0.dp) }
+    CompositionLocalProvider(LocalFrostedCards provides floating) {
+    Column(Modifier.fillMaxSize().background(page).safeDrawingPadding()) {
+        val bar: @Composable () -> Unit = {
+            Row(
+                if (floating) {
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).glassSurface(SuiShape.pill, 6.dp).padding(2.dp)
+                } else {
+                    Modifier.fillMaxWidth().padding(8.dp)
+                },
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BoldHeadline(stringResource(R.string.bin_title), "", size = 40)
-                        Text(stringResource(R.string.bin_intro), style = SuiType.bodySm, color = c.textSub)
-                    }
+                IconButton(Icons.Outlined.ArrowBack, stringResource(R.string.settings_back), onClick = onClose)
+                if (floating) Text(stringResource(R.string.bin_title), style = SuiType.title, color = c.text, modifier = Modifier.padding(start = 4.dp))
+            }
+        }
+        if (!floating) bar()
+        val groups = s.groups
+        val top = if (floating) topHeight else 0.dp
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                groups == null -> Box(Modifier.fillMaxSize().padding(top = top).padding(horizontal = SuiSpace.page, vertical = 8.dp)) {
+                    ListCard { SkeletonRows(4) }
                 }
-                items(groups, key = { it.deletedAtMillis }) { g -> Box(softItemModifier()) { BinGroupCard(g, s, bin, localFileFor) } }
+                groups.isEmpty() -> BinEmpty(Modifier.fillMaxSize().padding(top = top))
+                else -> LazyColumn(
+                    Modifier.fillMaxSize().glassSource(backdrop, page),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        start = SuiSpace.page,
+                        end = SuiSpace.page,
+                        top = 8.dp + top,
+                        bottom = 8.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
+                ) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!floating) BoldHeadline(stringResource(R.string.bin_title), "", size = 40)
+                            Text(stringResource(R.string.bin_intro), style = SuiType.bodySm, color = c.textSub)
+                        }
+                    }
+                    items(groups, key = { it.deletedAtMillis }) { g -> Box(softItemModifier()) { BinGroupCard(g, s, bin, localFileFor) } }
+                }
+            }
+            if (floating) {
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { topHeight = with(density) { it.height.toDp() } }) {
+                    CompositionLocalProvider(LocalGlassBackdrop provides backdrop) { bar() }
+                }
             }
         }
         s.note?.let { BinNoteBar(it) { bin.onIntent(BinIntent.HideNote) } }
         if (!groups.isNullOrEmpty()) {
             Column(
-                Modifier.fillMaxWidth().background(c.card).padding(horizontal = SuiSpace.page, vertical = SuiSpace.inner),
+                if (floating) {
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).glassSurface(RoundedCornerShape(28.dp), 6.dp)
+                        .padding(horizontal = SuiSpace.pad, vertical = SuiSpace.inner)
+                } else {
+                    Modifier.fillMaxWidth().background(c.card).padding(horizontal = SuiSpace.page, vertical = SuiSpace.inner)
+                },
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (s.picked.isEmpty()) {
@@ -150,6 +190,7 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
                 }
             }
         }
+    }
     }
 
     confirm?.let { intent ->
