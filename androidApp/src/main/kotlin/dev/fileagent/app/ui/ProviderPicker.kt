@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,7 +73,7 @@ internal fun ProviderPicker(selected: Provider, hasKey: (Provider) -> Boolean, s
                 tint = c.textSub,
             )
         }
-        DropdownMenu(
+        AppMenu(
             open,
             { open = false },
             modifier = Modifier.width(with(density) { boxWidth.toDp() }).padding(horizontal = 8.dp),

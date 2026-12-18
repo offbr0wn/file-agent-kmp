@@ -48,7 +48,6 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -344,7 +343,7 @@ internal fun AssistantText(
     var reported by remember(text) { mutableStateOf(false) }
     var ask by remember { mutableStateOf(false) }
     if (ask) {
-        androidx.compose.material3.AlertDialog(
+        AppDialog(
             onDismissRequest = { ask = false },
             containerColor = c.card,
             title = { Text(stringResource(R.string.chat_report_this_reply), style = SuiType.title, color = c.text) },
@@ -1023,7 +1022,7 @@ internal fun NoteRow(text: String, onEmptyBin: (() -> Unit)? = null, onUndo: (()
         }
     }
     if (confirm && onEmptyBin != null) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirm = false },
             containerColor = c.card,
             title = { Text(stringResource(R.string.chat_delete_for_good_title), style = SuiType.title, color = c.text) },

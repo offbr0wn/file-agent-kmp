@@ -68,8 +68,6 @@ import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Undo
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -683,7 +681,7 @@ private fun NameBox(
 ) {
     val c = LocalSui.current
     var name by remember { mutableStateOf(start) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onClose,
         containerColor = c.card,
         title = { Text(title, style = SuiType.title, color = c.text) },
@@ -731,7 +729,7 @@ private fun FilterRow(sort: FileSort, kind: FileKind?, onIntent: (FilesIntent) -
                 Spacer(Modifier.width(6.dp))
                 Text(sortLabel, style = SuiType.labelSm, color = c.text)
             }
-            DropdownMenu(open, onDismissRequest = { open = false }, containerColor = c.card) {
+            AppMenu(open, onDismissRequest = { open = false }, containerColor = c.card) {
                 FileSort.entries.forEach { option ->
                     DropdownMenuItem(
                         text = { Text(sortName(option), style = SuiType.label, color = c.text) },
@@ -762,7 +760,7 @@ private fun FolderMenu(tidy: Boolean?, onAutoTidy: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         BarIcon(Icons.Outlined.MoreVert, stringResource(R.string.files_more)) { open = true }
-        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = c.card) {
+        AppMenu(open, onDismissRequest = { open = false }, containerColor = c.card) {
             DropdownMenuItem(
                 text = {
                     Column {

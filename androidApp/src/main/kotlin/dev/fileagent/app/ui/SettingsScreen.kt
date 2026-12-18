@@ -62,7 +62,6 @@ import androidx.compose.material.icons.outlined.Notes
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -377,7 +376,7 @@ internal fun SettingsScreen(
     }
     if (showFont) FontSheet(settings.state.font, { settings.onIntent(SettingsIntent.SetFont(it)) }) { showFont = false }
     if (confirmBackupOff) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmBackupOff = false },
             containerColor = c.card,
             title = { Text(stringResource(R.string.settings_turn_off_cloud_backup), style = SuiType.title, color = c.text) },
@@ -403,7 +402,7 @@ internal fun SettingsScreen(
         )
     }
     if (confirmBackupDelete) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmBackupDelete = false },
             containerColor = c.card,
             title = { Text(stringResource(R.string.settings_delete_backup_title), style = SuiType.title, color = c.text) },
@@ -420,7 +419,7 @@ internal fun SettingsScreen(
         )
     }
     if (confirmDelete) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmDelete = false },
             containerColor = c.card,
             title = { Text(stringResource(R.string.settings_delete_my_data_title), style = SuiType.title, color = c.text) },
@@ -799,7 +798,7 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val subject = stringResource(R.string.settings_crash_subject)
     val copied = stringResource(R.string.settings_crash_copied, SUPPORT_EMAIL)
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onClose,
         containerColor = c.card,
         title = { Text(stringResource(R.string.settings_the_app_closed_last_time), style = SuiType.title, color = c.text) },

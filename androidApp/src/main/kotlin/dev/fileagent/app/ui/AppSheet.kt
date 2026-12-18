@@ -43,22 +43,9 @@ fun AppSheet(
         ModalBottomSheet(onDismissRequest, sheetState = sheetState, containerColor = containerColor, shape = SheetShape, content = content)
         return
     }
-    val dark = LocalSui.current.page.luminance() < 0.5f
     val shape = RoundedCornerShape(32.dp)
-    // Where the phone can't blur behind the sheet, keep it nearly solid so it stays easy to read.
-    val context = LocalContext.current
-    val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
-    val alpha = when {
-        glass.easyRead || !blurs -> 0.95f
-        dark -> 0.86f
-        else -> 0.84f
-    }
-    // Light catches the top edge of the glass and fades towards the bottom.
-    val edge = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = if (dark) 0.22f else 1f),
-        1f to Color.White.copy(alpha = if (dark) 0.06f else 0.5f),
-    )
+    val alpha = glassWindowAlpha()
+    val edge = glassEdge()
     ModalBottomSheet(
         onDismissRequest,
         modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(10.dp).border(1.dp, edge, shape),
@@ -71,9 +58,34 @@ fun AppSheet(
     }
 }
 
+/** How solid a glass sheet or pop-up is: nearly solid where the phone can't blur behind it, so it stays easy to read. */
+@Composable
+internal fun glassWindowAlpha(): Float {
+    val glass = LocalGlass.current
+    val dark = LocalSui.current.page.luminance() < 0.5f
+    val context = LocalContext.current
+    val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
+    return when {
+        glass.easyRead || !blurs -> 0.95f
+        dark -> 0.86f
+        else -> 0.84f
+    }
+}
+
+/** Light catches the top edge of the glass and fades towards the bottom. */
+@Composable
+internal fun glassEdge(): Brush {
+    val dark = LocalSui.current.page.luminance() < 0.5f
+    return Brush.verticalGradient(
+        0f to Color.White.copy(alpha = if (dark) 0.22f else 1f),
+        1f to Color.White.copy(alpha = if (dark) 0.06f else 0.5f),
+    )
+}
+
 /** Blurs whatever is behind this dialog's window. Phones that turn blur off (or Android 11 and older) skip it. */
 @Composable
-private fun BlurBehind() {
+internal fun BlurBehind() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val view = LocalView.current
     val radius = with(LocalDensity.current) { 24.dp.roundToPx() }
