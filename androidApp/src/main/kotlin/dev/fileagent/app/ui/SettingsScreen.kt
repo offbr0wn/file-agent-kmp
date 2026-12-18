@@ -94,6 +94,7 @@ import dev.fileagent.app.autotidy.AutoTidyIntent
 import dev.fileagent.app.ReplyStyle
 import dev.fileagent.app.ThemeMode
 import dev.fileagent.app.account.AccountIntent
+import dev.fileagent.app.account.SignInReason
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
 import dev.fileagent.app.settings.SettingsIntent
@@ -448,7 +449,6 @@ internal fun CloudBackupSection(account: AccountUi, onTurnOff: () -> Unit, onDel
     val b = account.state.backup
     val plus = account.state.hosted.plan == HostedPlan.Plus
     val signedIn = account.state.hosted.signedIn
-    val signInReason = stringResource(R.string.settings_sign_in_to_back_up_reason)
     run {
         Column(Modifier.fillMaxWidth().padding(horizontal = SuiSpace.page).padding(bottom = SuiSpace.section), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Cloud backup is a Plus feature. Without Plus: a Plus badge when it's off, and a
@@ -481,7 +481,7 @@ internal fun CloudBackupSection(account: AccountUi, onTurnOff: () -> Unit, onDel
                     label,
                     {
                         when {
-                            !signedIn -> account.onIntent(AccountIntent.AskSignIn(signInReason))
+                            !signedIn -> account.onIntent(AccountIntent.AskSignIn(SignInReason.Backup))
                             plus -> account.onIntent(AccountIntent.BackupOn)
                             else -> account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus))
                         }
@@ -798,6 +798,7 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val subject = stringResource(R.string.settings_crash_subject)
     val copied = stringResource(R.string.settings_crash_copied, SUPPORT_EMAIL)
+    val clipLabel = stringResource(R.string.settings_crash_clip_label)
     AppDialog(
         onDismissRequest = onClose,
         containerColor = c.card,
@@ -825,7 +826,7 @@ internal fun CrashNote(text: String, onClose: () -> Unit) {
                 } catch (e: android.content.ActivityNotFoundException) {
                     // No email app: copy the details so they can be pasted anywhere.
                     val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("File Agent crash", text))
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText(clipLabel, text))
                     android.widget.Toast.makeText(ctx, copied, android.widget.Toast.LENGTH_LONG).show()
                 }
                 onClose()

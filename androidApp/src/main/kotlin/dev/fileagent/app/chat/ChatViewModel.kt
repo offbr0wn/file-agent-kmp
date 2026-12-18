@@ -136,7 +136,7 @@ class ChatViewModel(
             ChatIntent.StopApply -> stopRequested = true
             ChatIntent.UndoLast -> undoLast()
             is ChatIntent.UndoChange -> if (undoHistory.last?.appliedAtMillis == intent.appliedAtMillis) undoLast()
-            is ChatIntent.ShowSettings -> setState { copy(showSettings = intent.open, placeTest = null, memory = memoryStore.load()) }
+            is ChatIntent.ShowSettings -> setState { copy(showSettings = intent.open, memory = memoryStore.load()) }
             is ChatIntent.ShowFiles -> setState { copy(showFiles = intent.open, filesStart = intent.path) }
             is ChatIntent.SetPicked -> session.setPicked(intent.index, intent.picked)
             is ChatIntent.BinPicked -> binPicked(intent.paths)
@@ -150,7 +150,6 @@ class ChatViewModel(
             }
             is ChatIntent.AddPlace -> addPlace(intent.place, intent.only)
             is ChatIntent.RemovePlace -> removePlace(intent.name)
-            is ChatIntent.TestPlace -> testPlace(intent.place)
             is ChatIntent.ShareIn -> shareIn(intent.uris)
             ChatIntent.ClearShared -> setState { copy(shared = emptyList(), sharedAsk = null, sharedWorking = null, sharedFailed = false) }
             is ChatIntent.ChooseShared -> chooseShared(intent.choice)
@@ -505,7 +504,7 @@ class ChatViewModel(
 
     /** Names start every path, so keep them simple. */
     private fun addPlace(place: PlaceConfig, only: Boolean = false) {
-        if (placeProblem(place.name) != null) return
+        if (!placeNameOk(place.name)) return
         val name = place.name.trim()
         savePlaces(current.places.filterNot { it.name == name } + place.copy(name = name))
         when {
@@ -514,19 +513,9 @@ class ChatViewModel(
         }
     }
 
-    private fun testPlace(place: PlaceConfig) {
-        setState { copy(placeTest = "Testing ${place.name}…") }
-        viewModelScope.launch {
-            val msg = withContext(io) { files.testPlace(place) }
-            setState { copy(placeTest = msg) }
-        }
-    }
-
     companion object {
-        /** Why [name] can't be a place name, or null when it's fine. */
-        fun placeProblem(name: String): String? = name.trim().let {
-            if (it.isEmpty() || it.contains('/')) "Give it a short name without /" else null
-        }
+        /** Whether [name] can be a place name. Names start every path, so no "/" and not blank. */
+        fun placeNameOk(name: String): Boolean = name.trim().let { it.isNotEmpty() && !it.contains('/') }
 
         /** What the chat shows the user asked, for a Free up space check of [kinds]. */
         internal fun spaceRequest(kinds: Set<SpaceKind>) = when (kinds) {

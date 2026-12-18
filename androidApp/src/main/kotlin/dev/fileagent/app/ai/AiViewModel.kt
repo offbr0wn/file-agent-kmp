@@ -150,8 +150,8 @@ class AiViewModel(
 
     private fun downloadLocalModel() {
         val problem = when {
-            !local.hasRoom -> "Not enough free space. It needs about 3 GB."
-            runCatching { local.start() }.isFailure -> "Couldn't start the download"
+            !local.hasRoom -> LocalProblem.NoRoom
+            runCatching { local.start() }.isFailure -> LocalProblem.CouldNotStart
             else -> null
         }
         setState { copy(localProblem = problem) }

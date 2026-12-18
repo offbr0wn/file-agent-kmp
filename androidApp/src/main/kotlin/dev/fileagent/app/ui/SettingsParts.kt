@@ -402,8 +402,9 @@ internal fun SettingsAccountSection(account: AccountUi, onDelete: () -> Unit) {
             color = c.textSoft,
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
         )
-        account.state.deleteNote?.let {
-            Text(it, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+        account.state.deleted?.let {
+            val note = if (it.ok) stringResource(R.string.settings_deleted_my_data) else it.reason ?: stringResource(R.string.settings_delete_failed)
+            Text(note, style = SuiType.bodySm, color = c.textSub, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
         }
     }
 }

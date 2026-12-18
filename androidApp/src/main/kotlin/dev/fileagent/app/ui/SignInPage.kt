@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
+import dev.fileagent.app.account.SignInReason
 
 // ---- sign in --------------------------------------------------------------------------
 
@@ -50,7 +51,7 @@ import dev.fileagent.app.account.AccountIntent
  * everything else works without an account.
  */
 @Composable
-internal fun SignInPage(account: AccountUi, reason: String) {
+internal fun SignInPage(account: AccountUi, reason: SignInReason) {
     val c = LocalSui.current
     val activity = LocalContext.current.findActivity()
     Column(
@@ -65,7 +66,7 @@ internal fun SignInPage(account: AccountUi, reason: String) {
         Spacer(Modifier.height(SuiSpace.section))
         Text(stringResource(R.string.folders_sign_in), style = SuiType.display, color = c.text)
         Spacer(Modifier.height(8.dp))
-        Text(reason, style = SuiType.body, color = c.textSub)
+        Text(reason.text(), style = SuiType.body, color = c.textSub)
         Spacer(Modifier.height(SuiSpace.section))
         GateLine(Icons.Outlined.AutoAwesome, stringResource(R.string.signin_plus_and_top_ups))
         GateLine(Icons.Outlined.CloudUpload, stringResource(R.string.signin_back_up_your_chats))
@@ -172,3 +173,16 @@ private fun EmailSignIn(account: AccountUi) {
         }
     }
 }
+
+/** The line under the sign-in title that says why it's asking. */
+@Composable
+internal fun SignInReason.text(): String = stringResource(
+    when (this) {
+        SignInReason.General -> R.string.sign_in_reason_general
+        SignInReason.Backup -> R.string.settings_sign_in_to_back_up_reason
+        SignInReason.Restore -> R.string.sign_in_reason_restore_chats
+        SignInReason.RestorePlan -> R.string.ai_sign_in_to_restore
+        SignInReason.Plus -> R.string.sign_in_reason_plus
+        SignInReason.TopUp -> R.string.sign_in_reason_top_up
+    },
+)

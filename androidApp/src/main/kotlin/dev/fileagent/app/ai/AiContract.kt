@@ -27,7 +27,7 @@ data class AiState(
     /** Phone memory in GB, to warn when the on-phone AI may not fit. */
     val ramGb: Int = 0,
     /** Why the on-phone download couldn't start, e.g. not enough space. */
-    val localProblem: String? = null,
+    val localProblem: LocalProblem? = null,
     /** The on-phone model is being deleted: Delete shows a spinner, Use on-phone AI waits. */
     val removingLocal: Boolean = false,
 ) {
@@ -62,3 +62,6 @@ sealed interface AiIntent {
     /** Stops a download, or deletes the model to free its space. */
     data object RemoveLocalModel : AiIntent
 }
+
+/** Why the on-phone model's download didn't start. The screen picks the words. */
+enum class LocalProblem { NoRoom, CouldNotStart }

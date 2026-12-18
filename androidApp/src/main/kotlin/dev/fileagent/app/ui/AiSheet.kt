@@ -67,6 +67,7 @@ import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.account.AccountViewModel
 import dev.fileagent.app.ai.AiIntent
+import dev.fileagent.app.ai.LocalProblem
 
 /** Most models a sheet lists at once; longer lists get a search box. */
 private const val MODEL_LIST_MAX = 12
@@ -396,7 +397,7 @@ private fun LocalAiPanel(ai: AiUi) {
                     Text(stringResource(R.string.model_keeps_going), style = SuiType.bodySm, color = c.textSoft)
                 }
                 else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (s.localProblem ?: m.note)?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
+                    (s.localProblem?.let { localProblemText(it) } ?: m.note)?.let { Text(it, style = SuiType.bodySm, color = c.errorDark) }
                     PillButton(
                         stringResource(if (status == ModelStatus.Failed) R.string.model_try_again else R.string.model_download),
                         { ai.onIntent(AiIntent.DownloadLocalModel) },
@@ -461,3 +462,11 @@ private fun HostedPanel(account: AccountUi) {
         }
     }
 }
+
+@Composable
+private fun localProblemText(p: LocalProblem): String = stringResource(
+    when (p) {
+        LocalProblem.NoRoom -> R.string.model_no_room
+        LocalProblem.CouldNotStart -> R.string.model_could_not_start
+    },
+)

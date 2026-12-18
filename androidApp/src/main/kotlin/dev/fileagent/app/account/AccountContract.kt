@@ -16,10 +16,10 @@ data class AccountState(
     /** Prices as the store formats them. A product is missing until it can be bought. */
     val prices: Map<Product, String> = emptyMap(),
     val backup: BackupState = BackupState(),
-    /** Result of "Delete my data". */
-    val deleteNote: String? = null,
-    /** The sign-in page is open, and why (shown under the title). Null when closed. */
-    val signInFor: String? = null,
+    /** Result of "Delete my data". Null until it has run. */
+    val deleted: DeleteResult? = null,
+    /** The sign-in page is open, and why (the screen shows a line for it). Null when closed. */
+    val signInFor: SignInReason? = null,
     val signingIn: Boolean = false,
     val signInError: String? = null,
     /** Email sign-in: the address a code was sent to (null until sent). */
@@ -42,7 +42,7 @@ sealed interface AccountIntent {
     data object CloseUsage : AccountIntent
 
     /** Opens the sign-in page. Only Plus, top-ups and cloud backup need an account. */
-    data class AskSignIn(val reason: String = "Sign in to get Plus and back up your chats.") : AccountIntent
+    data class AskSignIn(val reason: SignInReason = SignInReason.General) : AccountIntent
 
     data object CloseSignIn : AccountIntent
 
@@ -76,9 +76,15 @@ sealed interface AccountIntent {
     /** Copies the account key, for the person to keep as a backup. */
     data object CopyAccountKey : AccountIntent
 
-    /** Signs in with a backed-up account key. Check it with [AccountViewModel.keyProblem] first. */
+    /** Signs in with a backed-up account key. Check it with [AccountViewModel.keyLooksRight] first. */
     data class RestoreKey(val key: String) : AccountIntent
 }
+
+/** Why the sign-in page opened. The screen picks the line it shows for each. */
+enum class SignInReason { General, Backup, Restore, RestorePlan, Plus, TopUp }
+
+/** How "Delete my data" went. [reason] is the server's own words when it failed, if it gave any. */
+data class DeleteResult(val ok: Boolean, val reason: String? = null)
 
 sealed interface AccountEffect {
     /** Work that needs the screen's Activity (account picker, payment sheet). Skipped if there is none. */
