@@ -1,6 +1,5 @@
 package dev.fileagent.app.account
 
-import dev.fileagent.app.HostedPlan
 import android.app.Activity
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -8,8 +7,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.BuildConfig
-import dev.fileagent.app.Product
-import dev.fileagent.app.Store
 import dev.fileagent.app.mvi.MviViewModel
 import kotlinx.coroutines.launch
 

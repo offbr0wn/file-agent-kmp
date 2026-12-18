@@ -1,5 +1,6 @@
-package dev.fileagent.app
+package dev.fileagent.app.ai
 
+import dev.fileagent.app.Provider
 import android.content.SharedPreferences
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get

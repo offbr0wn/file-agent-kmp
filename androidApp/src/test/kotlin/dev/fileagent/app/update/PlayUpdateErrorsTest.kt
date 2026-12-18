@@ -1,4 +1,4 @@
-package dev.fileagent.app
+package dev.fileagent.app.update
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

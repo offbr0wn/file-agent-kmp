@@ -1,5 +1,8 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.account.HostedPlan
+import dev.fileagent.app.account.HostedState
+import dev.fileagent.app.account.Product
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,9 +42,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.fileagent.app.HostedPlan
-import dev.fileagent.app.HostedState
-import dev.fileagent.app.Product
 import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.account.SignInReason

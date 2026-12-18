@@ -1,5 +1,8 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.account.HostedPlan
+import dev.fileagent.app.account.HostedState
+import dev.fileagent.app.account.Product
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import dev.fileagent.app.HostedState
 import dev.fileagent.app.Provider
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -48,8 +50,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.fileagent.app.HostedPlan
-import dev.fileagent.app.Product
 import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
 

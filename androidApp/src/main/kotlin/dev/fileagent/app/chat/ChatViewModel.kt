@@ -1,6 +1,5 @@
 package dev.fileagent.app.chat
 
-import dev.fileagent.app.ChatStatus
 import dev.fileagent.app.PlaceType
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -14,7 +13,6 @@ import dev.fileagent.agent.isPacking
 import dev.fileagent.agent.isRename
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.PlaceConfig
-import dev.fileagent.app.ChatKind
 import dev.fileagent.app.Provider
 import dev.fileagent.app.account.AccountRepository
 import dev.fileagent.app.ai.AiRepository

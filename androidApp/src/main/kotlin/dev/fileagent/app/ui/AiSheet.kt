@@ -60,7 +60,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.fileagent.app.HostedPlan
+import dev.fileagent.app.account.HostedPlan
 import dev.fileagent.app.ModelStatus
 import dev.fileagent.app.Provider
 import dev.fileagent.app.R

@@ -1,8 +1,6 @@
 package dev.fileagent.app.ai
 
 import dev.fileagent.app.AppGraph
-import dev.fileagent.app.LocalModelState
-import dev.fileagent.app.ModelInfo
 import dev.fileagent.app.Provider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -124,4 +122,4 @@ class AiRepository(val settings: AiSettings) {
 
 /** Info for [id] in [list]; a typed name never seen gets a pretty name and unknown vision. */
 fun modelInfo(list: List<ModelInfo>, p: Provider, id: String): ModelInfo =
-    list.firstOrNull { it.id == id } ?: p.defaults.firstOrNull { it.id == id } ?: ModelInfo(id, dev.fileagent.app.prettyModelName(id), null)
+    list.firstOrNull { it.id == id } ?: p.defaults.firstOrNull { it.id == id } ?: ModelInfo(id, dev.fileagent.app.ai.prettyModelName(id), null)

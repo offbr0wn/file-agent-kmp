@@ -1,4 +1,6 @@
-package dev.fileagent.app
+package dev.fileagent.app.update
+
+import dev.fileagent.app.account.Store
 
 /**
  * A newer build of the app. [build] is its version code, so its name is "1.0.<build>".

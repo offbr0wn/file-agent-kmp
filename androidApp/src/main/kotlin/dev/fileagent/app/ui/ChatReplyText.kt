@@ -1,5 +1,7 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.chat.ChatItem
+import dev.fileagent.app.chat.ChatStatus
 import android.speech.tts.TextToSpeech
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -45,8 +47,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.fileagent.app.ChatItem
-import dev.fileagent.app.ChatStatus
 import dev.fileagent.app.R
 
 @Composable

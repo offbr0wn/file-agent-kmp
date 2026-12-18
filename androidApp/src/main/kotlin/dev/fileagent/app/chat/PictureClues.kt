@@ -1,4 +1,4 @@
-package dev.fileagent.app
+package dev.fileagent.app.chat
 
 import android.graphics.Bitmap
 import android.graphics.Color

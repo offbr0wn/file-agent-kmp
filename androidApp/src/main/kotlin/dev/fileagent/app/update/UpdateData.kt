@@ -1,7 +1,6 @@
 package dev.fileagent.app.update
 
 import dev.fileagent.app.AppGraph
-import dev.fileagent.app.UpdateInfo
 import dev.fileagent.app.Updater
 
 /** The update choices saved on the phone. */

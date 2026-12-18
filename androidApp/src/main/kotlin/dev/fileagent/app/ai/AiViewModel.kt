@@ -5,10 +5,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.fileagent.app.AppGraph
-import dev.fileagent.app.LocalModelState
 import dev.fileagent.app.ModelStatus
 import dev.fileagent.app.Provider
-import dev.fileagent.app.startingModel
 import dev.fileagent.app.mvi.MviViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers

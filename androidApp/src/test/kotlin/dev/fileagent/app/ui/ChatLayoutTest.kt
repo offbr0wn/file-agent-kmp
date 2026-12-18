@@ -1,8 +1,8 @@
 package dev.fileagent.app.ui
 
-import dev.fileagent.app.ChatItem
-import dev.fileagent.app.ChatKind
-import dev.fileagent.app.ChatStatus
+import dev.fileagent.app.chat.ChatItem
+import dev.fileagent.app.chat.ChatKind
+import dev.fileagent.app.chat.ChatStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

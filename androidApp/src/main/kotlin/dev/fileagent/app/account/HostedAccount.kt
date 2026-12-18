@@ -1,5 +1,6 @@
-package dev.fileagent.app
+package dev.fileagent.app.account
 
+import dev.fileagent.app.data.Vault
 import android.content.SharedPreferences
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete

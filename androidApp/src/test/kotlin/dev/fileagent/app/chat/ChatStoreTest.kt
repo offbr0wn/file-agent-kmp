@@ -1,4 +1,4 @@
-package dev.fileagent.app
+package dev.fileagent.app.chat
 
 import android.app.Application
 import org.junit.Assert.assertEquals

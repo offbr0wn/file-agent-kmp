@@ -1,6 +1,5 @@
 package dev.fileagent.app.account
 
-import dev.fileagent.app.HostedState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch

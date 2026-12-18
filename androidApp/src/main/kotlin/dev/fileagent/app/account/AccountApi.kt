@@ -1,11 +1,8 @@
 package dev.fileagent.app.account
 
+import dev.fileagent.app.backup.BackupState
+import dev.fileagent.app.backup.CloudBackup
 import android.app.Activity
-import dev.fileagent.app.BackupState
-import dev.fileagent.app.CloudBackup
-import dev.fileagent.app.GoogleSignIn
-import dev.fileagent.app.HostedAccount
-import dev.fileagent.app.HostedState
 import kotlinx.coroutines.flow.StateFlow
 
 /** The File Agent AI account on the server. Calls throw with a short message when they fail. */

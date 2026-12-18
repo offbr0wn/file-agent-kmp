@@ -5,9 +5,6 @@ import dev.fileagent.agent.FileAgent
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.app.AgentRunner
-import dev.fileagent.app.ChatKind
-import dev.fileagent.app.ChatStatus
-import dev.fileagent.app.ChatStore
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.fs.FileSystemGateway
 import dev.fileagent.llm.AssistantTurn

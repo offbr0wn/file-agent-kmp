@@ -1,4 +1,4 @@
-package dev.fileagent.app
+package dev.fileagent.app.nas
 
 import android.content.Context
 import android.net.NetworkCapabilities

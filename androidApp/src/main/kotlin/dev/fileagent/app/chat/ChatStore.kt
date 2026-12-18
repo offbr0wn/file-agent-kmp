@@ -1,4 +1,4 @@
-package dev.fileagent.app
+package dev.fileagent.app.chat
 
 import dev.fileagent.agent.Plan
 import kotlinx.serialization.json.Json

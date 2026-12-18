@@ -1,12 +1,12 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.account.HostedPlan
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.outlined.Lock
-import dev.fileagent.app.HostedPlan
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement

@@ -1,4 +1,4 @@
-package dev.fileagent.app
+package dev.fileagent.app.ai
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement

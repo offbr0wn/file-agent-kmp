@@ -1,5 +1,7 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.account.HostedPlan
+import dev.fileagent.app.backup.BackupTask
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -13,8 +15,6 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextAlign
-import dev.fileagent.app.BackupTask
-import dev.fileagent.app.HostedPlan
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -87,7 +87,7 @@ internal fun CloudBackupSection(account: AccountUi, onTurnOff: () -> Unit, onDel
                         when {
                             !signedIn -> account.onIntent(AccountIntent.AskSignIn(SignInReason.Backup))
                             plus -> account.onIntent(AccountIntent.BackupOn)
-                            else -> account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus))
+                            else -> account.onIntent(AccountIntent.Buy(dev.fileagent.app.account.Product.Plus))
                         }
                     },
                     Modifier.fillMaxWidth(),
@@ -119,7 +119,7 @@ internal fun CloudBackupSection(account: AccountUi, onTurnOff: () -> Unit, onDel
                 Text(stringResource(R.string.settings_backup_paused_body), style = SuiType.bodySm, color = c.textSoft)
                 PillButton(
                     stringResource(R.string.settings_get_plus_to_keep_backing_up),
-                    { account.onIntent(AccountIntent.Buy(dev.fileagent.app.Product.Plus)) },
+                    { account.onIntent(AccountIntent.Buy(dev.fileagent.app.account.Product.Plus)) },
                     Modifier.fillMaxWidth(),
                     primary = true,
                     enabled = !b.busy,
@@ -130,7 +130,7 @@ internal fun CloudBackupSection(account: AccountUi, onTurnOff: () -> Unit, onDel
                 ) {
                     stringResource(R.string.settings_not_yet)
                 } else {
-                    dev.fileagent.app.BackupNotes.lastBackup(b.lastSync, System.currentTimeMillis()) {
+                    dev.fileagent.app.backup.BackupNotes.lastBackup(b.lastSync, System.currentTimeMillis()) {
                         android.text.format.DateUtils.getRelativeTimeSpanString(b.lastSync).toString()
                     }
                 }

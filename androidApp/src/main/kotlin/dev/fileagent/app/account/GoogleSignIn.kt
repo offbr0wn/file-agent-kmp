@@ -1,5 +1,6 @@
-package dev.fileagent.app
+package dev.fileagent.app.account
 
+import dev.fileagent.app.BuildConfig
 import android.app.Activity
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
