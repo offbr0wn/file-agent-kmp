@@ -48,7 +48,7 @@ internal fun AutoTidyCard(tidy: AutoTidyUi, onSee: (String) -> Unit) {
             val report = s.report?.takeIf { !it.seen } ?: return
             val c = LocalSui.current
             Column(
-                Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).border(1.dp, c.cardEdge, SuiShape.card).padding(SuiSpace.pad),
+                Modifier.fillMaxWidth().cardSurface(c).padding(SuiSpace.pad),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

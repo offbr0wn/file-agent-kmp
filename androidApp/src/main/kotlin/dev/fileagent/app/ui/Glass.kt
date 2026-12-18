@@ -116,10 +116,16 @@ val LocalFrostedCards = staticCompositionLocalOf { false }
 /** The page under frosted cards: a touch greyer than usual, so the milky cards stand out. */
 internal fun frostedPage(c: SuiColors): Color = if (c.page.luminance() < 0.5f) Color(0xFF0E0E0E) else Color(0xFFEBEBE9)
 
-/** A round card: solid with a hairline edge, or frosted glass where [LocalFrostedCards] is on. */
+/**
+ * A round card: solid (with a hairline edge unless [classicEdge] is off), or frosted glass where
+ * [LocalFrostedCards] is on.
+ */
 @Composable
-internal fun Modifier.cardSurface(c: SuiColors): Modifier {
-    if (!LocalFrostedCards.current) return clip(SuiShape.card).background(c.card).border(1.dp, c.cardEdge, SuiShape.card)
+internal fun Modifier.cardSurface(c: SuiColors, shape: Shape = SuiShape.card, classicEdge: Boolean = true): Modifier {
+    if (!LocalFrostedCards.current) {
+        val solid = clip(shape).background(c.card)
+        return if (classicEdge) solid.border(1.dp, c.cardEdge, shape) else solid
+    }
     val dark = c.page.luminance() < 0.5f
     val easy = LocalGlass.current.easyRead
     val fill = if (dark) Color.White.copy(alpha = if (easy) 0.1f else 0.07f) else Color.White.copy(alpha = if (easy) 0.85f else 0.62f)
@@ -129,5 +135,5 @@ internal fun Modifier.cardSurface(c: SuiColors): Modifier {
         1f to Color.White.copy(alpha = if (dark) 0.05f else 0.5f),
     )
     val shade = Color.Black.copy(alpha = 0.2f)
-    return shadow(4.dp, SuiShape.card, ambientColor = shade, spotColor = shade).clip(SuiShape.card).background(fill).border(1.dp, edge, SuiShape.card)
+    return shadow(4.dp, shape, ambientColor = shade, spotColor = shade).clip(shape).background(fill).border(1.dp, edge, shape)
 }

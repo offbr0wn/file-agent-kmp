@@ -142,7 +142,7 @@ internal fun PlanCard(
     // A plan a later message changed gets an orange ring, so it reads as the new version.
     val ring = if (updated) Modifier.border(2.dp, c.brand, SuiShape.card) else Modifier
     Column(
-        Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).then(ring)
+        Modifier.fillMaxWidth().cardSurface(c, classicEdge = false).then(ring)
             .animateContentSize(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)),
     ) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

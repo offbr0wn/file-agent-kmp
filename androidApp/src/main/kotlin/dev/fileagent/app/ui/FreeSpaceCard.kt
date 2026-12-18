@@ -94,7 +94,7 @@ internal fun SpaceChecking(check: SpaceCheck) {
     val name = check.place.substringAfterLast('/')
     val copies = SpaceKind.Copies in check.kinds
     Column(
-        Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).border(1.dp, c.cardEdge, SuiShape.card).padding(SuiSpace.pad),
+        Modifier.fillMaxWidth().cardSurface(c).padding(SuiSpace.pad),
         verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -160,7 +160,7 @@ internal fun FreeSpaceCard(chat: ChatUi, plan: Plan, selected: Set<Int>, enabled
     var open by rememberSaveable(plan.actions.size) { mutableStateOf(items.firstOrNull()?.second?.kind?.key) }
 
     Column(
-        Modifier.fillMaxWidth().clip(SuiShape.card).background(c.card).border(1.dp, c.cardEdge, SuiShape.card)
+        Modifier.fillMaxWidth().cardSurface(c)
             .animateContentSize(tween(SuiMotion.MOVE, easing = SuiMotion.Ease)).padding(SuiSpace.pad),
         verticalArrangement = Arrangement.spacedBy(SuiSpace.inner),
     ) {

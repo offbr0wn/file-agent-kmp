@@ -132,6 +132,8 @@ internal fun ChatShell(
 ) {
     val c = LocalSui.current
     val glass = LocalGlass.current
+    // Glass: frosted cards on a slightly greyer page, like Settings.
+    val chatPage = if (glass.on) frostedPage(c) else c.page
     val drawer = rememberDrawerState(DrawerValue.Closed)
     // Counts chats opened from the side menu, so the chat pane knows to play the switch.
     var opened by remember { mutableIntStateOf(0) }
@@ -221,8 +223,9 @@ internal fun ChatShell(
     ) {
         // The chat runs to the very bottom edge (under the gesture bar); only the top bar and the
         // message box keep clear of the system bars and the keyboard.
+        CompositionLocalProvider(LocalFrostedCards provides glass.on) {
         Column(
-            Modifier.fillMaxSize().then(if (menuBackdrop != null) Modifier.glassSource(menuBackdrop, c.page) else Modifier.background(c.page))
+            Modifier.fillMaxSize().then(if (menuBackdrop != null) Modifier.glassSource(menuBackdrop, chatPage) else Modifier.background(chatPage))
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
             val topBar: @Composable () -> Unit = {
@@ -261,7 +264,7 @@ internal fun ChatShell(
                     targetState = pane,
                     transitionSpec = { chatPaneTransition(initialState, targetState, rise) },
                     label = "chatPane",
-                    modifier = Modifier.fillMaxSize().glassSource(backdrop, c.page),
+                    modifier = Modifier.fillMaxSize().glassSource(backdrop, chatPage),
                 ) { shown ->
                     // The pane on its way out keeps the state it last showed, so the chat lifting away
                     // still shows its own messages, not the one replacing it.
@@ -318,6 +321,7 @@ internal fun ChatShell(
             }
             // The floating pill is for Files; the chat has its round button instead.
             SideEffect { onTabsShown(false) }
+        }
         }
     }
 
