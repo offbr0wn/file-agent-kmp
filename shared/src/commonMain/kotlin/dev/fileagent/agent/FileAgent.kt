@@ -7,6 +7,7 @@ import dev.fileagent.llm.AssistantTurn
 import dev.fileagent.llm.LlmClient
 import dev.fileagent.llm.ToolCall
 import dev.fileagent.llm.ToolSpec
+import dev.fileagent.rules.RuleSorter
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -191,6 +192,8 @@ class FileAgent(
         // Read fresh for every message: files change after a plan is applied or in the Files tab.
         session.overview = placesOverview()
         var askedAgain = false
+        // Whether the user has seen any words from the AI for this message.
+        var replied = false
 
         repeat(maxSteps) {
             val got = try {
@@ -222,6 +225,7 @@ class FileAgent(
                 return Plan(request, session.summary.ifBlank { session.lastNote }, actions.toList())
             }
             if (turn.text.isNotBlank()) {
+                replied = true
                 if (isReply(turn.text, turn.toolCalls.map { it.name })) {
                     onEvent(AgentEvent.Thinking(turn.text))
                 } else {
@@ -245,10 +249,23 @@ class FileAgent(
                     appendUser(session, NUDGE)
                     return@repeat
                 }
+                // Some cloud models (Gemini most of all) end a turn with no words and no tools. That
+                // used to show as "No changes needed", so the user's message looked ignored.
+                // Ask once for the answer, then say plainly that the AI didn't answer.
+                if (!small && turn.text.isBlank() && actions.isEmpty() && !replied && session.summary.isBlank()) {
+                    if (!askedAgain) {
+                        askedAgain = true
+                        appendUser(session, ANSWER_NOW + session.question)
+                        return@repeat
+                    }
+                    throw NoReplyException()
+                }
                 return Plan(request, session.summary.ifBlank { turn.text }.ifBlank { session.lastNote }, actions.toList())
             }
 
             session.usedTools = true
+            // These show something in the chat (or do the job) by themselves.
+            if (turn.toolCalls.any { it.name in SHOWS_SOMETHING }) replied = true
             var finished = false
             val pictures = mutableMapOf<String, List<JsonObject>>()
             val results = turn.toolCalls.map { call ->
@@ -807,20 +824,33 @@ class FileAgent(
         }
 
         "propose_delete" -> {
-            val path = call.req("path").trim('/')
-            val p = path.trim('/')
-            require(p.contains('/')) { "Cannot delete a whole place" }
-            require(fs.exists(path)) { "Not found: $path" }
-            require(!p.split('/').contains(BIN_FOLDER)) { "Already in the bin: $path" }
-            require(actions.none { (it is PlannedAction.Move && it.from == path) || (it is PlannedAction.Delete && it.path == path) }) {
-                "Already planned: $path"
+            val reason = call.str("reason").orEmpty()
+            val many = stringList(call, "paths").map { it.trim('/') }.filter { it.isNotBlank() }.distinct()
+            if (many.isEmpty()) {
+                val path = call.req("path").trim('/')
+                planDelete(path, reason, actions, onEvent)
+                "Planned delete $path (goes to the bin, can be undone)"
+            } else {
+                val skipped = mutableListOf<String>()
+                var done = 0
+                for (path in many.take(MAX_BATCH)) {
+                    try {
+                        planDelete(path, reason, actions, onEvent)
+                        done++
+                    } catch (e: IllegalArgumentException) {
+                        skipped += "$path (${e.message})"
+                    }
+                }
+                var out = "Planned deleting $done item(s) (they go to the bin, can be undone)."
+                if (skipped.isNotEmpty()) out += "\nSkipped ${skipped.size}:\n" + skipped.take(20).joinToString("\n")
+                if (many.size > MAX_BATCH) out += "\nOnly the first $MAX_BATCH were planned. Call again for the rest."
+                out
             }
-            PlannedAction.Delete(path, call.str("reason").orEmpty()).also {
-                actions += it
-                onEvent(AgentEvent.Proposed(it))
-            }
-            "Planned delete $path (goes to the bin, can be undone)"
         }
+
+        "propose_delete_empty" -> deleteEmpty(call, actions, onEvent)
+
+        "propose_sort_by_type" -> sortByType(call, actions, onEvent)
 
         "propose_zip" -> {
             val paths = stringList(call, "paths").map { it.trim('/') }.filter { it.isNotBlank() }.distinct()
@@ -1001,6 +1031,114 @@ class FileAgent(
             actions += it
             onEvent(AgentEvent.Proposed(it))
         }
+    }
+
+    /** Plans moving one file or folder to the bin. Throws IllegalArgumentException when it can't. */
+    private fun planDelete(path: String, reason: String, actions: MutableList<PlannedAction>, onEvent: (AgentEvent) -> Unit) {
+        require(path.contains('/')) { "Cannot delete a whole place" }
+        require(fs.exists(path)) { "Not found: $path" }
+        require(!path.split('/').contains(BIN_FOLDER)) { "Already in the bin: $path" }
+        require(actions.none { (it is PlannedAction.Move && it.from == path) || (it is PlannedAction.Delete && it.path == path) }) {
+            "Already planned: $path"
+        }
+        PlannedAction.Delete(path, reason).also {
+            actions += it
+            onEvent(AgentEvent.Proposed(it))
+        }
+    }
+
+    /** Folders and files a tidy-up must never touch: hidden ones, Android/ and the bin. */
+    private fun offLimits(e: FileEntry): Boolean = e.name.startsWith(".") ||
+        e.name == BIN_FOLDER ||
+        (e.isDir && e.path.split('/').getOrNull(1) == "Android" && e.path.count { it == '/' } == 1)
+
+    /**
+     * Plans deleting every empty file (0 bytes) and every empty folder inside a folder, looking
+     * through all its subfolders, so "remove empty files" is never left half done.
+     */
+    private fun deleteEmpty(call: ToolCall, actions: MutableList<PlannedAction>, onEvent: (AgentEvent) -> Unit): String {
+        val folder = call.str("folder").orEmpty().trim('/')
+        require(folder.isNotBlank() && fs.exists(folder)) { "No folder called $folder. Use list_dir to get real paths." }
+        onEvent(AgentEvent.ToolUsed("list_dir", folder))
+        val planned = actions.mapNotNull { (it as? PlannedAction.Move)?.from ?: (it as? PlannedAction.Delete)?.path }.toSet()
+        val emptyFiles = mutableListOf<String>()
+        val emptyFolders = mutableListOf<String>()
+        var budget = MAX_WALK
+
+        // True when the folder holds nothing but empty files and empty folders. Fills the lists
+        // with the top-most things to delete, so a folder isn't listed together with what is in it.
+        fun visit(dir: String): Boolean {
+            val entries = runCatching { fs.list(dir) }.getOrNull() ?: return false
+            budget -= entries.size
+            var allEmpty = true
+            val files = mutableListOf<String>()
+            val folders = mutableListOf<String>()
+            for (e in entries) {
+                if (offLimits(e) || e.path in planned) {
+                    allEmpty = false
+                    continue
+                }
+                if (e.isDir) {
+                    val mark = emptyFiles.size to emptyFolders.size
+                    if (budget > 0 && visit(e.path)) {
+                        // Swap what was found inside for the folder itself.
+                        while (emptyFiles.size > mark.first) emptyFiles.removeAt(emptyFiles.size - 1)
+                        while (emptyFolders.size > mark.second) emptyFolders.removeAt(emptyFolders.size - 1)
+                        folders += e.path
+                    } else {
+                        allEmpty = false
+                    }
+                } else if (e.sizeBytes == 0L) {
+                    files += e.path
+                } else {
+                    allEmpty = false
+                }
+            }
+            emptyFiles += files
+            emptyFolders += folders
+            return allEmpty
+        }
+        visit(folder)
+
+        val reason = call.str("reason")?.takeIf { it.isNotBlank() }
+        emptyFolders.forEach { planDelete(it, reason ?: "Empty folder", actions, onEvent) }
+        emptyFiles.forEach { planDelete(it, reason ?: "Empty file (0 bytes)", actions, onEvent) }
+        if (emptyFiles.isEmpty() && emptyFolders.isEmpty()) {
+            return "No empty files (0 bytes) or empty folders in $folder or its subfolders. Nothing was planned. Tell the user so."
+        }
+        var out = "Planned deleting ${emptyFiles.size} empty file(s) and ${emptyFolders.size} empty folder(s) in $folder " +
+            "(they go to the bin, can be undone)."
+        if (budget <= 0) out += "\n$folder is very big: only part of it was checked."
+        return out
+    }
+
+    /**
+     * Plans moving every loose file in a folder into one folder per kind (Images, Videos, Documents...)
+     * or per file type (PDF, JPG...), all in one go, so no file type is missed.
+     */
+    private fun sortByType(call: ToolCall, actions: MutableList<PlannedAction>, onEvent: (AgentEvent) -> Unit): String {
+        val folder = call.str("folder").orEmpty().trim('/')
+        require(folder.isNotBlank() && fs.exists(folder)) { "No folder called $folder. Use list_dir to get real paths." }
+        val into = call.str("to_folder")?.trim('/')?.takeIf { it.isNotBlank() } ?: folder
+        val byExtension = call.str("by")?.trim()?.lowercase() in setOf("extension", "type", "file type", "ext")
+        onEvent(AgentEvent.ToolUsed("list_dir", folder))
+        val moving = actions.mapNotNull { (it as? PlannedAction.Move)?.from ?: (it as? PlannedAction.Delete)?.path }.toSet()
+        val files = fs.list(folder).filter { !it.isDir && !offLimits(it) && it.path !in moving }
+        if (files.isEmpty()) return "No loose files directly in $folder to sort (files already in the plan are left out)."
+        val taken = plannedDestinations(actions).toMutableSet()
+        val moves = files.map { f ->
+            val group = if (byExtension) {
+                f.extension.uppercase().ifBlank { "Other" }
+            } else {
+                RuleSorter.DEFAULT_CATEGORIES.entries.firstOrNull { f.extension in it.value }?.key ?: "Other"
+            }
+            val to = freeName("$into/$group/${f.name}") { fs.exists(it) || it in taken }
+            taken += to
+            f.path to to
+        }
+        val groups = moves.groupingBy { parentOf(it.second).substringAfterLast('/') }.eachCount()
+        val result = planMany(moves, call.str("reason").orEmpty(), actions, onEvent)
+        return "$result\nFolders: " + groups.entries.sortedByDescending { it.value }.joinToString { "${it.key} (${it.value})" }
     }
 
     /**
@@ -1314,6 +1452,9 @@ class FileAgent(
             When the user says copy, back up or duplicate (e.g. "copy my photos to the NAS"), call propose_copy, never
             propose_move: a copy leaves the originals where they are. Files already there with the same size are left
             out for you. You CAN copy, even if earlier messages said you could not.
+            To sort files by type (each kind or file type into its own folder), call propose_sort_by_type: it plans
+            every loose file in one go, so none are missed. Use by=extension when the user wants one folder per file type.
+            To remove empty files or empty folders, call propose_delete_empty. list_dir can't show which folders are empty.
             Use propose_delete only when the user asks to delete or clean up (duplicates, old installers, junk).
             Deleted files go to a "FileAgent Bin" folder, so the user can undo; say that in one short line.
             You CAN delete with propose_delete, even if earlier messages in this chat said you could not.
@@ -1325,6 +1466,10 @@ class FileAgent(
             - Keep names readable. Keep the original extension when renaming.
             - Prefer a few clear folders over many tiny ones.
             - Do not move a folder into itself.
+            When a message asks for several things (e.g. "sort my files and remove empty ones"), do every part
+            before finish. Your reply and summary may only say what the plan really does: never say files were
+            deleted, sorted or moved unless that change is in the plan. If a part found nothing (no empty files),
+            say so plainly.
             When done, call finish with a short plain-English summary.
         """.trimIndent()
 
@@ -1339,7 +1484,8 @@ class FileAgent(
             Use the tools to look before answering anything about files: list_dir to see a folder,
             folder_sizes for how much space folders take, show_files to show files.
             To change files, plan it with propose_move_matching, propose_moves, propose_move, propose_mkdir,
-            propose_copy or propose_delete, then call finish with a one-line summary. Nothing changes until
+            propose_copy or propose_delete, then call finish with a one-line summary. To sort by file type use
+            propose_sort_by_type; to remove empty files or folders use propose_delete_empty. Nothing changes until
             the user taps Apply, and deleted files go to a bin they can undo.
             Every path starts with a folder name from the list below, like "Download/cv.pdf".
             You can only use those folders. Never touch Android/ or hidden folders.
@@ -1369,6 +1515,13 @@ class FileAgent(
             val t = text.trim().lowercase().replace('’', '\'')
             return t.length < 200 && echoes.any { it in t }
         }
+
+        /** Tools whose result the user sees in the chat, so a turn after them needs no words. */
+        private val SHOWS_SOMETHING = setOf("show_files", "open_folder", "undo_last_change", "remember")
+
+        /** Asks a model that ended its turn with no words for the answer. The user's message follows. */
+        const val ANSWER_NOW = "You ended without replying. Reply to the user now. If they asked for changes, " +
+            "plan them with the tools and call finish. Their message was: "
 
         const val NUDGE = "Please use the tools now. If the user asked where an attached picture is, call find_picture. " +
             "If they asked a question, look with list_dir and answer it. If they asked for changes, call list_dir on the " +
@@ -1407,7 +1560,8 @@ class FileAgent(
         val LOCAL_TOOLS by lazy {
             val keep = setOf(
                 "list_dir", "file_info", "folder_sizes", "propose_mkdir", "propose_move", "propose_moves",
-                "propose_move_matching", "propose_delete", "propose_copy", "unpropose", "show_files", "open_folder",
+                "propose_move_matching", "propose_delete", "propose_delete_empty", "propose_sort_by_type",
+                "propose_copy", "unpropose", "show_files", "open_folder",
                 "undo_last_change", "finish",
             )
             TOOLS.filter { it.name in keep }
@@ -1511,8 +1665,45 @@ class FileAgent(
             ),
             ToolSpec(
                 "propose_delete",
-                "Plan deleting a file or folder (moved to the bin, can be undone). Not executed until approved.",
-                schema("path" to "Path to delete", "reason" to "Why, a few words", required = listOf("path")),
+                "Plan deleting files or folders (moved to the bin, can be undone). Give one path, or many in paths. " +
+                    "Not executed until approved.",
+                buildJsonObject {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("path") {
+                            put("type", "string")
+                            put("description", "Path to delete")
+                        }
+                        putJsonObject("paths") {
+                            put("type", "array")
+                            putJsonObject("items") { put("type", "string") }
+                            put("description", "Many paths to delete at once, full paths from list_dir, up to $MAX_BATCH")
+                        }
+                        putJsonObject("reason") {
+                            put("type", "string")
+                            put("description", "Why, a few words")
+                        }
+                    }
+                },
+            ),
+            ToolSpec(
+                "propose_delete_empty",
+                "Plan deleting every empty file (0 bytes) and every empty folder inside a folder, in all its " +
+                    "subfolders. Use it whenever the user asks to remove empty files or empty folders. Not executed until approved.",
+                schema("folder" to "Folder to clean, e.g. Download", "reason" to "Why, a few words", required = listOf("folder")),
+            ),
+            ToolSpec(
+                "propose_sort_by_type",
+                "Plan moving every loose file in a folder into one folder per kind (Images, Videos, Audio, Documents, " +
+                    "Spreadsheets, Slides, Archives, APKs, Other) or, with by=extension, one folder per file type " +
+                    "(PDF, JPG, MP4...). Use it when the user asks to sort or arrange files by type. Not executed until approved.",
+                schema(
+                    "folder" to "Folder the files are in now, e.g. Download",
+                    "by" to "kind (default) or extension",
+                    "to_folder" to "Optional: where the new folders go. Leave out to put them inside the folder itself",
+                    "reason" to "Why, a few words",
+                    required = listOf("folder"),
+                ),
             ),
             ToolSpec(
                 "propose_zip",

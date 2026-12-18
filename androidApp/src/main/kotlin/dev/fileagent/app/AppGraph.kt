@@ -287,6 +287,14 @@ class AppGraph(context: Context) {
         // OpenAI's newer models refuse max_tokens.
         maxTokensField = if (p == Provider.OpenAI) "max_completion_tokens" else "max_tokens",
         extraHeaders = { if (p == Provider.OpenRouter) mapOf("X-Title" to "File Agent") else emptyMap() },
+        // Gemini counts its thinking in max_tokens: at high effort it can spend them all and send back
+        // no words, which looked like the message was ignored. Low effort leaves room and answers faster.
+        maxTokens = if (p == Provider.Gemini) GEMINI_MAX_TOKENS else 8192,
+        extraBody = if (p == Provider.Gemini && geminiThinks(model)) {
+            mapOf("reasoning_effort" to kotlinx.serialization.json.JsonPrimitive("low"))
+        } else {
+            emptyMap()
+        },
     )
 
     /** Which models each provider has, fetched live. */

@@ -21,7 +21,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** In-memory file system: set of dirs + map of files. */
-class FakeFs(files: List<String>, dirs: List<String> = emptyList()) : FileSystemGateway {
+class FakeFs(files: List<String>, dirs: List<String> = emptyList(), private val sizes: Map<String, Long> = emptyMap()) : FileSystemGateway {
     val fileSet = files.toMutableSet()
     val dirSet = (dirs + files.map(::parentOf)).filter { it.isNotBlank() }.toMutableSet()
     override val root = "/"
@@ -30,7 +30,7 @@ class FakeFs(files: List<String>, dirs: List<String> = emptyList()) : FileSystem
         val children = (fileSet + dirSet).filter {
             it.startsWith(prefix) && !it.removePrefix(prefix).contains('/') && it != path
         }
-        return children.map { FileEntry(it, it.substringAfterLast('/'), it in dirSet, 10, 0) }
+        return children.map { FileEntry(it, it.substringAfterLast('/'), it in dirSet, sizes[it] ?: 10, 0) }
     }
     override fun info(path: String) = list(parentOf(path)).firstOrNull { it.path == path }
     override fun exists(path: String) = path in fileSet || path in dirSet

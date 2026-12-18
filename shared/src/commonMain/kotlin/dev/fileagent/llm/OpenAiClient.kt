@@ -41,6 +41,8 @@ class OpenAiClient(
     /** OpenAI's newer models only take max_completion_tokens; most others want max_tokens. */
     private val maxTokensField: String = "max_tokens",
     private val extraHeaders: () -> Map<String, String> = { emptyMap() },
+    /** Extra fields for the request body, e.g. Gemini's reasoning_effort. */
+    private val extraBody: Map<String, JsonElement> = emptyMap(),
 ) : LlmClient {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -50,6 +52,7 @@ class OpenAiClient(
             put("model", model)
             put(maxTokensField, maxTokens)
             put("messages", toOpenAiMessages(system, messages))
+            extraBody.forEach { (k, v) -> put(k, v) }
             if (tools.isNotEmpty()) {
                 putJsonArray("tools") {
                     tools.forEach { t ->

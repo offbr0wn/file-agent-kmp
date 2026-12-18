@@ -101,7 +101,10 @@ class SmallModelTest {
     fun aReplyThatDrawsNothingIsNotABubble() = runTest {
         val llm = TextLlm(listOf("::stat", "::stat"))
         val replies = mutableListOf<String>()
-        FileAgent(llm, fs).plan("hi") { if (it is AgentEvent.Thinking && !it.text.startsWith("(model")) replies += it.text }
+        // Nothing the user could read, even after asking again, is a plain "didn't answer" error.
+        assertFailsWith<NoReplyException> {
+            FileAgent(llm, fs).plan("hi") { if (it is AgentEvent.Thinking && !it.text.startsWith("(model")) replies += it.text }
+        }
         assertTrue(replies.isEmpty())
     }
 

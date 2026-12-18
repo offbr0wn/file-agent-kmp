@@ -32,4 +32,12 @@ class FreeTierTest {
         assertEquals("gemini-3.5-flash-lite", startingModel(Provider.Gemini, gemini.take(2))?.id)
         assertEquals("gemini-3.1-pro-preview", startingModel(Provider.OpenAI, gemini)?.id)
     }
+
+    @Test fun `only Gemini models that think get reasoning_effort`() {
+        assertTrue(geminiThinks("gemini-flash-latest"))
+        assertTrue(geminiThinks("models/gemini-3.8-flash"))
+        assertTrue(geminiThinks("gemini-2.5-flash-lite"))
+        assertFalse(geminiThinks("gemini-2.0-flash"))
+        assertFalse(geminiThinks("gemma-3-27b-it"))
+    }
 }
