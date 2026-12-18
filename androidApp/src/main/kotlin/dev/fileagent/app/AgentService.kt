@@ -220,10 +220,9 @@ class AgentRunner(
                             busy = false,
                             error = msg,
                             items = closeActivity(it.items, ChatStatus.Failed) + ChatItem(ChatKind.Error, msg),
-                        )
+                        ).also { done -> seen = done.items.size }
                     }
                 }
-            seen = _state.value.items.size
             persist()
         }
         return true
@@ -301,9 +300,10 @@ class AgentRunner(
         return items.toMutableList().also { it[i] = items[i].copy(status = status) }
     }
 
+    // The AI has seen everything up to the moment the chat goes idle; anything added after is new to it.
     private fun finish(plan: Plan) = _state.update { st ->
         var items = closeActivity(st.items, ChatStatus.Done)
-        if (plan.actions.isNotEmpty()) {
+        val done = if (plan.actions.isNotEmpty()) {
             // One live plan card per chat. When a follow-up changed the plan, the card moves down
             // under the new message, so the updated plan shows where the user is looking.
             // A question that left the plan as it was keeps the card where it is.
@@ -329,6 +329,8 @@ class AgentRunner(
             if (i >= 0) items = items.toMutableList().also { it[i] = it[i].copy(status = ChatStatus.Discarded) }
             st.copy(busy = false, plan = null, items = items)
         }
+        seen = done.items.size
+        done
     }
 
     /** A note in the open chat while the AI works, shown above its live steps. */

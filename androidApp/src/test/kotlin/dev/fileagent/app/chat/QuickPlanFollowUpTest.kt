@@ -128,7 +128,12 @@ class QuickPlanFollowUpTest {
         first.waitIdle()
         val id = first.state.value.chatId!!
         first.addNote("Moved 3 files")
-        Thread.sleep(300)
+        // Saving runs on another thread: wait until the note and the AI's place in the chat are on disk.
+        runBlocking {
+            withTimeout(10_000) {
+                while (store.load(id)?.let { c -> c.aiSeen != null && c.items.any { it.kind == ChatKind.Note } } != true) kotlinx.coroutines.delay(20)
+            }
+        }
         val again = open()
         again.openChat(id)
         again.send("ok")
