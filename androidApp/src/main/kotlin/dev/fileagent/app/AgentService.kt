@@ -1,5 +1,6 @@
 package dev.fileagent.app
 
+import dev.fileagent.app.chat.ChatContext
 import dev.fileagent.app.chat.ChatItem
 import dev.fileagent.app.chat.ChatKind
 import dev.fileagent.app.chat.ChatMeta
@@ -80,10 +81,17 @@ class AgentRunner(
     /** Folders the AI was last told about in this chat, to notice changes. */
     private var sentPlaces: List<String>? = null
 
+    /**
+     * How many of the chat's items the AI has seen. Items after it (Quick sort, Apply, Undo, the
+     * app's own replies) are told to the AI with the next message, so it knows what "yes" answers.
+     */
+    private var seen = 0
+
     fun newChat() {
         if (_state.value.busy) return
         session = null
         sentPlaces = null
+        seen = 0
         _state.value = RunState(chats = store.list(), places = defaultPlaces())
     }
 
@@ -101,6 +109,7 @@ class AgentRunner(
         session = chat.sessionJson?.let { runCatching { FileAgent.importSession(it) }.getOrNull() }
         val places = fixPlaces(chat.places).ifEmpty { defaultPlaces() }
         sentPlaces = places
+        seen = chat.aiSeen ?: chat.items.size
         _state.value = RunState(
             chatId = chat.id,
             title = chat.title,
@@ -149,11 +158,17 @@ class AgentRunner(
                 "(In the picture grid the user has ticked these ${ticked.size} files. \"Selected\", \"ticked\" or \"picked\" " +
                     "means these: ${ticked.joinToString(", ")})\n$typed"
         }
-        val prompt = if (sentPlaces != null && sentPlaces != places) {
+        val withPlaces = if (sentPlaces != null && sentPlaces != places) {
             "(Folders you can use now: ${places.joinToString()}. Call list_dir with \"\" to see them.)\n$said"
         } else {
             said
         }
+        // What the AI missed (Quick sort, Apply, the app's replies) and where the chat stands, so a
+        // short answer like "yes" always has something to point at. A new AI memory hears it all.
+        val before = _state.value.items
+        val missed = ChatContext.unseen(before, if (session == null) 0 else seen)
+        val where = if (agent.small) "" else ChatContext.whereWeAre(before, places, _state.value.plan?.actions?.size ?: 0)
+        val prompt = listOf(missed, where, withPlaces).filter { it.isNotBlank() }.joinToString("\n")
         val pictures = images.mapNotNull { path ->
             runCatching {
                 FileAgent.ImageInput(
@@ -181,7 +196,7 @@ class AgentRunner(
         scope.launch {
             runCatching {
                 if (existing == null) {
-                    newRun(agent, prompt, pictures, waiting)
+                    newRun(agent, withRecentChats(agent, id, prompt), pictures, waiting)
                 } else {
                     agent.followUp(existing, withPlan(FileAgent.adoptPlan(existing, waiting), prompt), ::onEvent, pictures)
                 }
@@ -205,12 +220,21 @@ class AgentRunner(
                             busy = false,
                             error = msg,
                             items = closeActivity(it.items, ChatStatus.Failed) + ChatItem(ChatKind.Error, msg),
-                        )
+                        ).also { done -> seen = done.items.size }
                     }
                 }
             persist()
         }
         return true
+    }
+
+    /** For a new AI memory of a chat: a line on each of the user's recent other chats, before the message. */
+    private fun withRecentChats(agent: FileAgent, chatId: String, prompt: String): String {
+        if (agent.small) return prompt
+        val recent = store.list().asSequence().filter { it.id != chatId }.take(ChatContext.RECENT_CHATS)
+            .mapNotNull { store.load(it.id) }.toList()
+        val note = ChatContext.recentChats(recent)
+        return if (note.isEmpty()) prompt else "$note\n$prompt"
     }
 
     /** Starts the AI's memory of this chat afresh, holding any [waiting] plan as its own. */
@@ -276,9 +300,10 @@ class AgentRunner(
         return items.toMutableList().also { it[i] = items[i].copy(status = status) }
     }
 
+    // The AI has seen everything up to the moment the chat goes idle; anything added after is new to it.
     private fun finish(plan: Plan) = _state.update { st ->
         var items = closeActivity(st.items, ChatStatus.Done)
-        if (plan.actions.isNotEmpty()) {
+        val done = if (plan.actions.isNotEmpty()) {
             // One live plan card per chat. When a follow-up changed the plan, the card moves down
             // under the new message, so the updated plan shows where the user is looking.
             // A question that left the plan as it was keeps the card where it is.
@@ -304,6 +329,8 @@ class AgentRunner(
             if (i >= 0) items = items.toMutableList().also { it[i] = it[i].copy(status = ChatStatus.Discarded) }
             st.copy(busy = false, plan = null, items = items)
         }
+        seen = done.items.size
+        done
     }
 
     /** A note in the open chat while the AI works, shown above its live steps. */
@@ -385,6 +412,7 @@ class AgentRunner(
                     sessionJson = session?.let { FileAgent.exportSession(it) },
                     pendingPlan = st.plan,
                     places = st.places,
+                    aiSeen = seen,
                 ),
             )
         }

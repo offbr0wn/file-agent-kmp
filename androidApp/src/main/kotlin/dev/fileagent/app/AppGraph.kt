@@ -12,8 +12,11 @@ import dev.fileagent.app.ai.geminiThinks
 import dev.fileagent.app.ai.noFreeQuota
 import dev.fileagent.app.ai.startingModel
 import dev.fileagent.app.backup.CloudBackup
+import dev.fileagent.app.chat.ChatContext
 import dev.fileagent.app.chat.ChatStore
+import dev.fileagent.app.chat.FreeSpaceScanner
 import dev.fileagent.app.chat.MediaLook
+import dev.fileagent.app.chat.SpaceJunkFinder
 import dev.fileagent.app.data.Vault
 import dev.fileagent.app.nas.NasScanner
 import android.content.Context
@@ -340,6 +343,12 @@ class AppGraph(context: Context) {
         (0 until arr.length()).map { arr.getString(it) }
     }.getOrDefault(emptyList())
 
+    /**
+     * The saved facts a chat with these [places] should hear: everything except facts that name
+     * another of the user's folders, which would only distract the AI in this chat.
+     */
+    fun memoryFor(places: List<String>): List<String> = ChatContext.factsFor(loadMemory(), places, loadPlaces().map { it.name })
+
     fun saveMemory(facts: List<String>) {
         val arr = JSONArray()
         facts.takeLast(50).forEach { arr.put(it) }
@@ -380,7 +389,7 @@ class AppGraph(context: Context) {
             val mediaLook = MediaLook({ placesFs(names) }, ::localFileFor)
             FileAgent(
                 llm, placesFs(names), maxSteps = if (small) 24 else 40, maxListing = if (small) 60 else 200,
-                memory = { loadMemory() }, onRemember = { addMemory(it) }, replyStyle = { replyStyle.key },
+                memory = { memoryFor(names) }, onRemember = { addMemory(it) }, replyStyle = { replyStyle.key },
                 media = mediaLook,
                 // File Agent AI (Claude Haiku) sees pictures; other models only if they say they can.
                 canSee = {
@@ -394,6 +403,10 @@ class AppGraph(context: Context) {
                 slowPlace = { name -> loadPlaces().firstOrNull { it.name == name }?.type == PlaceType.Smb },
                 pictures = mediaLook,
                 small = small,
+                junk = SpaceJunkFinder(
+                    scanner = { placesFs(names).let { fs -> FreeSpaceScanner(fs::list, fs::openIn) } },
+                    slow = { name -> loadPlaces().firstOrNull { it.name == name }?.type == PlaceType.Smb },
+                ),
             )
         },
         store = chatStore,

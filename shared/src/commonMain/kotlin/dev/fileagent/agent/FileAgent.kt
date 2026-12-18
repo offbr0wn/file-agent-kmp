@@ -111,7 +111,9 @@ class FileAgent(
      * words without extra rules around them, and a reply that only says "I will follow the
      * instructions" (or nothing) is asked again once instead of shown.
      */
-    private val small: Boolean = false,
+    val small: Boolean = false,
+    /** Finds exact copies and installers for propose_clean_junk. Null: only leftovers and empty items are found. */
+    private val junk: JunkFinder? = null,
 ) {
     private val tools get() = if (small) LOCAL_TOOLS else TOOLS
 
@@ -163,6 +165,7 @@ class FileAgent(
         images: List<ImageInput> = emptyList(),
     ): Plan {
         session.question = question
+        compactHistory(session.messages)
         if (small) {
             // A small model reads rules around the question as the message itself and only
             // answers "I will follow those instructions". Send the user's words as they are.
@@ -278,6 +281,7 @@ class FileAgent(
                         "file_details" -> fileDetails(call, onEvent)
                         "folder_sizes" -> folderSizes(call.str("path").orEmpty(), onEvent)
                         "find_picture" -> findPicture(call, session, onEvent)
+                        "propose_clean_junk" -> cleanJunk(call, actions, onEvent)
                         "undo_last_change" -> {
                             val undo = undo ?: error("Undo isn't available here. Tell the user to tap Undo last change in Settings.")
                             onEvent(AgentEvent.ToolUsed("undo_last_change", ""))
@@ -1060,6 +1064,20 @@ class FileAgent(
         val folder = call.str("folder").orEmpty().trim('/')
         require(folder.isNotBlank() && fs.exists(folder)) { "No folder called $folder. Use list_dir to get real paths." }
         onEvent(AgentEvent.ToolUsed("list_dir", folder))
+        val found = planEmpty(folder, call.str("reason")?.takeIf { it.isNotBlank() }, actions, onEvent)
+        if (found.files == 0 && found.folders == 0) {
+            return "No empty files (0 bytes) or empty folders in $folder or its subfolders. Nothing was planned. Tell the user so."
+        }
+        var out = "Planned deleting ${found.files} empty file(s) and ${found.folders} empty folder(s) in $folder " +
+            "(they go to the bin, can be undone)."
+        if (found.cutShort) out += "\n$folder is very big: only part of it was checked."
+        return out
+    }
+
+    private class EmptyFound(val files: Int, val folders: Int, val cutShort: Boolean)
+
+    /** Plans every empty file and top-most empty folder in [folder] for the bin. */
+    private fun planEmpty(folder: String, reason: String?, actions: MutableList<PlannedAction>, onEvent: (AgentEvent) -> Unit): EmptyFound {
         val planned = actions.mapNotNull { (it as? PlannedAction.Move)?.from ?: (it as? PlannedAction.Delete)?.path }.toSet()
         val emptyFiles = mutableListOf<String>()
         val emptyFolders = mutableListOf<String>()
@@ -1100,15 +1118,97 @@ class FileAgent(
         }
         visit(folder)
 
-        val reason = call.str("reason")?.takeIf { it.isNotBlank() }
         emptyFolders.forEach { planDelete(it, reason ?: "Empty folder", actions, onEvent) }
         emptyFiles.forEach { planDelete(it, reason ?: "Empty file (0 bytes)", actions, onEvent) }
-        if (emptyFiles.isEmpty() && emptyFolders.isEmpty()) {
-            return "No empty files (0 bytes) or empty folders in $folder or its subfolders. Nothing was planned. Tell the user so."
+        return EmptyFound(emptyFiles.size, emptyFolders.size, budget <= 0)
+    }
+
+    /**
+     * Plans a full clean-up of a folder in one go: extra copies, app installers, half-done
+     * downloads and empty files or folders. So "clean up" or "junk" needs no questions first.
+     */
+    private suspend fun cleanJunk(call: ToolCall, actions: MutableList<PlannedAction>, onEvent: (AgentEvent) -> Unit): String {
+        val folder = call.str("folder").orEmpty().trim('/')
+        require(folder.isNotBlank() && fs.exists(folder)) { "No folder called $folder. Use list_dir to get real paths." }
+        val kinds = stringList(call, "kinds").mapNotNull(JunkKind::from).toSet().ifEmpty { JunkKind.entries.toSet() }
+        onEvent(AgentEvent.ToolUsed("list_dir", folder))
+        val found = mutableListOf<JunkFile>()
+        val notes = mutableListOf<String>()
+        val read = kinds.filter { it == JunkKind.Copy || it == JunkKind.Installer }.toSet()
+        if (read.isNotEmpty()) {
+            if (junk != null) {
+                found += junk.find(folder, read)
+            } else {
+                if (JunkKind.Installer in
+                    read
+                ) {
+                    found +=
+                        walkFiles(folder) { it.extension in INSTALLER_TYPES }.map { JunkFile(it.path, JunkKind.Installer, it.sizeBytes) }
+                }
+                if (JunkKind.Copy in read) notes += "Extra copies could not be checked here."
+            }
         }
-        var out = "Planned deleting ${emptyFiles.size} empty file(s) and ${emptyFolders.size} empty folder(s) in $folder " +
-            "(they go to the bin, can be undone)."
-        if (budget <= 0) out += "\n$folder is very big: only part of it was checked."
+        if (JunkKind.Leftover in kinds) {
+            found +=
+                walkFiles(folder) { it.extension in JunkKind.LEFTOVER_TYPES }.map { JunkFile(it.path, JunkKind.Leftover, it.sizeBytes) }
+        }
+        val counts = mutableMapOf<JunkKind, Int>()
+        var bytes = 0L
+        for (f in found.distinctBy { it.path }) {
+            val reason = when (f.kind) {
+                JunkKind.Copy -> "Extra copy of ${f.keep?.substringAfterLast('/') ?: "another file"}"
+                JunkKind.Installer -> "App installer"
+                JunkKind.Leftover -> "Unfinished download or temp file"
+                JunkKind.Empty -> "Empty file (0 bytes)"
+            }
+            try {
+                planDelete(f.path, reason, actions, onEvent)
+                counts[f.kind] = (counts[f.kind] ?: 0) + 1
+                bytes += f.sizeBytes
+            } catch (e: IllegalArgumentException) {
+                // Already planned or gone: nothing to add.
+            }
+        }
+        var emptyText = ""
+        if (JunkKind.Empty in kinds) {
+            val empty = planEmpty(folder, null, actions, onEvent)
+            emptyText = ", ${empty.files} empty file(s), ${empty.folders} empty folder(s)"
+            counts[JunkKind.Empty] = (counts[JunkKind.Empty] ?: 0) + empty.files + empty.folders
+            if (empty.cutShort) notes += "$folder is very big: only part of it was checked for empty items."
+        }
+        val labels = listOf(
+            JunkKind.Copy to "extra copies",
+            JunkKind.Installer to "app installers",
+            JunkKind.Leftover to "unfinished downloads",
+        )
+        val parts = labels.filter { it.first in kinds }.joinToString { "${counts[it.first] ?: 0} ${it.second}" }
+        val total = counts.values.sum()
+        val extra = if (notes.isEmpty()) "" else "\n" + notes.joinToString("\n")
+        if (total == 0) {
+            return "Checked $folder and all its subfolders: $parts$emptyText. Nothing to clean up, nothing was planned. " +
+                "Tell the user what you checked and that it's clean." + extra
+        }
+        return "Planned $total item(s) for the bin from $folder and its subfolders (can be undone): $parts$emptyText. " +
+            "Frees about ${readableSize(bytes)}. Tell the user the counts for what was found, in one short reply." + extra
+    }
+
+    /** Every file in [folder] and its subfolders that [match]es, leaving out hidden files, Android/ and the bin. */
+    private fun walkFiles(folder: String, match: (FileEntry) -> Boolean): List<FileEntry> {
+        val out = mutableListOf<FileEntry>()
+        val todo = ArrayDeque(listOf(folder))
+        var budget = MAX_WALK
+        while (todo.isNotEmpty() && budget > 0) {
+            val entries = runCatching { fs.list(todo.removeFirst()) }.getOrNull() ?: continue
+            budget -= entries.size
+            for (e in entries) {
+                if (offLimits(e)) continue
+                if (e.isDir) {
+                    todo += e.path
+                } else if (match(e)) {
+                    out += e
+                }
+            }
+        }
         return out
     }
 
@@ -1392,8 +1492,8 @@ class FileAgent(
             For a photo or video's size in pixels, length, frame rate, camera or date taken, call file_details.
             Never say you can't see inside a file before trying these tools.
             For how much space folders take, call folder_sizes. Never estimate folder sizes from list_dir.
-            You CAN tell a video or photo's size in pixels, length and what it shows, even if earlier messages
-            in this chat said you could not. Those were from an older version.
+            Your tools may be newer than this chat: if an earlier message said you couldn't do something,
+            trust the tools you have now, not that message.
             When asked if you can do something with files, try it with the tools on a real file, then answer.
             Say dates and sizes in plain words, like "30 Nov" or "1.6 MB", never raw numbers.
             Replies are read on a small phone screen. The app draws these lines as visuals.
@@ -1448,18 +1548,37 @@ class FileAgent(
             It puts back the last applied change (a plan, Quick sort or a change in Files), like the Undo button.
             Don't ask which folder and don't plan moves back by hand. Then say in one line what was put back.
             To zip folders or files into one .zip, call propose_zip; to unpack a .zip, call propose_unzip. Both are
-            planned like moves and keep the originals. You CAN zip and unzip, even if earlier messages said you could not.
+            planned like moves and keep the originals.
             When the user says copy, back up or duplicate (e.g. "copy my photos to the NAS"), call propose_copy, never
             propose_move: a copy leaves the originals where they are. Files already there with the same size are left
-            out for you. You CAN copy, even if earlier messages said you could not.
+            out for you.
             To sort files by type (each kind or file type into its own folder), call propose_sort_by_type: it plans
             every loose file in one go, so none are missed. Use by=extension when the user wants one folder per file type.
             To remove empty files or empty folders, call propose_delete_empty. list_dir can't show which folders are empty.
-            Use propose_delete only when the user asks to delete or clean up (duplicates, old installers, junk).
+            When the user asks to clean up, clear junk or free space without naming what ("clean up", "find and
+            clean up", "junk", "tidy the mess"), call propose_clean_junk on the folder straight away. It checks
+            everything in one go: extra copies, app installers, unfinished downloads, empty files and folders.
+            Never ask which of those they mean. Pass kinds only when the user named some (e.g. just duplicates).
+            Use propose_delete only for named files the user asks to delete.
             Deleted files go to a "FileAgent Bin" folder, so the user can undo; say that in one short line.
-            You CAN delete with propose_delete, even if earlier messages in this chat said you could not.
             You cannot touch the bin itself. To free the space for good, tell the user to tap "Delete for good";
             the bin also clears itself after 7 days.
+            Act, don't ask. A plan changes nothing until the user taps Apply, and they can untick anything or undo,
+            so a sensible guess costs them nothing and a question costs them a message.
+            - Do the most likely thing the message means, and say in a few words what you took it to mean.
+            - A short answer ("yes", "ok", "sure", "do it", "go ahead", "that one") answers your last reply: do what
+              that reply offered, now, with the tools. If it offered several things, do the first. Never answer
+              "what would you like me to do?" to a yes.
+            - When the chat has one folder, that is the folder. Never ask which folder. With several, use the one
+              the chat has been about, or all of them.
+            - A note in [square brackets] before the user's message comes from the app: it says what happened in
+              the app without you, where the chat stands and what the user asked in other chats. Use it to
+              understand the message; never mention the note itself.
+            - Ask only when no sensible guess exists, ask one thing, and give ::choices to tap.
+            - Don't end a reply with an open question like "what next?". If one next step is obvious, offer that one.
+            When the user states a lasting preference or what a word means to them ("junk means old installers",
+            "always sort photos by month", "never touch my Work folder"), call remember without being asked,
+            then carry on with the request.
             Rules:
             - Only touch the folder(s) the user asked about. Keep every new folder inside them.
             - Never touch Android/, hidden folders (starting with "."), or app data.
@@ -1490,6 +1609,8 @@ class FileAgent(
             Every path starts with a folder name from the list below, like "Download/cv.pdf".
             You can only use those folders. Never touch Android/ or hidden folders.
             For a greeting or "what can you do", answer in a short list without tools.
+            Don't ask questions you can guess the answer to: with one folder, use it. "yes" or "ok" means do
+            what you last offered. For "clean up" or "junk", call propose_clean_junk on the folder.
             Reply in one or two short, plain sentences. Use real names and sizes from the tools only.
         """.trimIndent()
 
@@ -1542,6 +1663,60 @@ class FileAgent(
 
         private const val MAX_SHOWN = 60
         private const val MAX_WALK = 200_000
+        private val INSTALLER_TYPES = setOf("apk", "apks", "xapk")
+
+        /** Tool results longer than this are shortened once a newer message arrives. */
+        private const val OLD_RESULT_MAX = 600
+        private const val OLD_RESULT_KEEP = 300
+        private const val SHORTENED = "(shortened: this is an old result. Call the tool again for what's there now.)"
+
+        /**
+         * Shortens long tool results from earlier messages (folder listings, file details) once they
+         * have been used. Files change between messages, so old listings are stale anyway, and
+         * without them the AI stays on the latest message. Safe to run again: a short result is left alone.
+         */
+        internal fun compactHistory(messages: MutableList<JsonObject>) {
+            fun shorten(text: String) = if (text.length <= OLD_RESULT_MAX) {
+                text
+            } else {
+                text.take(OLD_RESULT_KEEP).substringBeforeLast('\n', text.take(OLD_RESULT_KEEP)) + "\n… $SHORTENED"
+            }
+            for (i in messages.indices) {
+                val m = messages[i]
+                val content = m["content"] as? JsonArray ?: continue
+                if (m["role"]?.jsonPrimitive?.contentOrNull != "user") continue
+                var changed = false
+                val blocks = content.map { b ->
+                    val o = b as? JsonObject
+                    if (o == null || o["type"]?.jsonPrimitive?.contentOrNull != "tool_result") return@map b
+                    when (val c = o["content"]) {
+                        is JsonPrimitive -> {
+                            val short = shorten(c.content)
+                            if (short == c.content) b else JsonObject(o + ("content" to JsonPrimitive(short))).also { changed = true }
+                        }
+                        is JsonArray -> {
+                            val inner = c.map { x ->
+                                val t = ((x as? JsonObject)?.get("text") as? JsonPrimitive)?.content
+                                val short = t?.let(::shorten)
+                                if (t == null ||
+                                    short == t
+                                ) {
+                                    x
+                                } else {
+                                    JsonObject((x as JsonObject) + ("text" to JsonPrimitive(short))).also {
+                                        changed =
+                                            true
+                                    }
+                                }
+                            }
+                            if (changed) JsonObject(o + ("content" to JsonArray(inner))) else b
+                        }
+                        else -> b
+                    }
+                }
+                if (changed) messages[i] = JsonObject(m + ("content" to JsonArray(blocks)))
+            }
+        }
         private const val MAX_FOLDER_ROWS = 5
         private const val MAX_LOOK = 6
         private const val MAX_FRAMES = 4
@@ -1560,7 +1735,7 @@ class FileAgent(
         val LOCAL_TOOLS by lazy {
             val keep = setOf(
                 "list_dir", "file_info", "folder_sizes", "propose_mkdir", "propose_move", "propose_moves",
-                "propose_move_matching", "propose_delete", "propose_delete_empty", "propose_sort_by_type",
+                "propose_move_matching", "propose_delete", "propose_delete_empty", "propose_clean_junk", "propose_sort_by_type",
                 "propose_copy", "unpropose", "show_files", "open_folder",
                 "undo_last_change", "finish",
             )
@@ -1693,6 +1868,28 @@ class FileAgent(
                 schema("folder" to "Folder to clean, e.g. Download", "reason" to "Why, a few words", required = listOf("folder")),
             ),
             ToolSpec(
+                "propose_clean_junk",
+                "Plan a full clean-up of a folder and all its subfolders in one go: extra copies of the same file " +
+                    "(checked by content, the oldest is kept), app installers (.apk), unfinished downloads and temp files, " +
+                    "empty files and empty folders. Use it whenever the user asks to clean up, clear junk or free space " +
+                    "without naming files. Everything goes to the bin. Not executed until approved.",
+                buildJsonObject {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("folder") {
+                            put("type", "string")
+                            put("description", "Folder to clean, e.g. Download")
+                        }
+                        putJsonObject("kinds") {
+                            put("type", "array")
+                            putJsonObject("items") { put("type", "string") }
+                            put("description", "Leave out to check everything. Or some of: copies, installers, leftovers, empty")
+                        }
+                    }
+                    putJsonArray("required") { add(JsonPrimitive("folder")) }
+                },
+            ),
+            ToolSpec(
                 "propose_sort_by_type",
                 "Plan moving every loose file in a folder into one folder per kind (Images, Videos, Audio, Documents, " +
                     "Spreadsheets, Slides, Archives, APKs, Other) or, with by=extension, one folder per file type " +
@@ -1775,7 +1972,9 @@ class FileAgent(
             ),
             ToolSpec(
                 "remember",
-                "Save a short fact for future chats. Use only when the user asks you to remember something or states a lasting preference.",
+                "Save a short fact for future chats: something the user asks you to remember, a lasting preference, or what " +
+                    "a word means to them (e.g. \"In Download, junk means installers and empty folders\"). Name the folder " +
+                    "when the fact is about one. Not for one-off requests.",
                 schema("fact" to "The fact, one short sentence", required = listOf("fact")),
             ),
             ToolSpec(

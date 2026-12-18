@@ -1,6 +1,9 @@
 package dev.fileagent.app.chat
 
 import dev.fileagent.agent.BIN_FOLDER
+import dev.fileagent.agent.JunkFile
+import dev.fileagent.agent.JunkFinder
+import dev.fileagent.agent.JunkKind
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.fs.FileEntry
@@ -185,6 +188,26 @@ class FreeSpaceScanner(
         const val START_BYTES = 64L * 1024
         const val MAX_FILES = 20_000
         val INSTALLERS = setOf("apk", "apks", "xapk")
+    }
+}
+
+/**
+ * Lets the AI's clean-up use the same check as Free up space, for extra copies and installers.
+ * Big old files are left out: they are not junk. [slow] places (a NAS) are not read for copies.
+ */
+class SpaceJunkFinder(
+    private val scanner: () -> FreeSpaceScanner,
+    private val slow: (place: String) -> Boolean = { false },
+) : JunkFinder {
+    override suspend fun find(folder: String, kinds: Set<JunkKind>): List<JunkFile> {
+        val wanted = buildSet {
+            if (JunkKind.Copy in kinds && !slow(folder.substringBefore('/'))) add(SpaceKind.Copies)
+            if (JunkKind.Installer in kinds) add(SpaceKind.Installers)
+        }
+        if (wanted.isEmpty()) return emptyList()
+        val found = scanner().scan(folder, wanted)
+        return found.copies.flatMap { set -> set.extras.map { JunkFile(it.path, JunkKind.Copy, it.sizeBytes, set.keep.path) } } +
+            found.installers.map { JunkFile(it.path, JunkKind.Installer, it.sizeBytes) }
     }
 }
 
