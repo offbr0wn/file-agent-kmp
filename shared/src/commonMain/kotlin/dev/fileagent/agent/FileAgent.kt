@@ -1078,7 +1078,21 @@ class FileAgent(
 
     /** Plans every empty file and top-most empty folder in [folder] for the bin. */
     private fun planEmpty(folder: String, reason: String?, actions: MutableList<PlannedAction>, onEvent: (AgentEvent) -> Unit): EmptyFound {
-        val planned = actions.mapNotNull { (it as? PlannedAction.Move)?.from ?: (it as? PlannedAction.Delete)?.path }.toSet()
+        // What the plan already uses: moved, deleted, copied or zipped things stay out of this.
+        val planned = actions.flatMap {
+            when (it) {
+                is PlannedAction.Move -> listOf(it.from)
+                is PlannedAction.Delete -> listOf(it.path)
+                is PlannedAction.Copy -> listOf(it.from)
+                is PlannedAction.Zip -> it.paths
+                is PlannedAction.Unzip -> listOf(it.path)
+                is PlannedAction.Mkdir -> emptyList()
+            }
+        }.toSet()
+        // An empty folder the plan moves or copies things into (e.g. Images after sort by type) is
+        // not empty once the plan runs: deleting it would send those files to the bin too.
+        val targets = plannedDestinations(actions)
+        fun receives(dir: String) = targets.any { it == dir || it.startsWith("$dir/") }
         val emptyFiles = mutableListOf<String>()
         val emptyFolders = mutableListOf<String>()
         var budget = MAX_WALK
@@ -1098,7 +1112,7 @@ class FileAgent(
                 }
                 if (e.isDir) {
                     val mark = emptyFiles.size to emptyFolders.size
-                    if (budget > 0 && visit(e.path)) {
+                    if (budget > 0 && visit(e.path) && !receives(e.path)) {
                         // Swap what was found inside for the folder itself.
                         while (emptyFiles.size > mark.first) emptyFiles.removeAt(emptyFiles.size - 1)
                         while (emptyFolders.size > mark.second) emptyFolders.removeAt(emptyFolders.size - 1)

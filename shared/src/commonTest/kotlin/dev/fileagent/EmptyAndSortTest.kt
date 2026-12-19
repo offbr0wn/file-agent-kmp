@@ -137,6 +137,45 @@ class EmptyAndSortTest {
     }
 
     @Test
+    fun anEmptyFolderTheSortFillsIsNotDeleted() = runTest {
+        // "Sort my files and remove empty ones": Images is empty now, but the sort moves the
+        // pictures into it. Deleting it after the moves would send those pictures to the bin.
+        val fs = FakeFs(
+            files = listOf("Download/a.jpg", "Download/b.pdf", "Download/zero.txt"),
+            dirs = listOf("Download/Images", "Download/Empty"),
+            sizes = mapOf("Download/zero.txt" to 0L),
+        )
+        val llm =
+            TurnLlm(
+                listOf(
+                    Turn(calls = listOf("propose_sort_by_type" to mapOf("folder" to "Download"))),
+                    Turn(calls = listOf("propose_delete_empty" to mapOf("folder" to "Download"))),
+                    Turn(calls = listOf("finish" to mapOf("summary" to "Sorted and cleaned"))),
+                ),
+            )
+        val plan = FileAgent(llm, fs).plan("sort my files and remove empty ones")
+        val deleted = plan.actions.filterIsInstance<PlannedAction.Delete>().map { it.path }.toSet()
+        assertEquals(setOf("Download/Empty"), deleted)
+        assertTrue(plan.actions.any { it is PlannedAction.Move && it.to == "Download/Images/a.jpg" })
+    }
+
+    @Test
+    fun anEmptyFolderAboveAMoveTargetIsNotDeleted() = runTest {
+        val fs = FakeFs(files = listOf("Download/a.pdf"), dirs = listOf("Download/Backup", "Download/Empty"))
+        val llm =
+            TurnLlm(
+                listOf(
+                    Turn(calls = listOf("propose_move" to mapOf("from" to "Download/a.pdf", "to" to "Download/Backup/2026/a.pdf"))),
+                    Turn(calls = listOf("propose_delete_empty" to mapOf("folder" to "Download"))),
+                    Turn(calls = listOf("finish" to mapOf("summary" to "Moved and cleaned"))),
+                ),
+            )
+        val plan = FileAgent(llm, fs).plan("put a.pdf in Backup/2026 and remove empty folders")
+        assertTrue(plan.actions.any { it is PlannedAction.Move }, plan.actions.toString())
+        assertEquals(setOf("Download/Empty"), plan.actions.filterIsInstance<PlannedAction.Delete>().map { it.path }.toSet())
+    }
+
+    @Test
     fun deleteTakesManyPaths() = runTest {
         val fs = FakeFs(listOf("Download/a.tmp", "Download/b.tmp"))
         val llm = JsonCallLlm()
