@@ -85,6 +85,26 @@ fun PlannedAction.isRename(): Boolean = this is PlannedAction.Move &&
     from.trim('/').substringBeforeLast('/', "") == to.trim('/').substringBeforeLast('/', "") &&
     from.trim('/').substringAfterLast('/') != to.trim('/').substringAfterLast('/')
 
+/**
+ * The whole folder a move or copy puts its file in, such as "Download/Sorted/Images".
+ * Renames stay where they are, and other steps have no single folder, so they have none.
+ */
+fun PlannedAction.destinationFolder(): String? = when {
+    this is PlannedAction.Move && !isRename() -> to.trim('/').substringBeforeLast('/', "")
+    this is PlannedAction.Copy -> to.trim('/').substringBeforeLast('/', "")
+    else -> null
+}?.takeIf { it.isNotEmpty() }
+
+/**
+ * [rows] in the order the plan card shows them: steps with no folder (bin, renames, zips) first,
+ * then one group per folder, in the order each folder first comes up. Order within a group stays.
+ */
+fun groupByDestination(rows: List<IndexedValue<PlannedAction>>): List<IndexedValue<PlannedAction>> {
+    val loose = rows.filter { it.value.destinationFolder() == null }
+    val grouped = rows.filter { it.value.destinationFolder() != null }.groupBy { it.value.destinationFolder() }
+    return loose + grouped.values.flatten()
+}
+
 /** Name of the bin folder kept at the top of each place. */
 const val BIN_FOLDER = "FileAgent Bin"
 
