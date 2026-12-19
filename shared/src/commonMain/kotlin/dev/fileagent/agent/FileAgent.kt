@@ -1166,9 +1166,14 @@ class FileAgent(
             found +=
                 walkFiles(folder) { it.extension in JunkKind.LEFTOVER_TYPES }.map { JunkFile(it.path, JunkKind.Leftover, it.sizeBytes) }
         }
+        // When the plan already sends the copy that was going to stay to the bin, one of its
+        // extras stays instead, so a clean-up never leaves the user with no copy at all.
+        val binned = actions.mapNotNull { (it as? PlannedAction.Delete)?.path }.toSet()
+        val spared = found.filter { it.kind == JunkKind.Copy && it.keep in binned && it.path !in binned }
+            .groupBy { it.keep }.values.map { it.first().path }.toSet()
         val counts = mutableMapOf<JunkKind, Int>()
         var bytes = 0L
-        for (f in found.distinctBy { it.path }) {
+        for (f in found.distinctBy { it.path }.filterNot { it.kind == JunkKind.Copy && it.path in spared }) {
             val reason = when (f.kind) {
                 JunkKind.Copy -> "Extra copy of ${f.keep?.substringAfterLast('/') ?: "another file"}"
                 JunkKind.Installer -> "App installer"

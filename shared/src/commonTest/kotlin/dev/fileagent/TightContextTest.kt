@@ -52,6 +52,23 @@ class TightContextTest {
     }
 
     @Test
+    fun cleanJunkKeepsOneCopyWhenThePlanAlreadyBinsTheOther() = runTest {
+        // The user first asked to delete photo.jpg, then to clean up junk: photo (1).jpg is the
+        // only copy left, so it must not go to the bin as an "extra copy" too.
+        val fs = junkFs()
+        val llm = ScriptedLlm(
+            listOf(
+                listOf("propose_delete" to mapOf("path" to "Download/photo.jpg")),
+                listOf("propose_clean_junk" to mapOf("folder" to "Download", "kinds" to "copies")),
+                listOf("finish" to mapOf("summary" to "Cleaned")),
+            ),
+        )
+        val plan = FileAgent(llm, fs, junk = copies).plan("delete photo.jpg and clean up")
+        val deleted = plan.actions.map { (it as PlannedAction.Delete).path }
+        assertEquals(listOf("Download/photo.jpg"), deleted)
+    }
+
+    @Test
     fun cleanJunkSaysSoWhenTheFolderIsClean() = runTest {
         val fs = FakeFs(listOf("Download/cv.pdf"))
         val llm = ScriptedLlm(
