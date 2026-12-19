@@ -42,6 +42,8 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
+import dev.fileagent.agent.destinationFolder
+import dev.fileagent.agent.groupByDestination
 import dev.fileagent.agent.isRename
 import dev.fileagent.app.R
 import dev.fileagent.app.chat.ChatIntent
@@ -74,6 +78,45 @@ private fun PlannedAction.destination(): String? = when {
     else -> null
 }
 
+/** The name a move or copy gives its file in the new folder. */
+private fun PlannedAction.destinationName(): String = when (this) {
+    is PlannedAction.Move -> to.substringAfterLast('/')
+    is PlannedAction.Copy -> to.substringAfterLast('/')
+    else -> path().substringAfterLast('/')
+}
+
+/**
+ * The whole folder a group of files goes to, "Download › Sorted › Images", shown once above them,
+ * with a tag when the plan makes that folder. Long paths wrap instead of being cut.
+ */
+@Composable
+private fun DestinationHeader(folder: String, isNew: Boolean) {
+    val c = LocalSui.current
+    val label = stringResource(R.string.plan_goes_to, folder.trim('/').split('/').joinToString(" › "))
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+            .padding(start = SuiSpace.pad, end = SuiSpace.pad, top = SuiSpace.inner + 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        IconTile(Icons.Outlined.Folder, c.brandDark, c.brandLighter, size = 28.dp)
+        Text(
+            folder.trim('/').split('/').joinToString(" › "),
+            style = TextStyle(fontFamily = SuiType.family, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold),
+            color = c.text,
+            modifier = Modifier.weight(1f).semantics { contentDescription = label },
+        )
+        if (isNew) {
+            Text(
+                stringResource(R.string.plan_new_folder_tag),
+                style = TextStyle(fontFamily = SuiType.family, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold),
+                color = c.brandDark,
+                modifier = Modifier.clip(SuiShape.pill).background(c.brandLighter).padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
 /**
  * The plan as a real file list: each file with its own icon or logo, where it goes,
  * and a tick. One big button that says exactly what will happen.
@@ -95,7 +138,8 @@ internal fun PlanCard(
     val files = plan.actions.withIndex().filter { it.value !is PlannedAction.Mkdir }
     // A plan with only new folders still shows them, so the card is never "0 of 0".
     val foldersOnly = files.isEmpty()
-    val rows = if (foldersOnly) plan.actions.withIndex().toList() else files
+    // Files going to the same folder sit together under that folder's whole path.
+    val rows = groupByDestination(if (foldersOnly) plan.actions.withIndex().toList() else files)
     val deletes = rows.count { it.value is PlannedAction.Delete }
     val moves = rows.count { it.value is PlannedAction.Move }
     val renames = rows.count { it.value.isRename() }
@@ -129,7 +173,7 @@ internal fun PlanCard(
         else -> stringResource(R.string.plan_apply)
     }
     val noun = when {
-        !foldersOnly -> stringResource(R.string.plan_noun_files)
+        !foldersOnly -> pluralStringResource(R.plurals.plan_noun_files, rows.size)
         rows.size == 1 -> stringResource(R.string.plan_noun_folder)
         else -> stringResource(R.string.plan_noun_folders)
     }
@@ -161,7 +205,7 @@ internal fun PlanCard(
                         when {
                             packedFolders == packed.size && packed.size == 1 -> stringResource(R.string.plan_noun_folder)
                             packedFolders == packed.size -> stringResource(R.string.plan_noun_folders)
-                            else -> stringResource(R.string.plan_noun_files)
+                            else -> pluralStringResource(R.plurals.plan_noun_files, packed.size)
                         },
                     )
                     allPacking && zips == 0 -> pluralStringResource(R.plurals.plan_n_zips, unzips, unzips)
@@ -214,7 +258,7 @@ internal fun PlanCard(
                 },
                 trailing = {
                     Text(
-                        if (ticked == rows.size) stringResource(R.string.chat_none) else stringResource(R.string.chat_all),
+                        if (ticked == rows.size) stringResource(R.string.plan_untick_all) else stringResource(R.string.plan_tick_all),
                         style = SuiType.labelSm,
                         color = c.textSub,
                         modifier = Modifier.clip(SuiShape.pill).clickable(enabled = enabled) {
@@ -223,11 +267,29 @@ internal fun PlanCard(
                     )
                 },
             )
-            shown.forEach { (i, a) ->
-                ListDivider()
+            // New folders the plan makes, so their header can say "New folder".
+            val madeFolders = plan.actions.mapNotNull { (it as? PlannedAction.Mkdir)?.path?.trim('/') }.toSet()
+            shown.forEachIndexed { at, (i, a) ->
                 val path = a.path()
                 val name = path.substringAfterLast('/')
-                val meta = when (a) {
+                val folder = a.destinationFolder()
+                if (folder != null && folder != shown.getOrNull(at - 1)?.value?.destinationFolder()) {
+                    ListDivider(inset = 0.dp)
+                    DestinationHeader(folder, isNew = folder in madeFolders || remember(folder) { chat.localFileFor(folder)?.exists() == false })
+                } else {
+                    ListDivider()
+                }
+                val size = if (folder != null) remember(path) { chat.localFileFor(path)?.takeIf { it.isFile }?.length() } else null
+                val meta: String? = if (folder != null) {
+                    // The header already says where it goes, so the row says how big it is,
+                    // or the new name when a copy can't keep the old one.
+                    val newName = a.destinationName()
+                    when {
+                        newName != name -> stringResource(R.string.plan_saved_as, newName)
+                        size != null -> sizeLabel(size)
+                        else -> null
+                    }
+                } else when (a) {
                     is PlannedAction.Delete -> stringResource(R.string.plan_to_bin)
                     is PlannedAction.Move -> if (a.isRename()) {
                         stringResource(R.string.plan_rename_to, a.to.substringAfterLast('/'))

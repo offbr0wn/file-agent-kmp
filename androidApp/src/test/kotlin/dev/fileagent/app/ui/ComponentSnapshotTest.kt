@@ -620,6 +620,38 @@ class ComponentSnapshotTest {
         PlanCard(ChatUi({}, { emptyList() }, { null }), renamePlan, renamePlan.actions.indices.toSet(), true, null, false, {}, updated = true)
     }
 
+    private val quickSortPlan = dev.fileagent.agent.Plan(
+        "Quick sort Download",
+        "Sort Download",
+        listOf(
+            dev.fileagent.agent.PlannedAction.Mkdir("Download/Sorted/Images", "new"),
+            dev.fileagent.agent.PlannedAction.Move("Download/IMG_2041.jpg", "Download/Sorted/Images/IMG_2041.jpg", "image"),
+            dev.fileagent.agent.PlannedAction.Move("Download/Boarding pass.pdf", "Download/Sorted/Documents/Boarding pass.pdf", "doc"),
+            dev.fileagent.agent.PlannedAction.Move("Download/Screenshot_1203.png", "Download/Sorted/Images/Screenshot_1203.png", "image"),
+        ),
+    )
+
+    private val oneFilePlan = dev.fileagent.agent.Plan(
+        "Quick sort Download",
+        "Sort Download",
+        listOf(dev.fileagent.agent.PlannedAction.Move("Download/2119b777-4e65-4f4b-9c9b-eac4ba252019.jpg", "Download/Sorted/Images/2119b777-4e65-4f4b-9c9b-eac4ba252019.jpg", "image")),
+    )
+
+    @Test
+    fun planCardGrouped() = snap("plan_card_grouped") {
+        PlanCard(ChatUi({}, { emptyList() }, { null }), quickSortPlan, quickSortPlan.actions.indices.toSet(), true, null, false, {})
+    }
+
+    @Test
+    fun planCardGroupedDark() = snap("plan_card_grouped_dark", dark = true) {
+        PlanCard(ChatUi({}, { emptyList() }, { null }), quickSortPlan, setOf(1, 2), true, null, false, {})
+    }
+
+    @Test
+    fun planCardOneFile() = snap("plan_card_one_file") {
+        PlanCard(ChatUi({}, { emptyList() }, { null }), oneFilePlan, setOf(0), true, null, false, {})
+    }
+
     private val zipPlan = dev.fileagent.agent.Plan(
         "zip the ripple folder",
         "Zip Ripple",
