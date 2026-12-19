@@ -63,9 +63,15 @@ class ComponentSnapshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun snap(name: String, dark: Boolean = false, font: AppFont = AppFont.Original, content: @Composable () -> Unit) {
+    private fun snap(
+        name: String,
+        dark: Boolean = false,
+        font: AppFont = AppFont.Original,
+        glass: GlassLook = GlassLook(),
+        content: @Composable () -> Unit,
+    ) {
         compose.setContent {
-            SuiTheme(if (dark) ThemeMode.Dark else ThemeMode.Light, font) {
+            SuiTheme(if (dark) ThemeMode.Dark else ThemeMode.Light, font, glass) {
                 Surface { Column { content() } }
             }
         }
@@ -566,6 +572,18 @@ class ComponentSnapshotTest {
     @Test
     fun binPutBack() = snap("bin_put_back") {
         BinScreen(BinUi(BinState(binGroups.drop(1), note = BinNote.PutBack(5, "Download", 0))) {}, { null }) {}
+    }
+
+    // Glass (beta): frosted cards, floating title bar and glass Delete bar, so the glass look is checked too.
+    @Test
+    fun binListGlass() = snap("bin_list_glass", glass = GlassLook(on = true)) {
+        BinScreen(BinUi(BinState(binGroups)) {}, { null }) {}
+    }
+
+    @Test
+    fun binPickedGlassDark() = snap("bin_picked_glass_dark", dark = true, glass = GlassLook(on = true)) {
+        val picked = binGroups[0].items.take(2).map { it.placePath }.toSet()
+        BinScreen(BinUi(BinState(binGroups, picked)) {}, { null }) {}
     }
 
     @Test
