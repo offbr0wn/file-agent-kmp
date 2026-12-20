@@ -54,7 +54,11 @@ class AndroidFileSystem(private val rootDir: File) : RootBackend {
         val src = resolve(from)
         val dst = resolve(to)
         if (!src.exists()) throw IOException("Missing $from")
-        if (dst.exists()) throw IOException("Already exists: $to")
+        if (dst.exists()) {
+            // Phone storage ignores case, so "photo.jpg" -> "Photo.jpg" finds the file itself there.
+            if (isCaseOnlyRename(src, dst)) return renameCase(src, dst, from)
+            throw IOException("Already exists: $to")
+        }
         if (src.isDirectory && dst.path.startsWith(src.path + File.separator)) {
             throw IOException("Cannot move a folder into itself")
         }
@@ -64,6 +68,26 @@ class AndroidFileSystem(private val rootDir: File) : RootBackend {
             if (src.isDirectory) src.copyRecursively(dst) else src.copyTo(dst)
             if (!src.deleteRecursively()) throw IOException("Copied but could not remove $from")
         }
+    }
+
+    /** [dst] is [src] under a name that differs only in upper and lower case. */
+    private fun isCaseOnlyRename(src: File, dst: File): Boolean = src.path != dst.path &&
+        src.path.equals(dst.path, ignoreCase = true) &&
+        runCatching { java.nio.file.Files.isSameFile(src.toPath(), dst.toPath()) }.getOrDefault(false)
+
+    /**
+     * A rename that only changes case, through a temporary name in the same folder, since some
+     * storage treats the new name as the file that is already there and won't rename onto it.
+     */
+    private fun renameCase(src: File, dst: File, from: String) {
+        val tmp = File(src.parentFile, ".fileagent-rename-${System.nanoTime()}")
+        if (!src.renameTo(tmp)) throw IOException("Could not rename $from")
+        if (!tmp.renameTo(dst)) {
+            tmp.renameTo(src)
+            throw IOException("Could not rename $from")
+        }
+        // Where both names still lead to the one file, the last step changed nothing: drop the extra name.
+        if (tmp.exists() && runCatching { java.nio.file.Files.isSameFile(tmp.toPath(), dst.toPath()) }.getOrDefault(false)) tmp.delete()
     }
 
     /** [File.delete] only removes a folder with nothing in it, hidden files included. */
