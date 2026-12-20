@@ -126,18 +126,14 @@ interface Bin {
 
     fun empty()
 
-    /** Removes bin batches (named by the time they were binned) older than [maxAgeMillis]. */
-    fun purgeOlderThan(maxAgeMillis: Long, nowMillis: Long)
+    /**
+     * Removes bin batches (named by the time they were binned) older than [maxAgeMillis].
+     * Returns the batch folders it removed, as place paths ("Download/FileAgent Bin/<time>").
+     */
+    fun purgeOlderThan(maxAgeMillis: Long, nowMillis: Long): List<String>
 }
 
 class PlacesBin(private val graph: AppGraph) : Bin {
-    private fun forEachBin(block: (RootBackend) -> Unit) = graph.loadPlaces().forEach { p ->
-        runCatching {
-            val b = graph.backendFor(p)
-            if (b.exists(BIN_FOLDER)) block(b)
-        }
-    }
-
     override fun count(): Pair<Int, Long> {
         fun walk(b: RootBackend, path: String): Pair<Int, Long> = b.list(path).fold(0 to 0L) { (n, size), e ->
             if (e.isDir) walk(b, e.path).let { (n2, s2) -> n + n2 to size + s2 } else n + 1 to size + e.sizeBytes
@@ -158,12 +154,18 @@ class PlacesBin(private val graph: AppGraph) : Bin {
         }
     }
 
-    override fun purgeOlderThan(maxAgeMillis: Long, nowMillis: Long) {
+    override fun purgeOlderThan(maxAgeMillis: Long, nowMillis: Long): List<String> {
         val cutoff = nowMillis - maxAgeMillis
-        forEachBin { b ->
-            b.list(BIN_FOLDER).filter { it.isDir && (it.name.toLongOrNull() ?: Long.MAX_VALUE) < cutoff }
-                .forEach { runCatching { b.delete(it.path) } }
+        val removed = mutableListOf<String>()
+        graph.loadPlaces().forEach { p ->
+            runCatching {
+                val b = graph.backendFor(p)
+                if (!b.exists(BIN_FOLDER)) return@runCatching
+                b.list(BIN_FOLDER).filter { it.isDir && (it.name.toLongOrNull() ?: Long.MAX_VALUE) < cutoff }
+                    .forEach { batch -> runCatching { b.delete(batch.path) }.onSuccess { removed += join(p.name, batch.path) } }
+            }
         }
+        return removed
     }
 }
 

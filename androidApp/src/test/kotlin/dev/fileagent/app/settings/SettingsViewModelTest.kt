@@ -47,8 +47,12 @@ class SettingsViewModelTest {
             files = 0
         }
 
-        override fun purgeOlderThan(maxAgeMillis: Long, nowMillis: Long) {
+        /** Batch folders the purge removes. */
+        var purges = emptyList<String>()
+
+        override fun purgeOlderThan(maxAgeMillis: Long, nowMillis: Long): List<String> {
             purgedBefore = nowMillis - maxAgeMillis
+            return purges
         }
     }
 
@@ -96,6 +100,26 @@ class SettingsViewModelTest {
     fun startupReadsPrefsAndPurgesOldBins() {
         assertEquals("NullPointerException", state.crash)
         assertEquals(3L * 24 * 60 * 60 * 1000, bin.purgedBefore)
+    }
+
+    @Test
+    fun theBinClearingItselfDropsTheUndoStepsForWhatItRemoved() {
+        // A delete from 8 days ago, a change that binned one file then and moved another, and a
+        // delete from today: the purge removes the old batch only.
+        val old = UndoBatch(
+            "tidy downloads",
+            1,
+            listOf(
+                PlannedAction.Move("Phone/x.apk", "Phone/FileAgent Bin/1/x.apk", "deleted"),
+                PlannedAction.Move("Phone/y.jpg", "Phone/Pictures/y.jpg", "moved"),
+            ),
+        )
+        val today = UndoBatch("Files", 9, listOf(PlannedAction.Move("Phone/z", "Phone/FileAgent Bin/9/z", "deleted")))
+        undo.set(listOf(binned, old, moved, today))
+        bin.purges = listOf("Phone/FileAgent Bin/1")
+        restart()
+        // Undo can't put the purged files back, so it doesn't try; the rest still undo.
+        assertEquals(listOf(old.copy(done = listOf(old.done[1])), moved, today), undo.batches.value)
     }
 
     @Test

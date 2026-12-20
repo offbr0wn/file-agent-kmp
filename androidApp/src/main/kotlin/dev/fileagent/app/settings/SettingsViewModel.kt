@@ -43,7 +43,11 @@ class SettingsViewModel(
         // Pin the answer, so leaving the first-run guide half way shows it again next time.
         if (!prefs.onboarded) prefs.onboarded = false
         // The bin keeps deleted files for 7 days, then clears itself.
-        viewModelScope.launch(io) { bin.purgeOlderThan(BIN_DAYS * 24 * 60 * 60 * 1000, now()) }
+        // Undo can't bring those files back any more, so their steps leave the undo history too.
+        viewModelScope.launch(io) {
+            val purged = bin.purgeOlderThan(BIN_DAYS * 24 * 60 * 60 * 1000, now())
+            if (purged.isNotEmpty()) forgetBinned { to -> purged.any { to.startsWith("$it/") } }
+        }
     }
 
     override fun onIntent(intent: SettingsIntent) {
@@ -97,18 +101,25 @@ class SettingsViewModel(
     private fun emptyBin() {
         viewModelScope.launch {
             withContext(io) { bin.empty() }
-            // Only the steps that put files in the bin go. A plan that also moved or renamed files
-            // ("3 in bin, 10 moved") keeps those, so its Undo still puts them back.
-            fun binned(a: PlannedAction) = a is PlannedAction.Move && "$BIN_FOLDER/" in a.to
-            undo.set(
-                undo.batches.value.mapNotNull { batch ->
-                    if (batch.done.none(::binned)) return@mapNotNull batch
-                    batch.copy(done = batch.done.filterNot(::binned)).takeIf { b -> b.done.any { it !is PlannedAction.Mkdir } }
-                },
-            )
+            forgetBinned { to -> "$BIN_FOLDER/" in to }
             onBinEmptied()
             countBin()
         }
+    }
+
+    /**
+     * Drops the undo steps that put files in the bin at a place [gone] says no longer holds them.
+     * Only those steps go: a plan that also moved or renamed files ("3 in bin, 10 moved") keeps
+     * the rest, so its Undo still puts them back.
+     */
+    private fun forgetBinned(gone: (String) -> Boolean) {
+        fun binned(a: PlannedAction) = a is PlannedAction.Move && "$BIN_FOLDER/" in a.to && gone(a.to)
+        undo.set(
+            undo.batches.value.mapNotNull { batch ->
+                if (batch.done.none(::binned)) return@mapNotNull batch
+                batch.copy(done = batch.done.filterNot(::binned)).takeIf { b -> b.done.any { it !is PlannedAction.Mkdir } }
+            },
+        )
     }
 
     companion object {
