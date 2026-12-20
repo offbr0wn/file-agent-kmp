@@ -1016,7 +1016,10 @@ class FileAgent(
         val planned = plannedDestinations(actions)
         require(fs.exists(from)) { "Source not found: $from" }
         require(actions.none { it is PlannedAction.Move && it.from == from }) { "Already moving $from" }
-        require(!fs.exists(to) && to !in planned) { "Destination taken: $to" }
+        // Phone storage and NAS drives ignore case, so a rename that only changes case
+        // ("photo.jpg" -> "Photo.jpg") finds the file itself there. That isn't taken.
+        val caseOnly = from != to && from.equals(to, ignoreCase = true)
+        require((caseOnly || !fs.exists(to)) && to !in planned) { "Destination taken: $to" }
         // NAS drives (and Windows) refuse these characters in names.
         val bad = to.split('/').drop(1).joinToString("").filter { it in "\\:*?\"<>|" }
         require(bad.isEmpty()) { "Names can't contain $bad. Pick a name without \\ : * ? \" < > |" }

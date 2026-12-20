@@ -451,7 +451,10 @@ class SmbFileSystem(
     }
 
     override fun move(from: String, to: String) {
-        if (exists(to)) throw IOException("Already exists: $to")
+        // A NAS ignores case too: "photo.jpg" -> "Photo.jpg" finds the file itself. The rename
+        // below never replaces anything, so a different file with that name still stops it.
+        val caseOnly = from != to && from.equals(to, ignoreCase = true)
+        if (!caseOnly && exists(to)) throw IOException("Already exists: $to")
         val parent = parentOf(to)
         if (parent.isNotEmpty()) mkdirs(parent)
         val src = p(from)
