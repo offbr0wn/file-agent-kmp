@@ -30,14 +30,19 @@ fun AppDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
 ) {
+    // A dialog is its own window that starts from the phone's text size: put the app's back.
+    val confirm: @Composable () -> Unit = { FitTextSize(confirmButton) }
+    val dismiss = dismissButton?.let { b -> @Composable { FitTextSize(b) } }
+    val titled = title?.let { t -> @Composable { FitTextSize(t) } }
+    val body = text?.let { t -> @Composable { FitTextSize(t) } }
     if (!LocalGlass.current.on) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
-            confirmButton = confirmButton,
+            confirmButton = confirm,
             modifier = modifier,
-            dismissButton = dismissButton,
-            title = title,
-            text = text,
+            dismissButton = dismiss,
+            title = titled,
+            text = body,
             containerColor = containerColor,
         )
         return
@@ -45,14 +50,14 @@ fun AppDialog(
     val shape = RoundedCornerShape(30.dp)
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        confirmButton = confirmButton,
+        confirmButton = confirm,
         modifier = modifier.border(1.dp, glassEdge(), shape),
-        dismissButton = dismissButton,
+        dismissButton = dismiss,
         title = {
             BlurBehind()
-            title?.invoke()
+            titled?.invoke()
         },
-        text = text,
+        text = body,
         shape = shape,
         containerColor = containerColor.copy(alpha = glassWindowAlpha()),
     )

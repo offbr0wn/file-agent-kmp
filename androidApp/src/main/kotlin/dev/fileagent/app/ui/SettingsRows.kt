@@ -123,11 +123,17 @@ internal fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T)
                 contentAlignment = Alignment.Center,
             ) {
                 // Shrinks rather than breaking a word over two lines on narrow screens.
+                // With big text, a choice of several words ("Short and simple") may take two lines.
+                val text = label(o)
                 FitText(
-                    label(o),
-                    style = SuiType.labelSm.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium),
+                    text,
+                    style = SuiType.labelSm.copy(
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    ),
                     color = if (on) c.text else c.textSub,
                     modifier = Modifier.padding(horizontal = 4.dp),
+                    maxLines = if (' ' in text.trim()) 2 else 1,
                 )
             }
         }

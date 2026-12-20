@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Login
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -295,12 +296,17 @@ internal fun FileAgentMessagesLeft(h: HostedState, provider: Provider) {
             Icon(Icons.Outlined.AutoAwesome, null, tint = c.primary, modifier = Modifier.size(14.dp))
             Text(Provider.Hosted.label, style = SuiType.bodySm, fontWeight = FontWeight.SemiBold, color = c.textSub)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // "of 10 free" goes under the count when big text leaves no room beside it.
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 pluralStringResource(R.plurals.ai_messages_left, h.left, h.left),
                 style = SuiType.body.copy(fontWeight = FontWeight.SemiBold),
                 color = c.text,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.padding(end = 8.dp),
             )
             Text(
                 when {

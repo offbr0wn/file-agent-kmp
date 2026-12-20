@@ -519,13 +519,8 @@ internal fun TopBar(
             label = "chatTitle",
             modifier = Modifier.weight(1f).padding(horizontal = 4.dp).clipToBounds(),
         ) { shown ->
-            Text(
-                shown,
-                style = SuiType.label,
-                color = c.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // Shrinks a little on small phones or with big text before it cuts the name off.
+            FitText(shown, style = SuiType.label, color = c.text, minFontSize = 13.sp)
         }
         usage?.invoke()
         // The pen renames the open chat. New chat lives in the side menu.

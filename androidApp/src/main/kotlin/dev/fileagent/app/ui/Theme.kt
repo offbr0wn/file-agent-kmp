@@ -59,6 +59,9 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -243,6 +246,39 @@ object SuiType {
     val mono = TextStyle(fontSize = 13.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace)
 }
 
+/** The Text size picked in Settings (1, 1.15 or 1.3), set by [SuiTheme]. */
+val LocalTextScale = staticCompositionLocalOf { 1f }
+
+/**
+ * How much bigger text is than normal: the phone's text size times the app's own Text size,
+ * kept to what the screens can hold. At most 2x on most phones, and 1.6x on small phones
+ * (under 360dp wide), where bigger text cut words off. Big headings already grow less than
+ * body text (Android's own curve), so these caps mostly hold body text and buttons.
+ */
+internal fun fitTextScale(phone: Float, app: Float, widthDp: Int): Float {
+    val wanted = phone * app
+    val cap = if (widthDp in 1 until SMALL_PHONE_DP) SMALL_PHONE_MAX_SCALE else MAX_TEXT_SCALE
+    return wanted.coerceAtMost(cap)
+}
+
+internal const val SMALL_PHONE_DP = 360
+internal const val SMALL_PHONE_MAX_SCALE = 1.6f
+internal const val MAX_TEXT_SCALE = 2f
+
+/**
+ * Applies [fitTextScale] to [content]. [SuiTheme] does it for the whole app. Sheets and dialogs
+ * open in their own window, which starts again from the phone's text size, so they call it too.
+ * Safe to nest: it always starts from the phone's own setting.
+ */
+@Composable
+fun FitTextSize(content: @Composable () -> Unit) {
+    val config = LocalConfiguration.current
+    val d = LocalDensity.current
+    val scale = fitTextScale(config.fontScale, LocalTextScale.current, config.screenWidthDp)
+    val density = remember(d.density, scale) { Density(d.density, scale) }
+    CompositionLocalProvider(LocalDensity provides density, content = content)
+}
+
 /** One spacing scale for every screen: 8pt grid. */
 object SuiSpace {
     val page = 20.dp // screen edge
@@ -262,6 +298,7 @@ fun SuiTheme(
     mode: ThemeMode = ThemeMode.System,
     font: AppFont = AppFont.Original,
     glass: GlassLook = GlassLook(),
+    textScale: Float = 1f,
     content: @Composable () -> Unit,
 ) {
     // The user can follow the phone, or force light or dark.
@@ -287,8 +324,8 @@ fun SuiTheme(
     }
     val family = font.family
     val typography = remember(family) { typographyIn(family) }
-    CompositionLocalProvider(LocalSui provides c, LocalAppFont provides family, LocalGlass provides glass) {
-        MaterialTheme(colorScheme = scheme, typography = typography, content = content)
+    CompositionLocalProvider(LocalSui provides c, LocalAppFont provides family, LocalGlass provides glass, LocalTextScale provides textScale) {
+        MaterialTheme(colorScheme = scheme, typography = typography) { FitTextSize(content) }
     }
 }
 
@@ -749,7 +786,7 @@ fun ListRow(
         Column(Modifier.weight(1f)) {
             // Two lines before cutting, so small phones and big text keep the whole line.
             Text(title, style = SuiType.label, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (meta != null) Text(meta, style = SuiType.bodySm, color = c.textSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (meta != null) Text(meta, style = SuiType.bodySm, color = c.textSoft, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(SuiSpace.inner))
         trailing()

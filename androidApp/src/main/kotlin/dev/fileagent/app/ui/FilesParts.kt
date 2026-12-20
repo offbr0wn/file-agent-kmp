@@ -89,7 +89,8 @@ internal fun metaFor(e: FileEntry, atRoot: Boolean, places: List<PlaceConfig>, n
                 e.modifiedMillis,
                 System.currentTimeMillis(),
                 DateUtils.DAY_IN_MILLIS,
-                DateUtils.FORMAT_ABBREV_RELATIVE,
+                // "Dec 2, 2025", not "December 2, 2025": fits beside the size on small phones.
+                DateUtils.FORMAT_ABBREV_RELATIVE or DateUtils.FORMAT_ABBREV_MONTH,
             )
         } else {
             ""
