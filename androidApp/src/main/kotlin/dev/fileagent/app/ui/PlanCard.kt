@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Autorenew
@@ -42,6 +44,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -261,9 +264,9 @@ internal fun PlanCard(
                         if (ticked == rows.size) stringResource(R.string.plan_untick_all) else stringResource(R.string.plan_tick_all),
                         style = SuiType.labelSm,
                         color = c.textSub,
-                        modifier = Modifier.clip(SuiShape.pill).clickable(enabled = enabled) {
+                        modifier = Modifier.heightIn(min = SuiSpace.tap).clip(SuiShape.pill).clickable(enabled = enabled, role = Role.Button) {
                             chat.onIntent(ChatIntent.ToggleGroup(rows.map { it.index }))
-                        }.padding(horizontal = 8.dp, vertical = 4.dp),
+                        }.wrapContentHeight().padding(horizontal = 8.dp),
                     )
                 },
             )
