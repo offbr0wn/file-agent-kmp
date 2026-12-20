@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
@@ -264,9 +265,9 @@ fun FilesScreen(
                     stringResource(R.string.chat_all),
                     style = SuiType.labelSm,
                     color = c.textSub,
-                    modifier = Modifier.clip(SuiShape.pill).clickable {
+                    modifier = Modifier.heightIn(min = SuiSpace.tap).clip(SuiShape.pill).clickable(role = Role.Button) {
                         onIntent(FilesIntent.PickAll)
-                    }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    }.wrapContentHeight().padding(horizontal = 12.dp),
                 )
             } else if (!atRoot) {
                 BarIcon(
