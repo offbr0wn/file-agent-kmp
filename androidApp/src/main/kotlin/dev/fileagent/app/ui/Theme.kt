@@ -282,15 +282,48 @@ fun FitTextSize(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDensity provides density, content = content)
 }
 
+/**
+ * A gap that grows with big text: at 1.6x text it is about 1.45x, so rows and cards do not
+ * look squeezed. Normal text size leaves it as it is. Screen edges and card padding stay put,
+ * so the words keep their width.
+ */
+val Dp.roomy: Dp
+    @Composable @ReadOnlyComposable
+    get() {
+        val text = LocalDensity.current.fontScale
+        return if (text <= 1f) this else this * (1f + (text - 1f) * ROOMY_SHARE)
+    }
+
+/** How much of the extra text size the gaps take on. */
+internal const val ROOMY_SHARE = 0.75f
+
 /** One spacing scale for every screen: 8pt grid. */
 object SuiSpace {
     val page = 20.dp // screen edge
-    val section = 24.dp // between sections
-    val inner = 12.dp // inside a section, between rows and chips
     val pad = 16.dp // card padding
-    val row = 56.dp // list row height
-    val tap = 48.dp // button height
-    val tapSm = 40.dp // small button height
+
+    // The gaps between things grow with big text, so rows keep room to breathe (see [roomy]).
+    // Buttons keep their size: wider buttons would take room from the words beside them.
+    val section: Dp // between sections
+        @Composable @ReadOnlyComposable
+        get() = 24.dp.roomy
+    val inner: Dp // inside a section, between rows and chips
+        @Composable @ReadOnlyComposable
+        get() = 12.dp.roomy
+    val row: Dp // list row height
+        @Composable @ReadOnlyComposable
+        get() = 56.dp.roomy
+    val tap: Dp // button height
+        @Composable @ReadOnlyComposable
+        get() = 48.dp
+    val tapSm: Dp // small button height
+        @Composable @ReadOnlyComposable
+        get() = 40.dp
+
+    /** Between a row's title and its grey line: none at normal size, about 5dp with big text. */
+    val lineGap: Dp
+        @Composable @ReadOnlyComposable
+        get() = (8f * (LocalDensity.current.fontScale - 1f)).coerceAtLeast(0f).dp
 
     /** Widest the pages get: on a tablet or a phone turned sideways they sit in the middle. Same as the sheets. */
     val content = 640.dp
@@ -786,7 +819,7 @@ fun ListRow(
     ) {
         leading()
         Spacer(Modifier.width(SuiSpace.inner))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SuiSpace.lineGap)) {
             // Two lines before cutting, so small phones and big text keep the whole line.
             Text(title, style = SuiType.label, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (meta != null) Text(meta, style = SuiType.bodySm, color = c.textSoft, maxLines = 3, overflow = TextOverflow.Ellipsis)

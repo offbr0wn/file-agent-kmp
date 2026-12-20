@@ -104,12 +104,12 @@ internal fun IconSettingRow(
             SuiSpace.pad * 2 + 40.dp + SuiSpace.inner * 3 + labelW + valueW + (if (chevron) 20.dp else 0.dp) <= maxWidth
         }
     Row(
-        Modifier.padding(horizontal = SuiSpace.pad, vertical = 10.dp),
+        Modifier.padding(horizontal = SuiSpace.pad, vertical = 10.dp.roomy),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner),
     ) {
         SettingIcon(icon, accent, danger)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp + SuiSpace.lineGap)) {
             Text(label, style = SuiType.body, color = if (!enabled) c.textSoft else color ?: c.text)
             if (sub != null) Text(sub, style = SuiType.bodySm, color = c.textSoft)
             if (!beside) Text(value, style = valueStyle, color = c.textSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -193,7 +193,7 @@ internal fun SettingsAccountCard(account: AccountUi, provider: Provider) {
     val plus = h.plan == HostedPlan.Plus
     val bigText = androidx.compose.ui.platform.LocalDensity.current.fontScale > BIG_TEXT_SCALE
     ListCard {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp.roomy)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.size(48.dp).clip(CircleShape).background(c.brandLighter), contentAlignment = Alignment.Center) {
                     val initial = h.email.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()

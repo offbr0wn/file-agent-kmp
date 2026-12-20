@@ -230,10 +230,10 @@ internal fun PlainRow(
     val c = LocalSui.current
     var m = Modifier.fillMaxWidth().heightIn(min = SuiSpace.row).clip(SuiShape.row)
     if (onClick != null) m = m.clickable(onClick = onClick)
-    Row(m.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(m.padding(vertical = 8.dp.roomy), verticalAlignment = Alignment.CenterVertically) {
         leading()
         Spacer(Modifier.width(SuiSpace.inner))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SuiSpace.lineGap)) {
             Text(title, style = SuiType.label, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!meta.isNullOrBlank()) {
                 Text(
