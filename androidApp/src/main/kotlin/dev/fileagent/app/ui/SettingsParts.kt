@@ -191,6 +191,7 @@ internal fun SettingsAccountCard(account: AccountUi, provider: Provider) {
     val c = LocalSui.current
     val h = account.state.hosted
     val plus = h.plan == HostedPlan.Plus
+    val bigText = androidx.compose.ui.platform.LocalDensity.current.fontScale > BIG_TEXT_SCALE
     ListCard {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -219,8 +220,13 @@ internal fun SettingsAccountCard(account: AccountUi, provider: Provider) {
                         style = SuiType.bodySm,
                         color = c.textSub,
                     )
+                    // With big text the badge sits under the words, so they keep the full width.
+                    if (bigText && (h.signedIn || h.signedUp)) {
+                        Spacer(Modifier.height(4.dp))
+                        PlanBadge(stringResource(if (plus) R.string.settings_plus_badge else R.string.settings_free_badge))
+                    }
                 }
-                if (h.signedIn || h.signedUp) {
+                if (!bigText && (h.signedIn || h.signedUp)) {
                     PlanBadge(stringResource(if (plus) R.string.settings_plus_badge else R.string.settings_free_badge))
                 }
             }

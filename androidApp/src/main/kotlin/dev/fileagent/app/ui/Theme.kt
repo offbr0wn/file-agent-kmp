@@ -251,8 +251,8 @@ val LocalTextScale = staticCompositionLocalOf { 1f }
 
 /**
  * How much bigger text is than normal: the phone's text size times the app's own Text size,
- * kept to what the screens can hold. At most 2x on most phones, and 1.6x on small phones
- * (under 360dp wide), where bigger text cut words off. Big headings already grow less than
+ * kept to what the screens can hold with room to breathe. At most 1.6x on most phones, and
+ * 1.35x on small phones (under 360dp wide), where bigger text cut words off and crowded rows. Big headings already grow less than
  * body text (Android's own curve), so these caps mostly hold body text and buttons.
  */
 internal fun fitTextScale(phone: Float, app: Float, widthDp: Int): Float {
@@ -262,8 +262,11 @@ internal fun fitTextScale(phone: Float, app: Float, widthDp: Int): Float {
 }
 
 internal const val SMALL_PHONE_DP = 360
-internal const val SMALL_PHONE_MAX_SCALE = 1.6f
-internal const val MAX_TEXT_SCALE = 2f
+internal const val SMALL_PHONE_MAX_SCALE = 1.35f
+internal const val MAX_TEXT_SCALE = 1.6f
+
+/** Above this text size, crowded rows stack their parts instead of squeezing them side by side. */
+internal const val BIG_TEXT_SCALE = 1.25f
 
 /**
  * Applies [fitTextScale] to [content]. [SuiTheme] does it for the whole app. Sheets and dialogs
