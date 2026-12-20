@@ -137,10 +137,8 @@ fun AgentScreen(
     val account = remember(accountState) { AccountUi(accountState, accountVm::onIntent) }
     AccountEffects(accountVm.effects)
     val c = LocalSui.current
-    val d = LocalDensity.current
-    // Reading size from Settings scales every text in the app; any screen can open the viewer.
+    // Text size from Settings is applied by SuiTheme (FitTextSize); any screen can open the viewer.
     CompositionLocalProvider(
-        LocalDensity provides Density(d.density, d.fontScale * settings.state.textScale),
         LocalFileViewer provides { path -> viewer.onIntent(ViewerIntent.Open(path)) },
         LocalFolderOpener provides { path -> chat.onIntent(ChatIntent.ShowFiles(true, path)) },
     ) {
@@ -218,7 +216,7 @@ fun AgentScreen(
                         decorFitsSystemWindows = false,
                     ),
                 ) {
-                    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * settings.state.textScale)) {
+                    FitTextSize {
                         Box(Modifier.fillMaxSize().background(c.page), contentAlignment = Alignment.TopCenter) {
                             Box(Modifier.widthIn(max = SuiSpace.content).fillMaxSize()) { SignInPage(account, reason) }
                         }

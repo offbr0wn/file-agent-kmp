@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Login
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -103,12 +104,12 @@ internal fun IconSettingRow(
             SuiSpace.pad * 2 + 40.dp + SuiSpace.inner * 3 + labelW + valueW + (if (chevron) 20.dp else 0.dp) <= maxWidth
         }
     Row(
-        Modifier.padding(horizontal = SuiSpace.pad, vertical = 10.dp),
+        Modifier.padding(horizontal = SuiSpace.pad, vertical = 10.dp.roomy),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner),
     ) {
         SettingIcon(icon, accent, danger)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp + SuiSpace.lineGap)) {
             Text(label, style = SuiType.body, color = if (!enabled) c.textSoft else color ?: c.text)
             if (sub != null) Text(sub, style = SuiType.bodySm, color = c.textSoft)
             if (!beside) Text(value, style = valueStyle, color = c.textSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -190,8 +191,9 @@ internal fun SettingsAccountCard(account: AccountUi, provider: Provider) {
     val c = LocalSui.current
     val h = account.state.hosted
     val plus = h.plan == HostedPlan.Plus
+    val bigText = androidx.compose.ui.platform.LocalDensity.current.fontScale > BIG_TEXT_SCALE
     ListCard {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp.roomy)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.size(48.dp).clip(CircleShape).background(c.brandLighter), contentAlignment = Alignment.Center) {
                     val initial = h.email.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()
@@ -218,8 +220,13 @@ internal fun SettingsAccountCard(account: AccountUi, provider: Provider) {
                         style = SuiType.bodySm,
                         color = c.textSub,
                     )
+                    // With big text the badge sits under the words, so they keep the full width.
+                    if (bigText && (h.signedIn || h.signedUp)) {
+                        Spacer(Modifier.height(4.dp))
+                        PlanBadge(stringResource(if (plus) R.string.settings_plus_badge else R.string.settings_free_badge))
+                    }
                 }
-                if (h.signedIn || h.signedUp) {
+                if (!bigText && (h.signedIn || h.signedUp)) {
                     PlanBadge(stringResource(if (plus) R.string.settings_plus_badge else R.string.settings_free_badge))
                 }
             }
@@ -295,12 +302,17 @@ internal fun FileAgentMessagesLeft(h: HostedState, provider: Provider) {
             Icon(Icons.Outlined.AutoAwesome, null, tint = c.primary, modifier = Modifier.size(14.dp))
             Text(Provider.Hosted.label, style = SuiType.bodySm, fontWeight = FontWeight.SemiBold, color = c.textSub)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // "of 10 free" goes under the count when big text leaves no room beside it.
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 pluralStringResource(R.plurals.ai_messages_left, h.left, h.left),
                 style = SuiType.body.copy(fontWeight = FontWeight.SemiBold),
                 color = c.text,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.padding(end = 8.dp),
             )
             Text(
                 when {

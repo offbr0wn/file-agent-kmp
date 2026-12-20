@@ -127,7 +127,9 @@ internal fun Composer(
         val field: @Composable (Modifier) -> Unit = { m ->
             Box(m) {
                 if (text.isEmpty()) {
-                    Text(
+                    // One line that shrinks a little to fit, so big text or a small phone does
+                    // not make the box tall before anything is typed.
+                    FitText(
                         when {
                             sharedHint != null -> sharedHint
                             images.isNotEmpty() -> stringResource(R.string.composer_ask_about_the_picture)
@@ -135,6 +137,7 @@ internal fun Composer(
                         },
                         style = SuiType.body,
                         color = c.textSoft,
+                        minFontSize = 13.sp,
                     )
                 }
                 BasicTextField(

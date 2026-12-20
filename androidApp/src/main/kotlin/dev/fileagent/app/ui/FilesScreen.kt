@@ -468,7 +468,7 @@ fun FilesScreen(
                                     },
                                     glow = c.brandLighter,
                                 )
-                                .fillMaxWidth().heightIn(min = 64.dp)
+                                .fillMaxWidth().heightIn(min = 64.dp.roomy)
                                 .combinedClickable(
                                     onClick = ::open,
                                     onLongClickLabel = if (atRoot) null else pickLabel,
@@ -476,7 +476,7 @@ fun FilesScreen(
                                         if (!atRoot) onIntent(FilesIntent.TogglePick(e.path))
                                     },
                                 )
-                                .padding(horizontal = SuiSpace.page, vertical = 8.dp),
+                                .padding(horizontal = SuiSpace.page, vertical = 8.dp.roomy),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             when {
@@ -494,7 +494,7 @@ fun FilesScreen(
                                 else -> FileTile(e.name, localFile(e.path), size = 44.dp)
                             }
                             Spacer(Modifier.width(SuiSpace.inner))
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SuiSpace.lineGap)) {
                                 RollingName(
                                     e.name,
                                     old = if (arrived) landing?.from?.get(e.path)?.substringAfterLast('/') else null,

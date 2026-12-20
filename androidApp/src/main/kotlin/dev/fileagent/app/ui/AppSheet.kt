@@ -40,7 +40,10 @@ fun AppSheet(
 ) {
     val glass = LocalGlass.current
     if (!glass.on) {
-        ModalBottomSheet(onDismissRequest, sheetState = sheetState, containerColor = containerColor, shape = SheetShape, content = content)
+        ModalBottomSheet(onDismissRequest, sheetState = sheetState, containerColor = containerColor, shape = SheetShape) {
+            val scope = this
+            FitTextSize { scope.content() }
+        }
         return
     }
     val shape = RoundedCornerShape(32.dp)
@@ -54,7 +57,8 @@ fun AppSheet(
         shape = shape,
     ) {
         BlurBehind()
-        content()
+        val scope = this
+        FitTextSize { scope.content() }
     }
 }
 

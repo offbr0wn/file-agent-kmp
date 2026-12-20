@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
             // Ask after the first-run guide, not over its first screen, and only once per app open
             // (turning the phone used to ask again).
             LaunchedEffect(prefs.onboarded) { if (prefs.onboarded) askNotificationsOnce() }
-            SuiTheme(prefs.theme, prefs.font, dev.fileagent.app.ui.GlassLook.of(prefs.style, prefs.glassEasyRead)) {
+            SuiTheme(prefs.theme, prefs.font, dev.fileagent.app.ui.GlassLook.of(prefs.style, prefs.glassEasyRead), prefs.textScale) {
                 dev.fileagent.app.ui.SplashHost(splashShown, splashGo, land = splashLands, onDone = { splashShown = false }) {
                     dev.fileagent.app.ui.FlyAwayHost {
                         AgentScreen(

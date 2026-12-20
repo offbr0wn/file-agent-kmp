@@ -59,6 +59,9 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -243,15 +246,84 @@ object SuiType {
     val mono = TextStyle(fontSize = 13.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace)
 }
 
+/** The Text size picked in Settings (1, 1.15 or 1.3), set by [SuiTheme]. */
+val LocalTextScale = staticCompositionLocalOf { 1f }
+
+/**
+ * How much bigger text is than normal: the phone's text size times the app's own Text size,
+ * kept to what the screens can hold with room to breathe. At most 1.6x on most phones, and
+ * 1.35x on small phones (under 360dp wide), where bigger text cut words off and crowded rows. Big headings already grow less than
+ * body text (Android's own curve), so these caps mostly hold body text and buttons.
+ */
+internal fun fitTextScale(phone: Float, app: Float, widthDp: Int): Float {
+    val wanted = phone * app
+    val cap = if (widthDp in 1 until SMALL_PHONE_DP) SMALL_PHONE_MAX_SCALE else MAX_TEXT_SCALE
+    return wanted.coerceAtMost(cap)
+}
+
+internal const val SMALL_PHONE_DP = 360
+internal const val SMALL_PHONE_MAX_SCALE = 1.35f
+internal const val MAX_TEXT_SCALE = 1.6f
+
+/** Above this text size, crowded rows stack their parts instead of squeezing them side by side. */
+internal const val BIG_TEXT_SCALE = 1.25f
+
+/**
+ * Applies [fitTextScale] to [content]. [SuiTheme] does it for the whole app. Sheets and dialogs
+ * open in their own window, which starts again from the phone's text size, so they call it too.
+ * Safe to nest: it always starts from the phone's own setting.
+ */
+@Composable
+fun FitTextSize(content: @Composable () -> Unit) {
+    val config = LocalConfiguration.current
+    val d = LocalDensity.current
+    val scale = fitTextScale(config.fontScale, LocalTextScale.current, config.screenWidthDp)
+    val density = remember(d.density, scale) { Density(d.density, scale) }
+    CompositionLocalProvider(LocalDensity provides density, content = content)
+}
+
+/**
+ * A gap that grows with big text: at 1.6x text it is about 1.45x, so rows and cards do not
+ * look squeezed. Normal text size leaves it as it is. Screen edges and card padding stay put,
+ * so the words keep their width.
+ */
+val Dp.roomy: Dp
+    @Composable @ReadOnlyComposable
+    get() {
+        val text = LocalDensity.current.fontScale
+        return if (text <= 1f) this else this * (1f + (text - 1f) * ROOMY_SHARE)
+    }
+
+/** How much of the extra text size the gaps take on. */
+internal const val ROOMY_SHARE = 0.75f
+
 /** One spacing scale for every screen: 8pt grid. */
 object SuiSpace {
     val page = 20.dp // screen edge
-    val section = 24.dp // between sections
-    val inner = 12.dp // inside a section, between rows and chips
     val pad = 16.dp // card padding
-    val row = 56.dp // list row height
-    val tap = 48.dp // button height
-    val tapSm = 40.dp // small button height
+
+    // The gaps between things grow with big text, so rows keep room to breathe (see [roomy]).
+    // Buttons keep their size: wider buttons would take room from the words beside them.
+    val section: Dp // between sections
+        @Composable @ReadOnlyComposable
+        get() = 24.dp.roomy
+    val inner: Dp // inside a section, between rows and chips
+        @Composable @ReadOnlyComposable
+        get() = 12.dp.roomy
+    val row: Dp // list row height
+        @Composable @ReadOnlyComposable
+        get() = 56.dp.roomy
+    val tap: Dp // button height
+        @Composable @ReadOnlyComposable
+        get() = 48.dp
+    val tapSm: Dp // small button height
+        @Composable @ReadOnlyComposable
+        get() = 40.dp
+
+    /** Between a row's title and its grey line: none at normal size, about 5dp with big text. */
+    val lineGap: Dp
+        @Composable @ReadOnlyComposable
+        get() = (8f * (LocalDensity.current.fontScale - 1f)).coerceAtLeast(0f).dp
 
     /** Widest the pages get: on a tablet or a phone turned sideways they sit in the middle. Same as the sheets. */
     val content = 640.dp
@@ -262,6 +334,7 @@ fun SuiTheme(
     mode: ThemeMode = ThemeMode.System,
     font: AppFont = AppFont.Original,
     glass: GlassLook = GlassLook(),
+    textScale: Float = 1f,
     content: @Composable () -> Unit,
 ) {
     // The user can follow the phone, or force light or dark.
@@ -287,8 +360,8 @@ fun SuiTheme(
     }
     val family = font.family
     val typography = remember(family) { typographyIn(family) }
-    CompositionLocalProvider(LocalSui provides c, LocalAppFont provides family, LocalGlass provides glass) {
-        MaterialTheme(colorScheme = scheme, typography = typography, content = content)
+    CompositionLocalProvider(LocalSui provides c, LocalAppFont provides family, LocalGlass provides glass, LocalTextScale provides textScale) {
+        MaterialTheme(colorScheme = scheme, typography = typography) { FitTextSize(content) }
     }
 }
 
@@ -746,10 +819,10 @@ fun ListRow(
     ) {
         leading()
         Spacer(Modifier.width(SuiSpace.inner))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SuiSpace.lineGap)) {
             // Two lines before cutting, so small phones and big text keep the whole line.
             Text(title, style = SuiType.label, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (meta != null) Text(meta, style = SuiType.bodySm, color = c.textSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (meta != null) Text(meta, style = SuiType.bodySm, color = c.textSoft, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(SuiSpace.inner))
         trailing()
