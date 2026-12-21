@@ -35,8 +35,8 @@ data class ChatState(
     val showFiles: Boolean = false,
     /** The folder the file manager opens at, e.g. a folder tapped on the folder sizes card. Null: where it was. */
     val filesStart: String? = null,
-    /** Progress while a plan is being applied, e.g. "Moving 3 of 10". Null when idle. */
-    val applying: String? = null,
+    /** Progress while a plan is being applied (the card shows "Moving 3 of 10"). Null when idle. */
+    val applying: ApplyProgress? = null,
     /** How far a zip or unzip has got, 0 to 1. Null for other work (no bar to fill). */
     val applyingFraction: Float? = null,
     /** The work running can be stopped part way (zip and unzip). */
@@ -175,3 +175,19 @@ sealed interface ChatIntent {
 
 /** The change a result note can undo: its [undoAt] is the newest change in [undo]. Null if none. */
 fun undoableChange(undoAt: Long?, undo: List<UndoBatch>): Long? = undoAt?.takeIf { undo.lastOrNull()?.appliedAtMillis == it }
+
+/** What a plan being applied does. Copy also covers moves to another place (copied, then removed). */
+enum class ApplyTask { Move, Rename, Copy, Zip, Unzip }
+
+/**
+ * How far a plan being applied has got. A plan counts [step] of [total] files. A zip, unzip or
+ * copy ([packing]) names its [name] (or counts [total] files when null) and its [percent] once started.
+ */
+data class ApplyProgress(
+    val task: ApplyTask,
+    val step: Int = 0,
+    val total: Int = 0,
+    val packing: Boolean = false,
+    val name: String? = null,
+    val percent: Int? = null,
+)

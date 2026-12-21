@@ -132,7 +132,7 @@ internal fun FoldersSheet(chat: ChatUi, s: ChatState, nasUi: NasUi, forFiles: Bo
                                 val on = p.name in s.chatPlaces
                                 PlainRow(
                                     p.name,
-                                    if (offline(p)) stringResource(R.string.folders_offline_not_on_this_network) else p.description,
+                                    if (offline(p)) stringResource(R.string.folders_offline_not_on_this_network) else placeWhere(p),
                                     leading = { IconTile(if (p.type == PlaceType.Smb) Icons.Outlined.Dns else Icons.Outlined.PhoneAndroid) },
                                     onClick = {
                                         if (many) {
@@ -554,4 +554,12 @@ private fun PhoneFolderPicker(chat: ChatUi, only: Boolean, onAdded: () -> Unit) 
             )
         }
     }
+}
+
+/** Where a saved place is: "NAS · SHASHANK-NAS · Photos" or "Phone: /Download". */
+@Composable
+private fun placeWhere(p: PlaceConfig): String = when {
+    p.type != PlaceType.Smb -> stringResource(R.string.folders_where_phone, p.localPath)
+    p.folder.isBlank() -> stringResource(R.string.folders_where_nas, p.server.ifBlank { p.host })
+    else -> stringResource(R.string.folders_where_nas_folder, p.server.ifBlank { p.host }, p.folder)
 }

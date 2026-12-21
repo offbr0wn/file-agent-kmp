@@ -39,6 +39,7 @@ class ChatViewModel(
     private val account: AccountRepository,
     private val ai: AiRepository,
     private val incoming: IncomingFiles,
+    private val text: ChatText,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : MviViewModel<ChatState, ChatIntent, Nothing>(
     ChatState(
@@ -337,21 +338,21 @@ class ChatViewModel(
         val count = chosen.count { it !is PlannedAction.Mkdir }
         val crossPlace = chosen.any { it is PlannedAction.Move && it.from.substringBefore('/') != it.to.substringBefore('/') }
         val renaming = count > 0 && chosen.filter { it !is PlannedAction.Mkdir }.all { it.isRename() }
-        val verb = when {
-            renaming -> "Renaming"
-            crossPlace -> "Copying"
-            else -> "Moving"
+        val task = when {
+            renaming -> ApplyTask.Rename
+            crossPlace -> ApplyTask.Copy
+            else -> ApplyTask.Move
         }
         val packing = chosen.filter { it.isPacking() }
         if (packing.isNotEmpty()) return applyPacking(plan.copy(actions = chosen), packing)
-        setState { copy(applying = "$verb 1 of $count") }
-        fileJob("$verb $count files…") {
+        setState { copy(applying = ApplyProgress(task, step = 1, total = count)) }
+        fileJob(text.working(task, count)) {
             val result = withContext(io) {
                 var step = 0
                 files.apply(plan.copy(actions = chosen), onProgress = { i ->
                     if (chosen[i] !is PlannedAction.Mkdir) {
                         step++
-                        setState { copy(applying = "$verb $step of $count") }
+                        setState { copy(applying = ApplyProgress(task, step = step, total = count)) }
                     }
                 })
             }
@@ -387,13 +388,14 @@ class ChatViewModel(
         val zips = packing.count { it is PlannedAction.Zip }
         val copies = packing.filterIsInstance<PlannedAction.Copy>()
         val unzips = packing.size - zips - copies.size
-        val verb = when {
-            zips > 0 -> "Zipping"
-            unzips > 0 -> "Unzipping"
-            else -> "Copying"
+        val task = when {
+            zips > 0 -> ApplyTask.Zip
+            unzips > 0 -> ApplyTask.Unzip
+            else -> ApplyTask.Copy
         }
-        val what = if (zips == 0 && unzips == 0 && copies.size > 1) {
-            "${copies.size} files"
+        // Several copies are counted ("Copying 4 files…"); anything else is named ("Zipping Photos…").
+        val name = if (zips == 0 && unzips == 0 && copies.size > 1) {
+            null
         } else {
             packing.first().let { a ->
                 when (a) {
@@ -405,8 +407,9 @@ class ChatViewModel(
             }
         }
         stopRequested = false
-        setState { copy(applying = "$verb $what…", applyingFraction = 0f, applyingCanStop = true) }
-        fileJob("$verb $what…") {
+        val start = ApplyProgress(task, total = copies.size, packing = true, name = name)
+        setState { copy(applying = start, applyingFraction = 0f, applyingCanStop = true) }
+        fileJob(text.progress(start)) {
             var lastPct = -1
             val result = withContext(io) {
                 files.apply(plan, onProgress = {}) { done, total ->
@@ -414,7 +417,7 @@ class ChatViewModel(
                     val pct = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
                     if (pct != lastPct) {
                         lastPct = pct
-                        setState { copy(applying = "$verb $what · $pct%", applyingFraction = pct / 100f) }
+                        setState { copy(applying = start.copy(percent = pct), applyingFraction = pct / 100f) }
                     }
                 }
             }
@@ -453,7 +456,7 @@ class ChatViewModel(
 
     private fun undoLast() {
         val last = undoHistory.takeLast() ?: return
-        fileWork.run("Putting files back…", onFailure = { undoHistory.add(last) }) {
+        fileWork.run(text.undoing(), onFailure = { undoHistory.add(last) }) {
             val problems = withContext(io) { files.undo(last) }
             val note = if (problems.isEmpty()) "Undid it" else "Undid it, ${problems.size} stuck"
             session.addNote(note)
@@ -610,6 +613,7 @@ class ChatViewModel(
                     graph.accountRepository,
                     graph.aiRepository,
                     graph.incomingFiles,
+                    ResourceChatText(app.resources),
                 )
             }
         }

@@ -9,7 +9,6 @@ import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.Provider
-import dev.fileagent.app.RunState
 import dev.fileagent.app.account.AccountApi
 import dev.fileagent.app.account.AccountRepository
 import dev.fileagent.app.ai.AiRepository
@@ -249,7 +248,7 @@ class ChatViewModelTest {
 
     private fun vm(provider: Provider = Provider.Claude, api: FakeApi = FakeApi(5)): ChatViewModel {
         val vm =
-            ChatViewModel(session, files, memory, places, undo, work, AccountRepository(api), AiRepository(FakeAi(provider)), incoming, dispatcher)
+            ChatViewModel(session, files, memory, places, undo, work, AccountRepository(api), AiRepository(FakeAi(provider)), incoming, PlainChatText, dispatcher)
         scope.advanceUntilIdle()
         return vm
     }
@@ -297,7 +296,7 @@ class ChatViewModelTest {
     @Test fun `out of File Agent AI messages opens the plan sheet instead of sending`() {
         val api = FakeApi(left = 0)
         val repo = AccountRepository(api)
-        val vm = ChatViewModel(session, files, memory, places, undo, work, repo, AiRepository(FakeAi(Provider.Hosted)), incoming, dispatcher)
+        val vm = ChatViewModel(session, files, memory, places, undo, work, repo, AiRepository(FakeAi(Provider.Hosted)), incoming, PlainChatText, dispatcher)
         scope.launch { repo.refresh() }
         scope.advanceUntilIdle()
         vm.send(ChatIntent.Send("hello"))
@@ -790,4 +789,12 @@ class ChatViewModelTest {
         assertTrue(vm.state.value.shared.isEmpty())
         assertNull(vm.state.value.sharedAsk)
     }
+}
+
+private object PlainChatText : ChatText {
+    override fun working(task: ApplyTask, count: Int) = "$task $count"
+
+    override fun progress(p: ApplyProgress) = p.toString()
+
+    override fun undoing() = "undoing"
 }
