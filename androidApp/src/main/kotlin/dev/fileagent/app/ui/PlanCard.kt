@@ -263,7 +263,8 @@ internal fun PlanCard(
                     Text(
                         if (ticked == rows.size) stringResource(R.string.plan_untick_all) else stringResource(R.string.plan_tick_all),
                         style = SuiType.labelSm,
-                        color = c.textSub,
+                        // Faded while files are being moved or the AI is busy: tapping it then does nothing.
+                        color = if (enabled) c.textSub else c.textSub.copy(alpha = 0.4f),
                         modifier = Modifier.heightIn(min = SuiSpace.tap).clip(SuiShape.pill).clickable(enabled = enabled, role = Role.Button) {
                             chat.onIntent(ChatIntent.ToggleGroup(rows.map { it.index }))
                         }.wrapContentHeight().padding(horizontal = 8.dp),
