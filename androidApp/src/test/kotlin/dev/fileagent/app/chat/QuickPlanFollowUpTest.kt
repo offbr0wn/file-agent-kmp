@@ -4,7 +4,6 @@ import android.app.Application
 import dev.fileagent.agent.FileAgent
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
-import dev.fileagent.app.AgentRunner
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.fs.FileSystemGateway
 import dev.fileagent.llm.AssistantTurn

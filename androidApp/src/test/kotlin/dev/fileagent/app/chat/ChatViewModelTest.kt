@@ -9,7 +9,6 @@ import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.Provider
-import dev.fileagent.app.RunState
 import dev.fileagent.app.account.AccountApi
 import dev.fileagent.app.account.AccountRepository
 import dev.fileagent.app.ai.AiRepository

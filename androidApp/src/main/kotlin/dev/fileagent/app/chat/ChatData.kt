@@ -10,10 +10,8 @@ import dev.fileagent.agent.PictureClue
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.UndoBatch
-import dev.fileagent.app.AgentRunner
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.PlaceConfig
-import dev.fileagent.app.RunState
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.rules.RuleSorter
 import dev.fileagent.rules.TidyCheck

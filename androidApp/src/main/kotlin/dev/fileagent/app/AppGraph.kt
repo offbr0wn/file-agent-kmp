@@ -12,6 +12,7 @@ import dev.fileagent.app.ai.geminiThinks
 import dev.fileagent.app.ai.noFreeQuota
 import dev.fileagent.app.ai.startingModel
 import dev.fileagent.app.backup.CloudBackup
+import dev.fileagent.app.chat.AgentRunner
 import dev.fileagent.app.chat.ChatContext
 import dev.fileagent.app.chat.ChatStore
 import dev.fileagent.app.chat.FreeSpaceScanner
