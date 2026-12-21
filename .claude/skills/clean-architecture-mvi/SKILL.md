@@ -19,7 +19,7 @@ Paths below are relative to `androidApp/src/main/kotlin/dev/fileagent/app/`.
 | Data implementations | same files, `Graph*` / `Hosted*` classes | `AppGraph`, Android, network, disk. |
 | Shared engine | `shared/` (KMP) | Agent, plans, file systems. No Android. |
 
-The app's root package holds only app wiring and Android entry points: `AppGraph`, `FileAgentApp`, `MainActivity`, `AgentService`, `AutoTidyWorker`, crash reports, and shared enums (`Choices.kt`, `Labels.kt`). Engines and clients live in their feature package: `account/` (`HostedAccount`, `Store`, `GoogleSignIn`), `ai/` (`LocalAi`, `Models`, `LocalToolCalls`), `backup/` (`CloudBackup`), `chat/` (`ChatStore`, `MediaLook`, `PictureClues`), `nas/` (`NasScanner`), `update/` (`UpdateInfo`), `data/` (`Vault`). Put new ones there too.
+The app's root package holds only app wiring and Android entry points: `AppGraph`, `FileAgentApp`, `MainActivity`, `AgentService`, `AutoTidyWorker`, crash reports, and shared types (`Choices.kt`, `Labels.kt`, `Providers.kt`, `Places.kt`). `ArchitectureTest` lists the allowed root files. Engines and clients live in their feature package: `account/` (`HostedAccount`, `Store`, `GoogleSignIn`), `ai/` (`LocalAi`, `Models`, `LocalToolCalls`), `backup/` (`CloudBackup`), `chat/` (`AgentRunner`, `ChatStore`, `MediaLook`, `PictureClues`), `nas/` (`NasScanner`), `update/` (`UpdateInfo`), `data/` (`Vault`). Put new ones there too.
 
 Dependencies point inward: UI → ViewModel → interfaces ← implementations. `AppGraph` is the only place that wires implementations together.
 
@@ -54,10 +54,10 @@ Use `settings/` or `ai/` as the template.
   - Strings the code compares against (for example note text the chat parses) stay in code until they get a type.
 - **No user-visible text in ViewModels or data classes.** State carries facts (a percent, `failed`, a nullable server reason) and the screen picks the string. Examples: `Viewing.percent`, `UpdateStep.Failed`.
   - Refusals and reasons are enums or sealed types, not strings: `SignInReason`, `LocalProblem`, `NameProblem`, `FilesNote`, `FilesError`. Validation helpers return a Boolean or an enum (`keyLooksRight`, `placeNameOk`, `nameProblem`).
-  - When a ViewModel must hand text to something outside the screen (the "working" notification), inject a small text interface backed by strings.xml, and let the screen use the same class. Example: `files/FilesText.kt` (`FilesText` / `ResourceFilesText`).
+  - When a ViewModel must hand text to something outside the screen (the "working" notification), inject a small text interface backed by strings.xml, and let the screen use the same class. Examples: `files/FilesText.kt` (`FilesText` / `ResourceFilesText`), `chat/ChatText.kt` (plan progress `ApplyProgress` and its notification).
   - Chat replies and notes the app writes into a chat are chat content: they are saved with the chat and some are matched when tapped (Quick sort, Find copies). They stay in code until they get a type.
 - **Waiting and motion.** A button whose action is running gets `PillButton(loading = true)` with a "doing" label (Backing up…), and its state says which action runs (`BackupState.task`, `BinState.running`), not just `busy`. Lists that are loading show `SkeletonRows`, the AI thinking shows `ThinkingDots`. Animations use `SuiMotion` (`Ease`, `PAGE`, `MOVE`, `FADE`) from `ui/Motion.kt`.
-- **Small files.** One screen or sheet per file in `ui/`, and split a file once it passes about 600 lines (as `ChatThread`, `FilesScreen` and `SettingsScreen` were). Shared widgets go in `ui/Theme.kt`.
+- **Small files.** One screen or sheet per file in `ui/`, and split a file once it passes about 600 lines (as `ChatThread`, `FilesScreen` and `SettingsScreen` were). Colours, type and spacing live in `ui/Theme.kt`, shared widgets in `ui/Widgets.kt`, icons in `ui/SuiIcons.kt`.
 
 ## Tests
 
@@ -68,6 +68,10 @@ Every ViewModel gets a unit test in `androidApp/src/test/kotlin/dev/fileagent/ap
 - Send intents with a helper that calls `advanceUntilIdle()`, then assert on `vm.state.value` and on the fakes.
 - Only add Robolectric (`@Config(sdk = [35], application = Application::class)`) when Android classes can't be avoided.
 - Examples: `chat/ChatViewModelTest.kt`, `ai/AiViewModelTest.kt`.
+
+## Automatic check
+
+`androidApp/src/test/kotlin/dev/fileagent/app/ArchitectureTest.kt` runs with the unit tests on every PR. It fails when a ViewModel isn't on `MviViewModel` or has no Contract or test, a ViewModel imports Context/Resources/Compose, a screen touches `AppGraph` or a repository, a screen has `Text("literal")`, a new file lands in the root package, or a file passes 650 lines. Fix the code, don't loosen the test, unless the rule itself changes (then update this skill too).
 
 ## Before pushing
 
