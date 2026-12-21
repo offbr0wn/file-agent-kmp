@@ -85,16 +85,16 @@ class CloudBackup internal constructor(
         sync()
     }
 
-    /** Stops backing up. With [deleteCloud], also removes everything already uploaded. */
+    /**
+     * Stops backing up. With [deleteCloud], also removes everything already uploaded. If the cloud
+     * copy can't all be removed (no connection, signed out), nothing changes and the note says so,
+     * so the person never reads "deleted" while their files are still in the cloud.
+     */
     suspend fun turnOff(deleteCloud: Boolean) = lock.withLock {
         _state.update { it.copy(task = BackupTask.TurnOff, note = null) }
-        if (deleteCloud) {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val list = JSONObject(call("GET", "/v1/backup").second).getJSONArray("files")
-                    for (i in 0 until list.length()) call("DELETE", "/v1/backup/" + list.getJSONObject(i).getString("name"))
-                }
-            }
+        if (deleteCloud && !withContext(Dispatchers.IO) { deleteAll() }) {
+            _state.update { it.copy(task = null, note = BackupNotes.NOT_DELETED, noteGood = false) }
+            return@withLock
         }
         prefs.edit().putBoolean(ON, false).remove(DONE).remove(PAUSED).apply()
         _state.update { it.copy(on = false, paused = false, task = null, note = if (deleteCloud) "Cloud backup deleted." else null, noteGood = deleteCloud) }
@@ -195,6 +195,17 @@ class CloudBackup internal constructor(
         sessionKey = null
         _state.value = BackupState()
     }
+
+    /** Removes every file of this account from the cloud. True only once the server let them all go. */
+    private fun deleteAll(): Boolean = runCatching {
+        val (code, text) = call("GET", "/v1/backup")
+        if (code != 200) return@runCatching false
+        val list = JSONObject(text).getJSONArray("files")
+        (0 until list.length()).map { list.getJSONObject(it).getString("name") }.all { name ->
+            val gone = call("DELETE", "/v1/backup/$name").first
+            gone in 200..299 || gone == 404
+        }
+    }.getOrDefault(false)
 
     // ---- upload and download ----------------------------------------------------------------
 
@@ -428,6 +439,9 @@ class CloudBackup internal constructor(
 /** What the backup card says after Back up now. */
 object BackupNotes {
     const val PAUSED = "Backup is paused without Plus. Your cloud copy is kept."
+
+    /** Delete cloud copy didn't get through: backup stays as it was. */
+    const val NOT_DELETED = "Couldn't delete your cloud backup. Check your connection and try again."
 
     fun backedUp(sent: Int): String = when (sent) {
         0 -> "All backed up. Nothing new to send."

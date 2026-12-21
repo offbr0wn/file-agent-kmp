@@ -2,6 +2,7 @@ package dev.fileagent.app.backup
 
 import android.util.Base64
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -21,7 +22,7 @@ class CloudBackupSyncTest {
     private val key = ByteArray(32) { (it * 7).toByte() }
 
     /** A pretend backup server: a store of files with a size limit counted in files. */
-    private inner class FakeServer(var maxFiles: Int = 100, var failPutAfter: Int = Int.MAX_VALUE) {
+    private inner class FakeServer(var maxFiles: Int = 100, var failPutAfter: Int = Int.MAX_VALUE, var failDeletes: Boolean = false) {
         val stored = linkedMapOf<String, ByteArray>()
         var puts = 0
 
@@ -29,8 +30,11 @@ class CloudBackupSyncTest {
             val name = path.removePrefix("/v1/backup").removePrefix("/")
             return when {
                 method == "GET" && name == "key" -> 200 to JSONObject().put("key", Base64.encodeToString(key, Base64.NO_WRAP)).toString().toByteArray()
-                method == "GET" && name.isEmpty() -> 200 to JSONObject().put("can_upload", true).put("used", 0).put("quota", 0).toString().toByteArray()
+                method == "GET" && name.isEmpty() -> 200 to JSONObject().put("can_upload", true).put("used", 0).put("quota", 0)
+                    .put("files", JSONArray().apply { stored.keys.forEach { put(JSONObject().put("name", it)) } })
+                    .toString().toByteArray()
                 method == "DELETE" -> {
+                    if (failDeletes) return 503 to "{\"error\":\"unavailable\"}".toByteArray()
                     stored.remove(name)
                     200 to "{\"ok\":true}".toByteArray()
                 }
@@ -124,5 +128,41 @@ class CloudBackupSyncTest {
         server.failPutAfter = Int.MAX_VALUE
         backup.sync(manual = true)
         assertEquals(setOf("chats/first.json", "chats/a.json", "chats/b.json"), server.manifestPaths())
+    }
+
+    /**
+     * Turning backup off with "Delete cloud copy" said "Cloud backup deleted." and switched backup
+     * off even when the server refused every delete, so the files stayed in the cloud unseen.
+     */
+    @Test
+    fun deleteCloudCopyThatFailsLeavesBackupOnAndSaysSo() = runBlocking {
+        val server = FakeServer()
+        val backup = CloudBackup(app, { "token" }, server::call)
+        chat("a")
+        backup.turnOn()
+        val before = server.stored.keys.toSet()
+
+        server.failDeletes = true
+        backup.turnOff(deleteCloud = true)
+
+        assertEquals(before, server.stored.keys)
+        assertEquals(true, backup.state.value.on)
+        assertEquals(BackupNotes.NOT_DELETED, backup.state.value.note)
+        assertEquals(false, backup.state.value.noteGood)
+        assertEquals(null, backup.state.value.task)
+    }
+
+    @Test
+    fun deleteCloudCopyRemovesEverythingAndTurnsOff() = runBlocking {
+        val server = FakeServer()
+        val backup = CloudBackup(app, { "token" }, server::call)
+        chat("a")
+        backup.turnOn()
+
+        backup.turnOff(deleteCloud = true)
+
+        assertEquals(emptySet<String>(), server.stored.keys)
+        assertEquals(false, backup.state.value.on)
+        assertEquals("Cloud backup deleted.", backup.state.value.note)
     }
 }
