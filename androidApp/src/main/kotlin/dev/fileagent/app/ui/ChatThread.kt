@@ -49,6 +49,7 @@ import dev.fileagent.app.R
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
+import dev.fileagent.app.chat.ResourceChatText
 import dev.fileagent.app.chat.ChatViewModel
 import dev.fileagent.app.chat.SpaceItem
 import dev.fileagent.app.chat.undoableChange
@@ -78,6 +79,8 @@ internal fun Thread(
         ChatLayout.of(s.items, pendingIndex, openPlan != null && reviewing)
     }
     val lastBinNote = layout.lastBinNote
+    val words = rememberChatText()
+    val applying = s.applying?.let(words::progress)
     val binEmptiedAfter = layout.binEmptiedAfter
 
     // A new message (or the AI starting/stopping) glides to the end once.
@@ -173,7 +176,7 @@ internal fun Thread(
                 // A plan that came with a reply opens from that reply's Review button.
                 ChatKind.Plan -> if (index == pendingIndex && openPlan != null && SpaceItem.isSpacePlan(openPlan)) {
                     softItem(key = key, contentType = "spaceOpen", fadeOut = false) {
-                        FreeSpaceCard(chat, openPlan, s.selected, enabled = !s.busy && s.applying == null, applying = s.applying)
+                        FreeSpaceCard(chat, openPlan, s.selected, enabled = !s.busy && s.applying == null, applying = applying)
                     }
                 } else if (index == pendingIndex && openPlan != null) {
                     softItem(key = key, contentType = "planOpen", fadeOut = false) {
@@ -182,7 +185,7 @@ internal fun Thread(
                             openPlan,
                             s.selected,
                             enabled = !s.busy && s.applying == null,
-                            applying = s.applying,
+                            applying = applying,
                             expanded = expanded,
                             onExpand = { expanded = !expanded },
                             applyingFraction = s.applyingFraction,
@@ -280,4 +283,11 @@ internal fun PickedThumb(uri: Uri, onRemove: () -> Unit) {
             ) { Icon(Icons.Outlined.Close, stringResource(R.string.chat_remove_picture), tint = c.page, modifier = Modifier.size(14.dp)) }
         }
     }
+}
+
+/** The chat's words from strings.xml, shared with the "working" notification. */
+@Composable
+internal fun rememberChatText(): ResourceChatText {
+    val res = LocalContext.current.resources
+    return remember(res) { ResourceChatText(res) }
 }
