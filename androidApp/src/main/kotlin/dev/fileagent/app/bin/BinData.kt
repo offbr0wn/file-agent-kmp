@@ -124,7 +124,11 @@ interface Bin {
     /** How many files are in the bins, and their size. */
     fun count(): Pair<Int, Long>
 
-    fun empty()
+    /**
+     * Empties every place's bin. Returns the places whose bin is now empty; a place that failed
+     * or was still going at the limit (a NAS that is off) is left out, its files still binned.
+     */
+    fun empty(): List<String>
 
     /**
      * Removes bin batches (named by the time they were binned) older than [maxAgeMillis].
@@ -146,13 +150,11 @@ class PlacesBin(private val graph: AppGraph) : Bin {
     }
 
     /** All bins at once, so one slow NAS doesn't make the phone's bins wait. */
-    override fun empty() {
-        eachPlace(graph.loadPlaces(), limitMs = EMPTY_LIMIT_MS, stopLate = false) { p ->
-            val b = graph.backendFor(p)
-            if (b.exists(BIN_FOLDER)) b.delete(BIN_FOLDER)
-            emptyList<Unit>()
-        }
-    }
+    override fun empty(): List<String> = eachPlace(graph.loadPlaces(), limitMs = EMPTY_LIMIT_MS, stopLate = false) { p ->
+        val b = graph.backendFor(p)
+        if (b.exists(BIN_FOLDER)) b.delete(BIN_FOLDER)
+        listOf(p.name)
+    }.flatten()
 
     override fun purgeOlderThan(maxAgeMillis: Long, nowMillis: Long): List<String> {
         val cutoff = nowMillis - maxAgeMillis

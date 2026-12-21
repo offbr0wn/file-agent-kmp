@@ -43,8 +43,12 @@ class SettingsViewModelTest {
 
         override fun count() = files to 300L
 
-        override fun empty() {
+        /** Places whose bin empties; a NAS that is off is left out. */
+        var emptied = listOf("Phone")
+
+        override fun empty(): List<String> {
             files = 0
+            return emptied
         }
 
         /** Batch folders the purge removes. */
@@ -214,6 +218,19 @@ class SettingsViewModelTest {
             listOf(moved, mixed.copy(done = listOf(mixed.done[0], mixed.done[2]))),
             undo.batches.value,
         )
+    }
+
+    /**
+     * Empty bin with the NAS off cleared only the phone's bin, but dropped the NAS's undo steps
+     * too, so files still sitting in the NAS bin could no longer be put back with Undo.
+     */
+    @Test
+    fun emptyingTheBinKeepsUndoForABinThatWasNotReached() {
+        val nas = UndoBatch("Files", 4, listOf(PlannedAction.Move("NAS/p.jpg", "NAS/FileAgent Bin/4/p.jpg", "deleted")))
+        undo.add(nas)
+        bin.emptied = listOf("Phone")
+        send(SettingsIntent.EmptyBin)
+        assertEquals(listOf(moved, nas), undo.batches.value)
     }
 
     @Test

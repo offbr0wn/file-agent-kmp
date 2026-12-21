@@ -100,8 +100,9 @@ class SettingsViewModel(
 
     private fun emptyBin() {
         viewModelScope.launch {
-            withContext(io) { bin.empty() }
-            forgetBinned { to -> "$BIN_FOLDER/" in to }
+            val emptied = withContext(io) { bin.empty() }
+            // Only the bins that were cleared: a NAS that was off still holds its files, so Undo can bring them back.
+            forgetBinned { to -> emptied.any { to.startsWith("$it/$BIN_FOLDER/") } }
             onBinEmptied()
             countBin()
         }
