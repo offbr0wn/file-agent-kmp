@@ -5,15 +5,13 @@ import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.desktop.data.PlacesRepository
+import dev.fileagent.desktop.data.Undone
+import dev.fileagent.desktop.data.undoFiles
 import dev.fileagent.fs.parentOf
 import dev.fileagent.rules.RuleSorter
-import java.io.File
 
 /** [batch] undoes the move; [failed] files stayed where they were. */
 data class Moved(val batch: UndoBatch, val failed: Int)
-
-/** [back] files are where they were. [left] is what can still be undone later, or null. */
-data class Undone(val back: Int, val left: UndoBatch?)
 
 interface SortData {
     /** What Quick sort would do in [folder]. Touches nothing. */
@@ -49,17 +47,5 @@ class DiskSortData(private val places: PlacesRepository) : SortData {
         return Moved(done.batch, done.failures.size)
     }
 
-    override fun undo(batch: UndoBatch): Undone {
-        val fs = places.fileSystem()
-        PlanExecutor(fs).undo(batch)
-        val moves = batch.done.filterIsInstance<PlannedAction.Move>()
-        // Still at its new place: in use, or something else has taken its old name. If the drive is
-        // gone nothing can be read, and that can be tried again too.
-        val stuck = moves.filter { runCatching { fs.exists(it.to) }.getOrDefault(true) || !reachable(it.to) }
-        val back = (moves - stuck.toSet()).count { runCatching { fs.exists(it.from) }.getOrDefault(false) }
-        return Undone(back, batch.copy(done = stuck).takeIf { stuck.isNotEmpty() })
-    }
-
-    private fun reachable(path: String): Boolean =
-        places.places.value.any { it.name == path.substringBefore('/') && File(it.path).isDirectory }
+    override fun undo(batch: UndoBatch): Undone = undoFiles(places, batch)
 }

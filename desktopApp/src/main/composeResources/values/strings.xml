@@ -39,7 +39,7 @@
     <string name="quick_sort_nothing">No loose files here</string>
     <string name="sort">Sort</string>
     <plurals name="files"><item quantity="one">%1$d file</item><item quantity="other">%1$d files</item></plurals>
-    <plurals name="last_move"><item quantity="one">Last sort: %1$d file moved</item><item quantity="other">Last sort: %1$d files moved</item></plurals>
+    <plurals name="last_move"><item quantity="one">Last change: %1$d file</item><item quantity="other">Last change: %1$d files</item></plurals>
     <string name="undo">Undo</string>
     <plurals name="put_back"><item quantity="one">%1$d file is back where it was</item><item quantity="other">%1$d files are back where they were</item></plurals>
     <plurals name="put_back_stuck"><item quantity="one">%1$d file could not go back. Close it if it’s open, then try again.</item><item quantity="other">%1$d files could not go back. Close them if they’re open, then try again.</item></plurals>
@@ -85,4 +85,146 @@
     <string name="tick_as_many">Tick as many as you like. You can change this later in Settings.</string>
     <string name="system_folder">That folder belongs to your computer, so File Agent leaves it alone.</string>
     <string name="already_there">That folder is already in the list.</string>
+
+    <!-- The AI chat -->
+    <string name="chats">Chats</string>
+    <string name="ask_about_these">Ask about these files</string>
+    <string name="change_the_plan">Change the plan</string>
+    <string name="add_picture">Add a picture</string>
+    <string name="picture_problem">File Agent can’t read that picture. Try a JPG or PNG.</string>
+    <string name="remove_picture">Remove picture</string>
+    <string name="send">Send</string>
+    <string name="stop">Stop</string>
+    <string name="folders_for_chat">Folders for this chat</string>
+    <string name="who_answers_here">Who answers in this chat</string>
+    <string name="n_left">%1$d left</string>
+    <string name="looking">Looking at your files</string>
+    <string name="keep_using">You can keep using your files while it looks.</string>
+    <plurals name="worked_in"><item quantity="one">Worked in %1$d step</item><item quantity="other">Worked in %1$d steps</item></plurals>
+    <string name="stopped">Stopped</string>
+    <string name="try_again">Try again</string>
+    <string name="to_folder">To %1$s</string>
+    <string name="was_named">Was %1$s</string>
+    <string name="to_the_bin">To the FileAgent Bin folder</string>
+    <string name="copy_to">Copy to %1$s</string>
+    <string name="into_zip">From %1$s</string>
+    <string name="unpack_to">Into %1$s</string>
+    <string name="brand_new">New folder in %1$s</string>
+    <string name="tick_in_preview">Tick files off in the preview.</string>
+    <string name="second_bin">to the bin.</string>
+    <string name="second_rename">new names.</string>
+    <string name="second_zip">zipped.</string>
+    <string name="second_unzip">unpacked.</string>
+    <string name="second_new">brand new.</string>
+    <string name="second_mixed">to tidy.</string>
+    <plurals name="do_move"><item quantity="one">Move file</item><item quantity="other">Move files</item></plurals>
+    <plurals name="do_rename"><item quantity="one">Rename file</item><item quantity="other">Rename files</item></plurals>
+    <plurals name="do_copy"><item quantity="one">Copy file</item><item quantity="other">Copy files</item></plurals>
+    <plurals name="do_new"><item quantity="one">Make folder</item><item quantity="other">Make folders</item></plurals>
+    <string name="do_bin">Move to the bin</string>
+    <string name="do_zip">Make zip</string>
+    <string name="do_unzip">Unpack</string>
+    <string name="do_mixed">Make changes</string>
+    <string name="doing_n_of_n">Working, %1$d of %2$d</string>
+    <string name="doing_percent">Working, %1$d%</string>
+    <string name="files_more">and %1$d more</string>
+
+    <string name="folders_all">Counted every file, nothing skipped</string>
+    <string name="done_of">%1$d of %2$d done</string>
+    <string name="under_one_percent">&lt;1%</string>
+    <string name="percent">%1$d%</string>
+
+    <string name="err_quota_title">%1$s’s free plan can’t use this model</string>
+    <string name="err_quota_body">Pick another AI, or turn on billing with %1$s.</string>
+    <string name="err_limit_title">%1$s’s limit is used up</string>
+    <string name="err_limit_wait">It resets in about %1$s. To keep going now, pick another AI.</string>
+    <string name="err_limit_body">Wait a little and try again, or pick another AI to keep going now.</string>
+    <string name="err_key_title">%1$s didn’t accept your key</string>
+    <string name="err_key_body">It may have been copied wrong or turned off. Paste it again in Settings.</string>
+    <string name="err_busy_title">%1$s is busy right now</string>
+    <string name="err_busy_body">Send your message again in a minute.</string>
+    <plurals name="hours"><item quantity="one">%1$d hour</item><item quantity="other">%1$d hours</item></plurals>
+    <plurals name="minutes"><item quantity="one">%1$d minute</item><item quantity="other">%1$d minutes</item></plurals>
+
+    <!-- Who answers -->
+    <string name="ai_file_agent_sub">Ready to use. No setup.</string>
+    <plurals name="free_left"><item quantity="one">%1$d free message left</item><item quantity="other">%1$d free messages left</item></plurals>
+    <plurals name="messages_left"><item quantity="one">%1$s message left</item><item quantity="other">%1$s messages left</item></plurals>
+    <string name="own_key">Your own key</string>
+    <string name="own_key_sub">Claude, OpenAI, Gemini. You pay them.</string>
+    <string name="keys_plan">Keys, plan and top-ups</string>
+
+    <!-- Out of messages -->
+    <string name="used_your">You’ve used your</string>
+    <string name="n_free_messages">%1$d free messages.</string>
+    <string name="n_messages">messages.</string>
+    <string name="question_kept">Your question is kept. Quick sort stays free.</string>
+    <string name="get_plus_price">Get Plus, £4.99 a month</string>
+    <string name="plus_gives">1,000 messages a month and cloud backup. Pay by card in your browser.</string>
+    <string name="top_up_once">Top up once</string>
+    <string name="top_up_gives">500 messages for £2.99. Never run out.</string>
+    <string name="use_own_key">Use your own key</string>
+
+    <!-- Settings -->
+    <string name="ai_and_plan">AI and plan</string>
+    <string name="who_answers">Who answers</string>
+    <string name="your_messages">Your messages</string>
+    <string name="n_of_n_free_left">%1$d of %2$d free messages left</string>
+    <string name="free_plan">Free plan</string>
+    <string name="plus">Plus</string>
+    <string name="best_value">Best value</string>
+    <string name="plus_price">£4.99</string>
+    <string name="a_month">a month</string>
+    <string name="plus_messages">1,000 messages a month</string>
+    <string name="plus_backup">Cloud backup</string>
+    <string name="top_up">Top up</string>
+    <string name="top_up_price">£2.99</string>
+    <string name="one_time">one time</string>
+    <string name="top_up_messages">500 messages</string>
+    <string name="never_run_out">Never run out</string>
+    <string name="get_plus">Get Plus</string>
+    <string name="manage_plus">Manage Plus</string>
+    <string name="opens_card_page">Opens a card payment page in your browser. Cancel any time.</string>
+    <string name="opens_top_up_page">Opens a card payment page in your browser. You pay once.</string>
+    <string name="pay_problem">The payment page didn’t open. Check your internet and try again.</string>
+    <string name="have_plus">Already have Plus? Sign in</string>
+    <string name="signed_in">Signed in</string>
+    <string name="signed_in_as">Signed in as %1$s</string>
+    <string name="sign_out">Sign out</string>
+    <string name="your_company_key">Your %1$s key</string>
+    <string name="other">Other</string>
+    <string name="other_company">Another AI</string>
+    <string name="paste_key">Paste account key</string>
+    <string name="key_is_saved">Saved. Paste a new one to change it.</string>
+    <string name="web_address">Web address</string>
+    <string name="web_address_hint">https://</string>
+    <string name="save_key">Save key</string>
+    <string name="checking_key">Checking</string>
+    <string name="get_key_at">Get a key at %1$s</string>
+    <string name="key_stays">The key stays on this computer. %1$s bills you for what you use.</string>
+    <string name="key_stays_other">The key stays on this computer. You pay the company it comes from.</string>
+    <string name="not_a_key">That doesn’t look like a key. Copy all of it and paste it again.</string>
+    <string name="not_an_address">The address must start with https://</string>
+    <string name="not_accepted">%1$s didn’t accept that key. Check the key and your internet, then try again.</string>
+    <string name="could_not_lock">This computer couldn’t store the key safely, so it wasn’t saved.</string>
+
+    <!-- Paying and signing in -->
+    <string name="finish_paying">Finish paying</string>
+    <string name="in_your_browser">in your browser.</string>
+    <string name="paying_plus">We opened a secure card page. Come back here when you’re done, and Plus turns on by itself.</string>
+    <string name="paying_top_up">We opened a secure card page. Come back here when you’re done, and your messages arrive by themselves.</string>
+    <string name="waiting_for_payment">Waiting for your payment</string>
+    <string name="open_again">Open the page again</string>
+    <string name="cancel">Cancel</string>
+    <string name="sign_in">Sign in</string>
+    <string name="with_your_email">with your email.</string>
+    <string name="email">Email</string>
+    <string name="email_hint">you@example.com</string>
+    <string name="send_code">Send a code</string>
+    <string name="sent_code_to">We sent a 6-digit code to %1$s</string>
+    <string name="six_digit_code">6-digit code</string>
+    <string name="send_new_code">Send a new code</string>
+    <string name="no_password">No password. We don’t keep your email.</string>
+    <string name="code_not_sent">The code didn’t send. Check the email and your internet, then try again.</string>
+    <string name="wrong_code">That code didn’t work. Try again, or send a new one.</string>
 </resources>

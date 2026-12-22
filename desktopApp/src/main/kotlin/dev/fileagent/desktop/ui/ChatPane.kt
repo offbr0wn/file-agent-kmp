@@ -1,20 +1,21 @@
 package dev.fileagent.desktop.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +25,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,13 +34,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.fileagent.desktop.ai.AiIntent
+import dev.fileagent.desktop.chat.ChatIntent
+import dev.fileagent.desktop.chat.ChatState
 import dev.fileagent.desktop.data.Place
+import dev.fileagent.desktop.files.FilesIntent
 import dev.fileagent.desktop.res.Res
-import dev.fileagent.desktop.res.app_name
 import dev.fileagent.desktop.res.chat
 import dev.fileagent.desktop.res.could_not_move
 import dev.fileagent.desktop.res.could_not_read
@@ -69,41 +75,97 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import java.time.LocalTime
 
-/** The right side of the window: the greeting and Quick sort, or the plan it made. */
+/** The right side of the window: the greeting and Quick sort, the plan Quick sort made, or the conversation. */
 @Composable
-fun ChatPane(
-    state: SortState,
-    places: List<Place>,
-    moveKeys: String,
-    onOpen: (String) -> Unit,
-    onIntent: (SortIntent) -> Unit,
-    hour: Int = LocalTime.now().hour,
-) {
-    val home = state.preview == null && state.result == null
+fun ChatPane(ui: AppUi, moveKeys: String, hour: Int = LocalTime.now().hour) {
+    val sort = ui.sort
+    val chat = ui.chat
+    val sorting = sort.preview != null || sort.result != null
+    val home = !sorting && chat.isNew
+    val changing = sort.busy || chat.changingFiles
+    // Opening Settings or another chat puts the list of AIs away.
+    var menuOpen by remember(ui.ai.settingsOpen, chat.chatId) { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    FollowEnd(scroll, chat, !home && !sorting)
     Row(Modifier.width(368.dp).fillMaxHeight().background(Desk.colors.page)) {
         Box(Modifier.width(1.dp).fillMaxHeight().background(Desk.colors.stroke))
-        Column(Modifier.weight(1f)) {
-            Row(Modifier.height(52.dp).padding(start = 18.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Line(
-                    stringResource(if (home) Res.string.chat else Res.string.sort_by_type),
-                    deskText(14, FontWeight.Bold),
-                    Modifier.weight(1f),
-                )
-                if (!home) {
-                    IconButton(Icons.Plus, stringResource(Res.string.new_chat), {
-                        onIntent(SortIntent.Close)
-                    }, enabled = !state.busy)
+        Box(Modifier.weight(1f)) {
+            Column {
+                Row(Modifier.height(52.dp).padding(start = 18.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val title = when {
+                        home -> stringResource(Res.string.chat)
+                        sorting -> stringResource(Res.string.sort_by_type)
+                        else -> chatTitle(chat.title).ifBlank { stringResource(Res.string.chat) }
+                    }
+                    Line(title, deskText(14, FontWeight.Bold), Modifier.weight(1f))
+                    if (!home) {
+                        IconButton(Icons.Plus, stringResource(Res.string.new_chat), {
+                            ui.onSort(SortIntent.Close)
+                            ui.onChat(ChatIntent.NewChat)
+                        }, enabled = !changing && !chat.busy)
+                    }
                 }
+                Column(Modifier.weight(1f).verticalScroll(scroll)) {
+                    when {
+                        home -> Home(sort, ui.files.places, hour, { ui.onFiles(FilesIntent.Open(it)) }, ui.onSort)
+                        sorting -> SortPlan(sort, moveKeys, ui.onSort)
+                        else -> Conversation(ui, moveKeys)
+                    }
+                }
+                Composer(
+                    chat,
+                    planning = sort.preview != null || chat.plan != null,
+                    paused = sort.busy,
+                    menuOpen = menuOpen,
+                    onMenu = { menuOpen = !menuOpen },
+                    onSend = { text ->
+                        ui.onChat(ChatIntent.Send(text, sort.preview?.asPlan()))
+                        ui.onSort(SortIntent.Close)
+                    },
+                    onIntent = ui.onChat,
+                )
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                if (home) Home(state, places, hour, onOpen, onIntent) else Plan(state, moveKeys, onIntent)
+            if (menuOpen) {
+                // So does a click anywhere else in the chat.
+                Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { menuOpen = false } })
+                AiMenu(
+                    ui.ai,
+                    chat.messagesLeft,
+                    chat.free,
+                    ui.onAi,
+                    { menuOpen = false },
+                    Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = 124.dp),
+                )
             }
         }
     }
 }
 
+/** Keeps the newest words in view, unless the person scrolled up to read. */
 @Composable
-private fun ColumnScope.Home(state: SortState, places: List<Place>, hour: Int, onOpen: (String) -> Unit, onIntent: (SortIntent) -> Unit) {
+private fun FollowEnd(scroll: ScrollState, chat: ChatState, on: Boolean) {
+    var follow by remember { mutableStateOf(true) }
+    LaunchedEffect(scroll.isScrollInProgress) { if (!scroll.isScrollInProgress) follow = scroll.value >= scroll.maxValue - NEAR_END }
+    LaunchedEffect(chat.chatId, chat.items.size, on) { follow = true }
+    LaunchedEffect(scroll.maxValue, follow, on) { if (on && follow) scroll.scrollTo(scroll.maxValue) }
+}
+
+private const val NEAR_END = 60
+
+@Composable
+private fun Conversation(ui: AppUi, moveKeys: String) {
+    val actions = ReplyActions(
+        onOpenFile = { ui.onFiles(FilesIntent.OpenFile(it)) },
+        onOpenFolder = { ui.onFiles(FilesIntent.Open(it)) },
+        onChoice = { ui.onChat(ChatIntent.Send(it)) },
+    )
+    ChatThread(ui.chat, moveKeys, actions, ui.onChat) {
+        OutOfMessages(!ui.chat.free, ui.account, ui.onAccount) { ui.onAi(AiIntent.UseOwnKey) }
+    }
+}
+
+@Composable
+private fun Home(state: SortState, places: List<Place>, hour: Int, onOpen: (String) -> Unit, onIntent: (SortIntent) -> Unit) {
     Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Greeting(state.folder, places, hour, onOpen)
         QuickSortCard(state.ready) { onIntent(SortIntent.Preview) }
@@ -210,20 +272,10 @@ private fun noteText(note: SortNote): String = when (note) {
 }
 
 @Composable
-private fun ColumnScope.Plan(state: SortState, moveKeys: String, onIntent: (SortIntent) -> Unit) {
-    val c = Desk.colors
+private fun SortPlan(state: SortState, moveKeys: String, onIntent: (SortIntent) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            stringResource(Res.string.sort_these_by_type),
-            Modifier.align(Alignment.End).widthIn(max = 290.dp)
-                .background(c.bubble, RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
-            style = deskText(14, FontWeight.Medium, 20),
-            color = c.onBubble,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Logo, null, Modifier.size(18.dp), tint = c.primary)
-            Line(stringResource(Res.string.app_name), deskText(12, FontWeight.SemiBold), color = c.textSub)
-        }
+        Asked(stringResource(Res.string.sort_these_by_type))
+        AnsweredBy()
         state.preview?.let { PlanCard(it, state.moving, moveKeys, onIntent) }
         state.result?.let { ResultCard(it, state.undoing, onIntent) }
     }

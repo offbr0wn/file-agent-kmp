@@ -1,5 +1,8 @@
 package dev.fileagent.desktop.sort
 
+import dev.fileagent.agent.Plan
+import dev.fileagent.agent.PlannedAction
+
 /** A file in the preview, and where it would go. */
 data class SortFile(val from: String, val to: String, val sizeBytes: Long, val modifiedMillis: Long) {
     val name: String get() = to.substringAfterLast('/')
@@ -15,6 +18,9 @@ data class SortPreview(val folder: String, val groups: List<SortGroup>, val unti
     /** The folders that get at least one file. */
     val pickedGroups: List<SortGroup>
         get() = groups.map { g -> g.copy(files = g.files.filter { it.from !in unticked }) }.filter { it.files.isNotEmpty() }
+
+    /** The same moves as a plan the AI can change. */
+    fun asPlan(): Plan = Plan("Quick sort $folder", "", picked.map { PlannedAction.Move(it.from, it.to, "Quick sort") })
 }
 
 /** What Quick sort would do in the open folder, for its card. */

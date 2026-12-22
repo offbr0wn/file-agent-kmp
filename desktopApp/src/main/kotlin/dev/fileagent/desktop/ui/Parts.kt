@@ -30,6 +30,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** One line of text that ends in "…" when it doesn't fit. */
+/** A chat is named after its first [TITLE_LENGTH] letters: the dots say that there was more. */
+fun chatTitle(title: String) = if (title.length < TITLE_LENGTH) title else title.trimEnd() + "…"
+
+private const val TITLE_LENGTH = 40
+
 @Composable
 fun Line(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = Desk.colors.text, align: TextAlign? = null) =
     Text(text, modifier, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)

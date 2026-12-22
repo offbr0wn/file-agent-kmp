@@ -29,8 +29,19 @@ class PlacesRepository(private val file: JsonFile<List<Place>>) {
         _places.value = places
     }
 
-    /** Reads and moves files in the picked folders only. */
-    fun fileSystem(): PlacesFileSystem = PlacesFileSystem(
-        places.value.associate { it.name to DesktopFileSystem(File(it.path), SystemFolders.inside(File(it.path))) },
+    /** The real file behind "Downloads/cv.pdf". Null when it isn't in a picked folder. */
+    fun localFile(path: String): File? {
+        val place = places.value.firstOrNull { it.name == path.substringBefore('/') } ?: return null
+        val root = File(place.path)
+        val file = File(root, path.substringAfter('/', "")).normalize()
+        return file.takeIf { it.startsWith(root.normalize()) }
+    }
+
+    /** Reads and moves files in the picked folders only, or in just the ones called [names]. */
+    fun fileSystem(names: Collection<String> = places.value.map { it.name }): PlacesFileSystem = PlacesFileSystem(
+        places.value.filter { it.name in names }.associate {
+            it.name to
+                DesktopFileSystem(File(it.path), SystemFolders.inside(File(it.path)))
+        },
     )
 }
