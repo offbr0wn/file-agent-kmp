@@ -85,3 +85,19 @@ test("an ended Play subscription gives no Plus", async (t) => {
   assert.deepEqual(await verifyPlay(t, "SUBSCRIPTION_STATE_CANCELED", now() - DAY), { status: 402, plan: "free" });
   assert.deepEqual(await verifyPlay(t, "SUBSCRIPTION_STATE_ON_HOLD", now() + DAY), { status: 402, plan: "free" });
 });
+
+for (const [status, left] of [[401, 10], [402, 10], [400, 9]]) {
+  test(`an AI message refused upstream with ${status} leaves ${left} of 10`, async (t) => {
+    const env = await setUp({ pack_left: 10 });
+    Object.assign(env, { COST_CAP_USD: "5", MAX_STEPS: "15", PER_MINUTE: "10", MODEL: "m" });
+    t.mock.method(globalThis, "fetch", async () => Response.json({ error: { message: "This request requires more credits" } }, { status }));
+    const res = await call(env, "/v1/messages", {
+      method: "POST", headers: { "x-request-id": "r1" }, body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+    });
+    const { error } = await res.json();
+    assert.equal(res.status, status === 400 ? 400 : 503);
+    // Our own balance is never the person's problem, so they don't see that text.
+    if (status !== 400) assert.doesNotMatch(error.message, /credits/);
+    assert.equal((await (await call(env, "/v1/account")).json()).pack_left, left);
+  });
+}

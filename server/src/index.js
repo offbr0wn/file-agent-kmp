@@ -247,9 +247,15 @@ async function messages(req, acc, env, ctx) {
     } else {
       // The AI service failed or was busy (5xx, 429): give the message back, so a retry is free.
       // Only for a message's first step; a 4xx means the request itself was wrong.
-      if (res.status >= 500 || res.status === 429) await refundStep(acc, requestId, env);
+      // 401 and 402 are about our own OpenRouter key or balance, never the person's.
+      const ours = res.status === 401 || res.status === 402;
+      if (ours || res.status >= 500 || res.status === 429) await refundStep(acc, requestId, env);
       span.setStatus({ code: 2, message: "upstream_error" });
       span.setAttribute("error.type", `http_${res.status}`);
+      if (ours) {
+        Sentry.captureException(new Error(`OpenRouter refused our key or balance: http_${res.status}`));
+        return fail(503, "overloaded_error", "File Agent AI isn't working right now. Try again later.");
+      }
     }
     return new Response(text, { status: res.status, headers: { "content-type": "application/json" } });
   });
@@ -438,7 +444,7 @@ main{max-width:680px;margin:0 auto;padding:40px 22px 80px}h1{font-size:38px;line
 h1 span{color:#FF8A4C}h2{font-size:20px;margin:32px 0 6px}p,li{color:#D6D6D6}a{color:#FF8A4C}.d{color:#909090;font-size:15px}</style></head>
 <body><main>
 <h1>File Agent<br><span>privacy policy.</span></h1>
-<p class="d">Last updated: 4 December 2026</p>
+<p class="d">Last updated: 22 December 2026</p>
 <p>File Agent is made by Shashank (OffBrown) in the UK. Contact: <a href="mailto:${email}">${email}</a></p>
 <h2>No account needed</h2>
 <p>You can use File Agent, its file manager and 10 free AI messages without an account. An account is only needed for Plus, top-ups and cloud backup.</p>
@@ -449,7 +455,7 @@ h1 span{color:#FF8A4C}h2{font-size:20px;margin:32px 0 6px}p,li{color:#D6D6D6}a{c
 <h2>What is sent, and when</h2>
 <ul>
 <li><b>File Agent AI:</b> when you send a message, we pass your message, file names, sizes, dates and any picture or video frame the AI looks at to an AI provider (OpenRouter, then Anthropic) to make a reply. We do not keep your messages. We keep an account ID, your message balance and a usage count.</li>
-<li><b>Your own key:</b> your messages go straight from your phone to Anthropic or DeepSeek under your own account. We never see them.</li>
+<li><b>Your own key:</b> your messages, file names, sizes, dates and any picture or video frame the AI looks at go straight from your phone to the AI provider you choose in the app (Claude, OpenAI, Gemini, DeepSeek, Mistral, Groq, OpenRouter, Grok, or another service whose address you enter), under your own account with them. We never see them.</li>
 <li><b>On-phone AI:</b> nothing leaves your phone.</li>
 </ul>
 <h2>Crash reports</h2>
