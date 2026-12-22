@@ -18,8 +18,8 @@ say() { local name=$1; shift; if "$@"; then echo "$name=true"; else echo "$name=
 
 NOT_CODE='^(server/|website/|docs/|.*\.md$|\.github/workflows/deploy-website\.yml$)'
 DESKTOP_ONLY='desktopApp/|shared/src/desktop(Main|Test)/|\.github/workflows/(mac-app|windows-app|local-ai|desktop-apps)\.yml$'
-# These run the project, but aren't part of any app.
-PIPELINE='\.github/workflows/(pr-checks|ci-doctor|tidy-branch|deploy-server|build-apk)\.yml$|\.github/scripts/(what-changed|release)\.sh$'
+# Pipelines and scripts run the project, but aren't part of any app. Also when one is renamed or removed.
+PIPELINE='\.github/'
 COMPUTER='shared/src/(commonMain|jvmSharedMain|desktopMain)/|(shared/)?build\.gradle\.kts$|settings\.gradle\.kts$|gradle/|gradle\.properties$'
 
 say lint other "$NOT_CODE"

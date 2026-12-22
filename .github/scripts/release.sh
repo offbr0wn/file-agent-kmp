@@ -17,13 +17,17 @@ case "$APP" in
   windows) TAG=windows NAME=Windows; CODE=(desktopApp) ;;
   *) echo "Unknown app: $APP"; exit 1 ;;
 esac
+git rev-parse -q --verify "refs/tags/$TAG-$BUILD" >/dev/null && AT="$TAG-$BUILD" || AT=HEAD # an older release, or the next one
 file() { echo "[$1]($PAGE/download/$TAG-$BUILD/$1)"; }
 
 how() {
+  local android=10
+  # Older releases needed Android 11 (30).
+  [ "$APP" != android ] || ! git show "$AT:androidApp/build.gradle.kts" | grep -q 'minSdk = 30' || android=11
   case "$APP" in
     android) cat <<TEXT
 **Download**
-- Android 10 or newer: $(file FileAgent.apk)
+- Android $android or newer: $(file FileAgent.apk)
 
 Open it on your phone. If Android asks, allow installs from your browser. After that, updates arrive inside the app.
 
@@ -59,10 +63,9 @@ TEXT
 }
 
 news() {
-  local to=HEAD last title pr line range
-  ! git rev-parse -q --verify "refs/tags/$TAG-$BUILD" >/dev/null || to="$TAG-$BUILD"
+  local last title pr line range
   last=$({ git tag --list "$TAG-*"; echo "$TAG-$BUILD"; } | sort -uV | grep -B1 -x -- "$TAG-$BUILD" | sed '$d')
-  if [ -n "$last" ]; then range=("$last..$to"); else range=("$to"); fi # an app's first release: everything so far
+  if [ -n "$last" ]; then range=("$last..$AT"); else range=("$AT"); fi # an app's first release: everything so far
   git log --format=%s "${range[@]}" -- "${CODE[@]}" | while read -r title; do
     pr=$(sed -nE 's/.*\(#([0-9]+)\)$/\1/p' <<< "$title")
     line=""

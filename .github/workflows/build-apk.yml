@@ -3,8 +3,8 @@ name: Build APK
 on:
   push:
     branches: [main]
-    # Text and picture changes, and the Mac and Windows app, don't need a new phone build.
-    paths-ignore: ['**.md', 'docs/**', 'desktopApp/**', '.github/workflows/*-app.yml', '.github/workflows/local-ai.yml', '.github/scripts/release.sh']
+    # Text and picture changes, the pipelines, and the Mac and Windows app don't need a new phone build.
+    paths-ignore: ['**.md', 'docs/**', 'desktopApp/**', '.github/**']
   # Pull requests are checked by pr-checks.yml, which starts this after it merges.
   workflow_dispatch:
 
