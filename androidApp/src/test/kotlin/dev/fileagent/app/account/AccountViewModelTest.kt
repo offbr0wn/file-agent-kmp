@@ -44,6 +44,12 @@ class AccountViewModelTest {
             savedToken = token
         }
 
+        var refusesKeys = false
+
+        override suspend fun checkKey(key: String) {
+            if (refusesKeys) error("That key doesn't work")
+        }
+
         override suspend fun ensure() = Unit
 
         override suspend fun load(): HostedState {
@@ -104,7 +110,11 @@ class AccountViewModelTest {
             return 0
         }
 
-        override fun forget() = Unit
+        var forgets = 0
+
+        override fun forget() {
+            forgets++
+        }
     }
 
     private class FakeStore : Store {
@@ -256,6 +266,20 @@ class AccountViewModelTest {
         assertTrue(AccountViewModel.keyLooksRight(key))
         send(AccountIntent.RestoreKey(" $key "))
         assertEquals(key, api.token)
+        // The old account's backup key must not be used for the new account; its own backup comes back.
+        assertEquals(1, backup.forgets)
+        assertEquals(1, backup.restores)
+    }
+
+    @Test
+    fun aKeyTheServerRefusesKeepsTheAccountInUse() {
+        api.refusesKeys = true
+        backup.on = true
+        send(AccountIntent.RestoreKey("fa_" + "x".repeat(40)))
+        assertEquals("fa_token", api.token)
+        assertEquals("That key doesn't work", state.payNote)
+        assertTrue(backup.on)
+        assertEquals(0, backup.forgets)
     }
 
     @Test

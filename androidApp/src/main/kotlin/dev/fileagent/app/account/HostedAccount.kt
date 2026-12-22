@@ -66,8 +66,11 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
      */
     @Volatile private var sessionToken = ""
 
+    @Synchronized
     fun setToken(t: String) {
         val plain = t.trim()
+        // Another account's key: the email shown and the last purchase belong to the old one.
+        if (plain != token) prefs.edit().remove(EMAIL_KEY).remove(PLAY_KEY).apply()
         val sealed = Vault.seal(plain)
         sessionToken = if (sealed == null) plain else ""
         if (sealed == null) prefs.edit().remove(KEY).apply() else prefs.edit().putString(KEY, sealed).apply()
@@ -92,9 +95,10 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         if (res.status.value == 401) {
             // The server no longer knows this key (deleted on the web page, or a stale key).
             // Keeping it would make every sign-in fail with "Sign in again", so start afresh.
-            forgetKey()
+            // Unless signing in swapped the key while this was being asked: the new key is good.
+            val forgot = forgetKey(t)
             if (!retry) return@withContext HostedState()
-            ensure()
+            if (forgot) ensure()
             return@withContext refresh(retry = false)
         }
         if (!res.status.isSuccess()) error(message(text) ?: "Can't reach File Agent AI")
@@ -153,10 +157,23 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         prefs.edit().putString(EMAIL_KEY, email.trim().lowercase()).apply()
     }
 
-    /** Drops a key the server no longer accepts, so a fresh private account can be made. */
-    private fun forgetKey() {
+    /** Checks that the server knows [key], before it takes the place of the one in use. Throws if not. */
+    suspend fun checkKey(key: String) = withContext(Dispatchers.IO) {
+        val res = http.get("$SERVER/v1/account") { header("authorization", "Bearer ${key.trim()}") }
+        if (res.status.value == 401) error("That account key doesn't work any more.")
+        if (!res.status.isSuccess()) error(message(res.bodyAsText()) ?: "Can't reach File Agent AI")
+    }
+
+    /**
+     * Drops [refused], a key the server no longer accepts, so a fresh private account can be made.
+     * False when another key is in use by now, which stays.
+     */
+    @Synchronized
+    private fun forgetKey(refused: String): Boolean {
+        if (token != refused) return false
         sessionToken = ""
         prefs.edit().remove(KEY).remove(EMAIL_KEY).remove(PLAY_KEY).apply()
+        return true
     }
 
     /** Signs this phone out. The account, Plus and backup stay for when you sign in again. */

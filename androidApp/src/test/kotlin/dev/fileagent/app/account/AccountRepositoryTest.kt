@@ -20,6 +20,8 @@ class AccountRepositoryTest {
 
         override fun setToken(token: String) = Unit
 
+        override suspend fun checkKey(key: String) = Unit
+
         override suspend fun ensure() = Unit
 
         override suspend fun load(): HostedState {
