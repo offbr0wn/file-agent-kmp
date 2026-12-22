@@ -40,6 +40,7 @@ jobs:
     outputs:
       app: ${{ steps.diff.outputs.app }}
       phone: ${{ steps.diff.outputs.phone }}
+      desktop: ${{ steps.diff.outputs.desktop }}
       server: ${{ steps.diff.outputs.server }}
       website: ${{ steps.diff.outputs.website }}
     steps:
@@ -51,15 +52,17 @@ jobs:
           git fetch -q origin main
           FILES=$(git diff --name-only origin/main...HEAD)
           echo "Changed files:"; echo "$FILES"
-          app=false; phone=false; server=false; website=false
+          app=false; phone=false; desktop=false; server=false; website=false
           # The app checks run unless only text, pictures, the server or the website changed.
           if echo "$FILES" | grep -qvE '^(server/|website/|docs/|.*\.md$|\.github/workflows/deploy-website\.yml$)'; then app=true; fi
           # A change to only the Mac and Windows app is checked, but doesn't send a new phone release.
-          if echo "$FILES" | grep -qvE '^(desktopApp/|server/|website/|docs/|.*\.md$|\.github/workflows/(deploy-website|desktop-apps)\.yml$)'; then phone=true; fi
+          # (ci-doctor.yml has the same two rules: keep them the same.)
+          if echo "$FILES" | grep -qvE '^(desktopApp/|shared/src/desktop(Main|Test)/|server/|website/|docs/|.*\.md$|\.github/workflows/(deploy-website|deploy-server|desktop-apps|pr-checks|ci-doctor)\.yml$|\.github/scripts/desktop-notes\.sh$)'; then phone=true; fi
+          if echo "$FILES" | grep -qE '^(desktopApp/|shared/src/(common|jvmShared|desktop)|shared/[^/]*$|gradle/|[^/]*\.gradle\.kts$|gradle\.properties$|\.github/workflows/desktop-apps\.yml$|\.github/scripts/desktop-notes\.sh$)'; then desktop=true; fi
           if echo "$FILES" | grep -qE '^(website/|\.github/workflows/deploy-website\.yml$)'; then website=true; fi
           if echo "$FILES" | grep -qE '^(server/|\.github/workflows/(deploy-server|pr-checks)\.yml)'; then server=true; fi
-          echo "app=$app" >> "$GITHUB_OUTPUT"; echo "phone=$phone" >> "$GITHUB_OUTPUT"; echo "server=$server" >> "$GITHUB_OUTPUT"; echo "website=$website" >> "$GITHUB_OUTPUT"
-          echo "App checks: $app, phone release: $phone, server checks: $server"
+          echo "app=$app" >> "$GITHUB_OUTPUT"; echo "phone=$phone" >> "$GITHUB_OUTPUT"; echo "desktop=$desktop" >> "$GITHUB_OUTPUT"; echo "server=$server" >> "$GITHUB_OUTPUT"; echo "website=$website" >> "$GITHUB_OUTPUT"
+          echo "App checks: $app, phone release: $phone, Mac and Windows release: $desktop, server checks: $server"
 
   lint:
     name: Code style (ktlint)
@@ -263,9 +266,12 @@ jobs:
 
       # A merge made by this workflow's token doesn't start other workflows,
       # so start the release and the server deploy here.
-      - name: Release the app
+      - name: Release the phone app
         if: steps.pr.outputs.go == 'true' && needs.changes.outputs.phone == 'true'
         run: gh workflow run build-apk.yml --repo "$REPO" --ref main
+      - name: Release the Mac and Windows apps
+        if: steps.pr.outputs.go == 'true' && needs.changes.outputs.desktop == 'true'
+        run: gh workflow run desktop-apps.yml --repo "$REPO" --ref main
       - name: Deploy the server
         if: steps.pr.outputs.go == 'true' && needs.changes.outputs.server == 'true'
         run: gh workflow run deploy-server.yml --repo "$REPO" --ref main

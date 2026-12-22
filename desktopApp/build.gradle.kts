@@ -40,8 +40,8 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Exe)
             packageName = "File Agent"
-            // A dmg's version can't start with 0.
-            packageVersion = "1.0.0"
+            // A dmg's version can't start with 0. Windows only replaces an older version, so each release counts up.
+            packageVersion = "1.0.${System.getenv("DESKTOP_BUILD") ?: "0"}"
             description = "Tidies your files. Nothing moves until you say yes."
             // The parts of Java the app needs. ./gradlew :desktopApp:suggestRuntimeModules lists them.
             modules("java.instrument", "java.management", "java.naming", "java.security.jgss", "java.sql", "jdk.unsupported")

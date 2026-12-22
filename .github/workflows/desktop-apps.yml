@@ -1,14 +1,19 @@
 # Builds File Agent for Mac (.dmg) and Windows (.exe), on a real Mac and a real Windows PC.
 #
 # Each build runs the desktop tests on that system, opens the finished app and takes a picture of it.
-# Download the results from the run's page, under "Artifacts".
+# On a pull request, download the results from the run's page, under "Artifacts".
 #
-# Nothing is released from here. When it is: the phone app looks for its updates in the repository's
-# "latest" release, so a desktop release must never be marked as latest.
+# On main, all three become a GitHub release (desktop-<n>), next to the phone app's (build-<n>).
+# The phone app looks for its updates in the repository's "latest" release, and so does the README's
+# APK link, so a desktop release is never marked as latest. The last step here makes sure of it.
 name: Mac and Windows apps
 
 on:
   pull_request:
+    branches: [main]
+    paths: ['desktopApp/**', 'shared/**', 'gradle/**', '*.gradle.kts', '.github/workflows/desktop-apps.yml']
+  # Merges made by pr-checks.yml don't count as a push: it starts this workflow itself.
+  push:
     branches: [main]
     paths: ['desktopApp/**', 'shared/**', 'gradle/**', '*.gradle.kts', '.github/workflows/desktop-apps.yml']
   workflow_dispatch:
@@ -19,6 +24,9 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  DESKTOP_BUILD: ${{ github.run_number }} # the app's version is 1.0.<this>
 
 jobs:
   build:
@@ -80,3 +88,43 @@ jobs:
             pictures/
             desktopApp/build/screens/
             **/build/reports/tests/**
+
+  release:
+    name: Release
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: read # their "What's new:" lines
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v5
+        with: { path: /tmp/apps }
+      - name: Name the downloads
+        run: |
+          mkdir -p /tmp/out
+          for NAME in FileAgent-Mac-Apple-chip.dmg FileAgent-Mac-Intel.dmg FileAgent-Windows.exe; do
+            cp "$(find "/tmp/apps/${NAME%.*}" -name "*.${NAME##*.}" | head -1)" "/tmp/out/$NAME"
+          done
+          ls -l /tmp/out
+      - name: Write the notes
+        run: .github/scripts/desktop-notes.sh > /tmp/notes.md && cat /tmp/notes.md
+      - name: Publish the release
+        run: |
+          gh release create "desktop-$DESKTOP_BUILD" /tmp/out/* --repo "$REPO" --target "$GITHUB_SHA" \
+            --title "File Agent for Mac and Windows 1.0.$DESKTOP_BUILD" --notes-file /tmp/notes.md --latest=false
+      - name: The phone app's release is still the latest
+        run: |
+          LATEST=$(gh api "repos/$REPO/releases/latest" -q .tag_name)
+          echo "Latest: $LATEST"
+          case "$LATEST" in build-*) exit 0;; esac
+          PHONE=$(gh api "repos/$REPO/releases?per_page=100" -q '[.[] | select((.tag_name | startswith("build-")) and (.draft | not))][0].tag_name')
+          gh release edit "$PHONE" --repo "$REPO" --latest
+          echo "::error::$LATEST had become the latest release. Set it back to $PHONE."
+          exit 1

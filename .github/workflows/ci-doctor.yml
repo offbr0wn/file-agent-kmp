@@ -2,7 +2,7 @@
 #   1. cancels runs stuck in "queued" for over 20 minutes and starts them again
 #   2. starts the PR checks for any open PR whose latest commit has none
 #      (GitHub sometimes drops the event for a new PR or a push)
-#   3. starts the release / server deploy if main's latest commit has none
+#   3. starts the phone release / Mac and Windows release / server deploy if main's latest commit has none
 #   4. re-runs the PR checks for any PR labelled "rerun-checks", then removes the label
 #
 # To re-run a PR's checks by hand: add the "rerun-checks" label to the PR (picked up
@@ -94,9 +94,14 @@ jobs:
           if [ "$AGE" -lt 10 ] || [ "$AGE" -gt 1440 ]; then echo "Nothing to check on main."; exit 0; fi
           FILES=$(gh api "repos/$REPO/commits/$SHA" -q '.files[].filename')
           ran() { [ "$(gh api "repos/$REPO/actions/workflows/$1/runs?head_sha=$SHA&per_page=1" -q .total_count)" != "0" ]; }
-          if echo "$FILES" | grep -qvE '(\.md$|^docs/)' && ! ran build-apk.yml; then
+          # The same two rules as pr-checks.yml: a change to only the Mac and Windows app never starts a phone release.
+          if echo "$FILES" | grep -qvE '^(desktopApp/|shared/src/desktop(Main|Test)/|server/|website/|docs/|.*\.md$|\.github/workflows/(deploy-website|deploy-server|desktop-apps|pr-checks|ci-doctor)\.yml$|\.github/scripts/desktop-notes\.sh$)' && ! ran build-apk.yml; then
             echo "::warning::Main ${SHA:0:7} was never built. Starting the release."
             gh workflow run build-apk.yml --repo "$REPO" --ref main
+          fi
+          if echo "$FILES" | grep -qE '^(desktopApp/|shared/src/(common|jvmShared|desktop)|shared/[^/]*$|gradle/|[^/]*\.gradle\.kts$|gradle\.properties$|\.github/workflows/desktop-apps\.yml$|\.github/scripts/desktop-notes\.sh$)' && ! ran desktop-apps.yml; then
+            echo "::warning::The Mac and Windows apps were never built from ${SHA:0:7}. Starting their release."
+            gh workflow run desktop-apps.yml --repo "$REPO" --ref main
           fi
           if echo "$FILES" | grep -qE '^(server/|\.github/workflows/deploy-server\.yml)' && ! ran deploy-server.yml; then
             echo "::warning::Main ${SHA:0:7} touched the server but was never deployed. Starting the deploy."
