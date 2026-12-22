@@ -5,6 +5,7 @@ import dev.fileagent.app.Provider
 import dev.fileagent.app.chat.ChatItem
 import dev.fileagent.app.chat.ChatKind
 import dev.fileagent.app.chat.ChatMeta
+import dev.fileagent.desktop.account.FREE_MESSAGES
 
 /** A question that waits because the free messages ran out. It is sent once an AI can answer it. */
 data class HeldQuestion(val text: String, val pictures: List<String>)
@@ -29,7 +30,7 @@ data class ChatState(
     val chatPlaces: List<String> = emptyList(),
     val provider: Provider = Provider.Hosted,
     /** Messages left with File Agent AI. */
-    val messagesLeft: Int = 0,
+    val messagesLeft: Int = FREE_MESSAGES,
     val free: Boolean = true,
     /** Pictures waiting in the message box. */
     val pictures: List<String> = emptyList(),

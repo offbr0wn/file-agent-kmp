@@ -31,10 +31,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
@@ -55,6 +56,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.awt.image.BufferedImage
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import javax.imageio.ImageIO
 
 /** The whole chat on real files, with an AI that says what the test tells it to. */
@@ -66,7 +69,7 @@ class ChatViewModelTest {
     /** Each entry is one answer: the tools it uses, ending with "finish". */
     private class ScriptedAi : LlmClient {
         val script = ArrayDeque<List<Pair<String, Map<String, String>>>>()
-        val heard = mutableListOf<String>()
+        val heard = CopyOnWriteArrayList<String>()
         var gate: CompletableDeferred<Unit>? = null
         private var calls = 0
 
@@ -103,6 +106,8 @@ class ChatViewModelTest {
         override suspend fun stripePortal() = ""
     }
 
+    /** The window's one thread, as in the app: the files and the AI answer from others. */
+    private val window = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val models = mutableListOf<ChatViewModel>()
     private val brain = ScriptedAi()
     private val server = FakeAccount()
@@ -111,15 +116,17 @@ class ChatViewModelTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(window)
         listOf("contract.pdf", "a.jpg", "b.jpg").forEach { File(downloads, it).writeText(it) }
         File(downloads, "Invoices").mkdir()
     }
 
     @After
     fun tearDown() {
-        models.forEach { it.viewModelScope.cancel() }
+        // Everything still under way ends first: it reports back to the window's thread.
+        runBlocking { models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         Dispatchers.resetMain()
+        window.close()
     }
 
     private fun model(): ChatViewModel {
@@ -141,11 +148,17 @@ class ChatViewModelTest {
         val key = KeyLock.newKey()
         val ai = AiRepository(SavedAiSettings(HttpClient(OkHttp), saved, KeyLock { key }))
         val files = DiskChatFiles(places, File(tmp.root, "pictures"))
-        return ChatViewModel(runner, files, places.places, history, ai, account, Dispatchers.IO).also {
-            models += it
-            it.onIntent(ChatIntent.FolderShown("Downloads"))
+        val vm = runBlocking(window) {
+            ChatViewModel(runner, files, places.places, history, ai, account, Dispatchers.IO).also {
+                models += it
+                it.onIntent(ChatIntent.FolderShown("Downloads"))
+            }
         }
+        vm.waitFor { it.chatPlaces.isNotEmpty() && it.places.isNotEmpty() }
+        return vm
     }
+
+    private fun ChatViewModel.tell(intent: ChatIntent) = runBlocking(window) { onIntent(intent) }
 
     private fun ChatViewModel.waitFor(what: (ChatState) -> Boolean): ChatState = runBlocking {
         try {
@@ -165,7 +178,7 @@ class ChatViewModelTest {
         brain.script += listOf(finish)
         val vm = model()
         assertTrue(vm.state.value.isNew)
-        vm.onIntent(ChatIntent.Send("put my contract with the invoices"))
+        vm.tell(ChatIntent.Send("put my contract with the invoices"))
         val planned = vm.waitFor { !it.busy && it.plan != null }
         assertEquals("contract.pdf", planned.plan!!.rows.single().name)
         assertEquals("contract.pdf".length.toLong(), planned.plan.rows.single().sizeBytes)
@@ -173,18 +186,17 @@ class ChatViewModelTest {
         assertTrue("nothing moves before the yes", File(downloads, "contract.pdf").isFile)
         assertTrue("Downloads open beside the chat" in brain.heard.first())
 
-        vm.onIntent(ChatIntent.Apply)
-        val moved = vm.waitFor { it.plan == null && !it.changingFiles && it.items.last().kind == ChatKind.Note }
+        vm.tell(ChatIntent.Apply)
+        val moved = vm.waitFor { it.plan == null && !it.changingFiles && it.items.last().kind == ChatKind.Note && it.newestChange != null }
         assertTrue(File(downloads, "Invoices/contract.pdf").isFile)
         assertEquals("Moved 1 file", moved.items.last().text)
         assertEquals(moved.newestChange, moved.items.last().undoAt)
         assertEquals(ChatStatus.Applied, moved.items.last { it.kind == ChatKind.Plan }.status)
         assertEquals(ChatEffect.FilesChanged, runBlocking { vm.effects.first() })
 
-        vm.onIntent(ChatIntent.Undo(moved.items.last().undoAt!!))
-        vm.waitFor { !it.changingFiles && it.items.last().text == ChatNotes.putBack(1, 0) }
+        vm.tell(ChatIntent.Undo(moved.items.last().undoAt!!))
+        vm.waitFor { !it.changingFiles && it.items.last().text == ChatNotes.putBack(1, 0) && it.newestChange == null }
         assertTrue(File(downloads, "contract.pdf").isFile)
-        assertNull(vm.state.value.newestChange)
     }
 
     @Test
@@ -193,11 +205,11 @@ class ChatViewModelTest {
         brain.script += listOf(move("a.jpg"), move("b.jpg"))
         brain.script += listOf(finish)
         val vm = model()
-        vm.onIntent(ChatIntent.Send("photos in a folder"))
+        vm.tell(ChatIntent.Send("photos in a folder"))
         val plan = vm.waitFor { !it.busy && it.plan != null }.plan!!
-        vm.onIntent(ChatIntent.Tick(plan.rows.first().index))
+        vm.tell(ChatIntent.Tick(plan.rows.first().index))
         assertEquals(1, vm.state.value.plan!!.picked.size)
-        vm.onIntent(ChatIntent.Apply)
+        vm.tell(ChatIntent.Apply)
         vm.waitFor { it.plan == null && !it.changingFiles }
         assertTrue(File(downloads, "a.jpg").isFile)
         assertTrue(File(downloads, "Photos/b.jpg").isFile)
@@ -208,9 +220,9 @@ class ChatViewModelTest {
         brain.script += listOf(moveIt)
         brain.script += listOf(finish)
         val vm = model()
-        vm.onIntent(ChatIntent.Send("tidy"))
+        vm.tell(ChatIntent.Send("tidy"))
         vm.waitFor { !it.busy && it.plan != null }
-        vm.onIntent(ChatIntent.NotNow)
+        vm.tell(ChatIntent.NotNow)
         vm.waitFor { it.plan == null }
         assertTrue(File(downloads, "contract.pdf").isFile)
         assertEquals(ChatNotes.NOT_NOW, vm.state.value.items.last().text)
@@ -220,9 +232,9 @@ class ChatViewModelTest {
     fun stopsAndCarriesOn() {
         brain.gate = CompletableDeferred()
         val vm = model()
-        vm.onIntent(ChatIntent.Send("look"))
-        vm.waitFor { it.busy }
-        vm.onIntent(ChatIntent.Stop)
+        vm.tell(ChatIntent.Send("look"))
+        while (brain.heard.isEmpty()) Thread.sleep(1)
+        vm.tell(ChatIntent.Stop)
         assertFalse(vm.waitFor { !it.busy }.items.any { it.kind == ChatKind.Error })
     }
 
@@ -232,7 +244,7 @@ class ChatViewModelTest {
         runBlocking { account.fresh() }
         brain.script += listOf(finish)
         val vm = model()
-        vm.onIntent(ChatIntent.Send("Which of these are blurry?"))
+        vm.tell(ChatIntent.Send("Which of these are blurry?"))
         val held = vm.waitFor { it.held != null }
         assertTrue(held.outOfMessages)
         assertFalse(held.isNew)
@@ -249,11 +261,11 @@ class ChatViewModelTest {
     @Test
     fun aProblemCanBeTriedAgain() {
         val vm = model()
-        vm.onIntent(ChatIntent.Send("look"))
+        vm.tell(ChatIntent.Send("look"))
         val failed = vm.waitFor { !it.busy && it.items.lastOrNull()?.kind == ChatKind.Error }
         assertFalse("there are messages left, so it is just a problem", failed.outOfMessages)
         brain.script += listOf(finish)
-        vm.onIntent(ChatIntent.Retry)
+        vm.tell(ChatIntent.Retry)
         vm.waitFor { !it.busy && it.items.last().kind == ChatKind.Assistant }
     }
 
@@ -262,7 +274,7 @@ class ChatViewModelTest {
         brain.script += listOf(finish)
         val vm = model()
         val sorting = Plan("Quick sort Downloads", "", listOf(PlannedAction.Move("Downloads/a.jpg", "Downloads/Sorted/Images/a.jpg", "")))
-        vm.onIntent(ChatIntent.Send("leave the photos", sorting))
+        vm.tell(ChatIntent.Send("leave the photos", sorting))
         vm.waitFor { !it.busy && brain.heard.isNotEmpty() }
         assertTrue("the AI hears about the plan", "Sorted/Images" in brain.heard.first())
     }
@@ -272,18 +284,18 @@ class ChatViewModelTest {
         brain.script += listOf(finish)
         val vm = model()
         assertEquals(listOf("Downloads"), vm.state.value.chatPlaces)
-        vm.onIntent(ChatIntent.Send("hello"))
+        vm.tell(ChatIntent.Send("hello"))
         val first = vm.waitFor { !it.busy && it.items.size > 1 && it.chats.isNotEmpty() }
-        vm.onIntent(ChatIntent.FolderShown("Desktop"))
+        vm.tell(ChatIntent.FolderShown("Desktop"))
         assertEquals("a chat keeps its folders", listOf("Downloads"), vm.state.value.chatPlaces)
-        vm.onIntent(ChatIntent.NewChat)
+        vm.tell(ChatIntent.NewChat)
         assertEquals(listOf("Desktop"), vm.waitFor { it.isNew && it.chatPlaces == listOf("Desktop") }.chatPlaces)
-        vm.onIntent(ChatIntent.OpenChat(first.chatId!!))
+        vm.tell(ChatIntent.OpenChat(first.chatId!!))
         assertEquals("hello", vm.waitFor { it.chatId == first.chatId }.items.first().text)
         // The last folder can't be taken away: the AI would have nothing to look at.
-        vm.onIntent(ChatIntent.TogglePlace("Downloads"))
+        vm.tell(ChatIntent.TogglePlace("Downloads"))
         assertEquals(listOf("Downloads"), vm.state.value.chatPlaces)
-        vm.onIntent(ChatIntent.TogglePlace("Desktop"))
+        vm.tell(ChatIntent.TogglePlace("Desktop"))
         vm.waitFor { it.chatPlaces.size == 2 }
     }
 
@@ -292,14 +304,14 @@ class ChatViewModelTest {
         val photo = File(tmp.root, "photo.png")
         ImageIO.write(BufferedImage(3000, 1500, BufferedImage.TYPE_INT_RGB), "png", photo)
         val vm = model()
-        vm.onIntent(ChatIntent.PicturePicked(photo.path))
+        vm.tell(ChatIntent.PicturePicked(photo.path))
         val small = vm.waitFor { it.pictures.isNotEmpty() }.pictures.single()
         assertEquals(1568, ImageIO.read(File(small)).width)
-        vm.onIntent(ChatIntent.RemovePicture(small))
+        vm.tell(ChatIntent.RemovePicture(small))
         assertTrue(vm.state.value.pictures.isEmpty())
 
         val text = File(tmp.root, "fake.png").apply { writeText("no picture") }
-        vm.onIntent(ChatIntent.PicturePicked(text.path))
+        vm.tell(ChatIntent.PicturePicked(text.path))
         vm.waitFor { it.pictureProblem }
     }
 
@@ -307,7 +319,7 @@ class ChatViewModelTest {
     fun showsWhoAnswersAndWhatIsLeft() {
         val vm = model()
         assertEquals(Provider.Hosted, vm.state.value.provider)
-        assertEquals("before there is an account, the free ones", 10, vm.state.value.messagesLeft)
+        assertEquals("before there is an account, the free ones", 10, vm.waitFor { it.messagesLeft > 0 }.messagesLeft)
         runBlocking { account.fresh() }
         assertEquals(5, vm.waitFor { it.messagesLeft == 5 }.messagesLeft)
     }
