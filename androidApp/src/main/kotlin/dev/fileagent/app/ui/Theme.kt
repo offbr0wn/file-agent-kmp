@@ -332,6 +332,14 @@ object SuiSpace {
     val content = 640.dp
 }
 
+/** Whether the app is dark right now: people can follow the phone, or force light or dark. */
+@Composable
+fun ThemeMode.isDark(): Boolean = when (this) {
+    ThemeMode.Light -> false
+    ThemeMode.Dark -> true
+    ThemeMode.System -> isSystemInDarkTheme()
+}
+
 @Composable
 fun SuiTheme(
     mode: ThemeMode = ThemeMode.System,
@@ -340,12 +348,7 @@ fun SuiTheme(
     textScale: Float = 1f,
     content: @Composable () -> Unit,
 ) {
-    // The user can follow the phone, or force light or dark.
-    val dark = when (mode) {
-        ThemeMode.Light -> false
-        ThemeMode.Dark -> true
-        ThemeMode.System -> isSystemInDarkTheme()
-    }
+    val dark = mode.isDark()
     val c = if (dark) SuiDark else SuiLight
     // Material parts (switches, checkboxes, text fields) follow the kit: black primary, grey surfaces.
     val scheme = if (dark) {

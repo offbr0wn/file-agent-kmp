@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -23,6 +22,9 @@ import dev.fileagent.app.chat.ChatViewModel
 import dev.fileagent.app.settings.SettingsViewModel
 import dev.fileagent.app.ui.AgentScreen
 import dev.fileagent.app.ui.SuiTheme
+import dev.fileagent.app.ui.SystemBarIcons
+import dev.fileagent.app.ui.drawBehindSystemBars
+import dev.fileagent.app.ui.isDark
 import dev.fileagent.app.viewer.ViewerIntent
 import dev.fileagent.app.viewer.ViewerViewModel
 
@@ -67,7 +69,7 @@ class MainActivity : ComponentActivity() {
         val crashFile = java.io.File(filesDir, "last-crash.txt")
         val before = Thread.getDefaultUncaughtExceptionHandler()
         if (before !is CrashSaver) Thread.setDefaultUncaughtExceptionHandler(CrashSaver(crashFile, before))
-        enableEdgeToEdge()
+        window.drawBehindSystemBars()
         askedNotifications = savedInstanceState?.getBoolean(ASKED_NOTIFICATIONS) == true
         // Opened from another app's "Open with" or "Share". Not again when the screen is only rebuilt (turning the phone).
         if (savedInstanceState == null) {
@@ -76,6 +78,10 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val prefs by settings.state.collectAsStateWithLifecycle()
+            val viewing by viewer.state.collectAsStateWithLifecycle()
+            // Follows the app's own light or dark setting, not the phone's. The file viewer is always black.
+            // Again once Android's splash ends: on Android 12 it puts the phone's icon colours back.
+            SystemBarIcons(dark = !prefs.theme.isDark() && viewing.viewing == null, again = splashGo)
             // Ask after the first-run guide, not over its first screen, and only once per app open
             // (turning the phone used to ask again).
             LaunchedEffect(prefs.onboarded) { if (prefs.onboarded) askNotificationsOnce() }
