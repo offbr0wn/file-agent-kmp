@@ -1,0 +1,98 @@
+# The Mac app's own pipeline: tests it on real Macs, builds the .dmg files, opens the finished app and takes a picture of it.
+#
+# On a pull request, download the result from the run's page, under "Artifacts".
+# On main it becomes a GitHub release (mac-<n>). It is separate from the Android app's (build-<n>) and never the
+# repository's "latest" one, which is where the Android app looks for its updates: see release-desktop.sh.
+name: Mac app
+
+on:
+  pull_request:
+    branches: [main]
+    paths: &paths
+      - 'desktopApp/src/**'
+      - 'desktopApp/build.gradle.kts'
+      - 'desktopApp/icons/icon.icns'
+      - 'shared/src/commonMain/**'
+      - 'shared/src/jvmSharedMain/**'
+      - 'shared/src/desktopMain/**'
+      - 'shared/build.gradle.kts'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/mac-app.yml'
+      - '.github/scripts/release-desktop.sh'
+  # Merges made by pr-checks.yml don't count as a push: it starts this workflow itself.
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: mac-app-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DESKTOP_BUILD: ${{ github.run_number }} # the app's version is 1.0.<this>
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Apple chip, os: macos-15, file: FileAgent-Mac-Apple-chip }
+          - { name: Intel, os: macos-15-intel, file: FileAgent-Mac-Intel }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: chmod +x gradlew
+      - name: Test
+        run: .github/scripts/gradle-retry.sh :shared:desktopTest :desktopApp:test --continue
+      - name: Build
+        run: |
+          .github/scripts/gradle-retry.sh :desktopApp:packageDmg
+          cp desktopApp/build/compose/binaries/main/dmg/*.dmg "${{ matrix.file }}.dmg"
+      - name: Open it
+        run: |
+          open "desktopApp/build/compose/binaries/main/app/File Agent.app"
+          sleep 20
+          mkdir -p pictures && screencapture -x pictures/app.png || true
+          pgrep -f "File Agent.app/Contents/MacOS" || { echo "::error::The app closed by itself"; exit 1; }
+      - uses: actions/upload-artifact@v5
+        with: { name: '${{ matrix.file }}', path: '${{ matrix.file }}.dmg', if-no-files-found: error }
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: pictures-${{ matrix.file }}
+          path: |
+            pictures/
+            desktopApp/build/screens/
+            **/build/reports/tests/**
+
+  release:
+    name: Release
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: read # their "What's new:" lines
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 } # every change since the last release, for the notes
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'FileAgent-*', path: /tmp/apps, merge-multiple: true }
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: .github/scripts/release-desktop.sh mac "$DESKTOP_BUILD" /tmp/apps

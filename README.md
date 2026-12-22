@@ -14,7 +14,9 @@
   &nbsp;·&nbsp;
   <a href="https://github.com/offbr0wn/file-agent-kmp/releases/latest">Latest release</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/offbr0wn/file-agent-kmp/releases?q=Mac+and+Windows">Mac and Windows</a>
+  <a href="https://github.com/offbr0wn/file-agent-kmp/releases?q=%22for+Mac%22">Mac</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/offbr0wn/file-agent-kmp/releases?q=%22for+Windows%22">Windows</a>
 </p>
 
 <p align="center">
@@ -55,7 +57,7 @@
 
 After that, updates arrive inside the app.
 
-**Mac and Windows:** the newest is on the [Mac and Windows releases](https://github.com/offbr0wn/file-agent-kmp/releases?q=Mac+and+Windows). Each one says which file to pick and how to open it the first time.
+**Mac and Windows:** pick the newest [Mac release](https://github.com/offbr0wn/file-agent-kmp/releases?q=%22for+Mac%22) or [Windows release](https://github.com/offbr0wn/file-agent-kmp/releases?q=%22for+Windows%22). Each one says which file to download and how to open it the first time.
 
 ## The AI part is optional
 
