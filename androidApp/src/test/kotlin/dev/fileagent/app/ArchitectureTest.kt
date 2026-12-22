@@ -85,7 +85,7 @@ class ArchitectureTest {
 
         val ROOT_FILES = setOf(
             "AgentService.kt", "AppGraph.kt", "AutoTidyWorker.kt", "Choices.kt", "CrashReports.kt", "CurrentActivity.kt",
-            "FileAgentApp.kt", "FilesAccess.kt", "Labels.kt", "MainActivity.kt", "Places.kt", "Providers.kt",
+            "FileAgentApp.kt", "FilesAccess.kt", "MainActivity.kt", "Places.kt",
         )
     }
 }

@@ -1,5 +1,9 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.chat.ReplyBlock
+import dev.fileagent.app.chat.ReplyBlocks
+import dev.fileagent.app.chat.ReplyPart
+import dev.fileagent.app.chat.FolderRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

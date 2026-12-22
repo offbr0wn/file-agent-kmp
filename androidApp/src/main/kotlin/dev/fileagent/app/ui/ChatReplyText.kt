@@ -1,5 +1,7 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.chat.ReplyBlocks
+import dev.fileagent.app.chat.ReplyPart
 import dev.fileagent.app.chat.ChatItem
 import dev.fileagent.app.chat.ChatStatus
 import android.speech.tts.TextToSpeech

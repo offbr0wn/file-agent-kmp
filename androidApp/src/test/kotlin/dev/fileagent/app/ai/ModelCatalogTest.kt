@@ -2,6 +2,7 @@ package dev.fileagent.app.ai
 
 import android.content.Context
 import dev.fileagent.app.Provider
+import dev.fileagent.app.data.PrefsValues
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.runBlocking
@@ -31,7 +32,7 @@ class ModelCatalogTest {
                 }
             }
         }
-        ModelCatalog(http, prefs) { "https://ai.example/v1" }.refresh(p, "a-key")?.map { it.id }
+        ModelCatalog(http, PrefsValues(prefs)) { "https://ai.example/v1" }.refresh(p, "a-key")?.map { it.id }
     }
 
     @Test fun `instruct models are chat models everywhere but OpenAI`() {

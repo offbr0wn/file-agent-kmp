@@ -33,6 +33,7 @@ backdrop = "2.0.2"
 # The Mac and Windows app: Compose Multiplatform, on the same Compose version as the phone app.
 composeMultiplatform = "1.13.0"
 jna = "5.19.1"
+orgJson = "20250517"
 
 [libraries]
 stripe = { module = "com.stripe:stripe-android", version.ref = "stripe" }
@@ -43,6 +44,7 @@ coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", ve
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
+org-json = { module = "org.json:json", version.ref = "orgJson" }
 smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
 smbj-rpc = { module = "com.rapid7.client:dcerpc", version.ref = "smbjRpc" }
 litertlm = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }

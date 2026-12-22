@@ -1,30 +1,23 @@
 package dev.fileagent.app.chat
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
-import android.content.Context
-import android.content.Intent
-import android.content.pm.ServiceInfo
-import android.os.Build
-import android.os.IBinder
 import dev.fileagent.agent.AgentEvent
-import dev.fileagent.app.label
 import dev.fileagent.agent.FileAgent
 import dev.fileagent.agent.Plan
+import dev.fileagent.agent.PlannedAction
+import dev.fileagent.app.label
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Base64
+import kotlin.coroutines.cancellation.CancellationException
 
 /** The open chat. Lives outside the screen so it survives app switching. */
 data class RunState(
@@ -67,6 +60,9 @@ class AgentRunner(
     /** Folders the AI asked to open in the Files tab ("" is the Files home). */
     val folderRequests: SharedFlow<String> = _folderRequests
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** The message being answered. */
+    private var job: Job? = null
 
     /** The AI conversation behind the open chat. */
     private var session: FileAgent.Session? = null
@@ -131,8 +127,9 @@ class AgentRunner(
     /**
      * Sends a message (and any pictures) in the open chat. The AI keeps the whole conversation as context.
      * [shared] are place paths of files another app shared: they show above the message and the AI is told about them.
+     * [lookingAt] is the folder open beside the chat, so the AI knows what "these files" are. "" when there is none.
      */
-    fun send(text: String, images: List<String> = emptyList(), shared: List<String> = emptyList()): Boolean {
+    fun send(text: String, images: List<String> = emptyList(), shared: List<String> = emptyList(), lookingAt: String = ""): Boolean {
         if (_state.value.busy || (text.isBlank() && images.isEmpty() && shared.isEmpty())) return false
         val id = _state.value.chatId ?: store.newId()
         onNewMessage(id)
@@ -161,13 +158,18 @@ class AgentRunner(
         val before = _state.value.items
         val missed = ChatContext.unseen(before, if (session == null) 0 else seen)
         val where = if (agent.small) "" else ChatContext.whereWeAre(before, places, _state.value.plan?.actions?.size ?: 0)
-        val prompt = listOf(missed, where, withPlaces).filter { it.isNotBlank() }.joinToString("\n")
+        val beside = if (lookingAt.isEmpty()) {
+            ""
+        } else {
+            "[The user has the folder $lookingAt open beside the chat. \"These files\" and \"here\" mean that folder.]"
+        }
+        val prompt = listOf(missed, where, beside, withPlaces).filter { it.isNotBlank() }.joinToString("\n")
         val pictures = images.mapNotNull { path ->
             runCatching {
                 FileAgent.ImageInput(
                     "image/jpeg",
-                    android.util.Base64.encodeToString(java.io.File(path).readBytes(), android.util.Base64.NO_WRAP),
-                    PictureClues.load(java.io.File(path)),
+                    Base64.getEncoder().encodeToString(File(path).readBytes()),
+                    PictureClues.load(File(path)),
                 )
             }.getOrNull()
         }
@@ -186,7 +188,7 @@ class AgentRunner(
             )
         }
         val existing = session
-        scope.launch {
+        job = scope.launch {
             runCatching {
                 if (existing == null) {
                     newRun(agent, withRecentChats(agent, id, prompt), pictures, waiting)
@@ -207,6 +209,7 @@ class AgentRunner(
                 newRun(agent, prompt, pictures, waiting)
             }.onSuccess { plan -> finish(plan) }
                 .onFailure { err ->
+                    if (err is CancellationException) return@onFailure stopped()
                     val msg = errorText(err)
                     _state.update {
                         it.copy(
@@ -219,6 +222,16 @@ class AgentRunner(
             persist()
         }
         return true
+    }
+
+    /** Stops the AI part way. What it said and showed so far stays, and so does a plan from before. */
+    fun stop() {
+        job?.cancel()
+    }
+
+    private fun stopped() = _state.update { st ->
+        session?.let { FileAgent.stopped(it, st.plan) }
+        st.copy(busy = false, items = closeActivity(st.items, ChatStatus.Failed)).also { seen = it.items.size }
     }
 
     /** For a new AI memory of a chat: a line on each of the user's recent other chats, before the message. */
@@ -360,7 +373,7 @@ class AgentRunner(
     fun showQuickPlan(request: String, plan: Plan, tidy: String? = null) {
         if (_state.value.busy) return
         val id = _state.value.chatId ?: store.newId()
-        val shown = plan.takeIf { p -> p.actions.any { it !is dev.fileagent.agent.PlannedAction.Mkdir } }
+        val shown = plan.takeIf { p -> p.actions.any { it !is PlannedAction.Mkdir } }
         _state.update { st ->
             // A new plan replaces one still waiting, so the older card closes instead of staying
             // open. "Already tidy" (no plan) leaves a waiting plan as it is.

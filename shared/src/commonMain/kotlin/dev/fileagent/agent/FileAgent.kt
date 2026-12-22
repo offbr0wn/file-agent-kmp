@@ -7,7 +7,6 @@ import dev.fileagent.llm.AssistantTurn
 import dev.fileagent.llm.LlmClient
 import dev.fileagent.llm.ToolCall
 import dev.fileagent.llm.ToolSpec
-import dev.fileagent.rules.RuleSorter
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -114,8 +113,11 @@ class FileAgent(
     val small: Boolean = false,
     /** Finds exact copies and installers for propose_clean_junk. Null: only leftovers and empty items are found. */
     private val junk: JunkFinder? = null,
+    /** What the app runs on. The AI's instructions and the kinds files are sorted into follow it. */
+    private val device: AgentDevice = AgentDevice.Phone,
 ) {
-    private val tools get() = if (small) LOCAL_TOOLS else TOOLS
+    private val tools = (if (small) LOCAL_TOOLS else TOOLS).map { device.fit(it) }
+    private val instructions = device.fit(if (small) LOCAL_SYSTEM_PROMPT else SYSTEM_PROMPT)
 
     /**
      * A picture the user attached. [base64] is the image bytes; [mediaType] e.g. image/jpeg.
@@ -340,7 +342,7 @@ class FileAgent(
 
     private fun systemPrompt(overview: String = ""): String {
         val facts = memory()
-        var prompt = if (small) LOCAL_SYSTEM_PROMPT else SYSTEM_PROMPT.replace("{{STYLE}}", styleRules(replyStyle()))
+        var prompt = instructions.replace("{{STYLE}}", styleRules(replyStyle()))
         modelName().takeIf { it.isNotBlank() }?.let { prompt += "\nIf asked which AI model you are, say: $it." }
         if (overview.isNotBlank()) prompt += "\n\n$overview"
         if (facts.isEmpty()) return prompt
@@ -1057,7 +1059,7 @@ class FileAgent(
     /** Folders and files a tidy-up must never touch: hidden ones, Android/ and the bin. */
     private fun offLimits(e: FileEntry): Boolean = e.name.startsWith(".") ||
         e.name == BIN_FOLDER ||
-        (e.isDir && e.path.split('/').getOrNull(1) == "Android" && e.path.count { it == '/' } == 1)
+        (device == AgentDevice.Phone && e.isDir && e.path.split('/').getOrNull(1) == "Android" && e.path.count { it == '/' } == 1)
 
     /**
      * Plans deleting every empty file (0 bytes) and every empty folder inside a folder, looking
@@ -1160,7 +1162,7 @@ class FileAgent(
                     read
                 ) {
                     found +=
-                        walkFiles(folder) { it.extension in INSTALLER_TYPES }.map { JunkFile(it.path, JunkKind.Installer, it.sizeBytes) }
+                        walkFiles(folder) { it.extension in device.installers }.map { JunkFile(it.path, JunkKind.Installer, it.sizeBytes) }
                 }
                 if (JunkKind.Copy in read) notes += "Extra copies could not be checked here."
             }
@@ -1252,7 +1254,7 @@ class FileAgent(
             val group = if (byExtension) {
                 f.extension.uppercase().ifBlank { "Other" }
             } else {
-                RuleSorter.DEFAULT_CATEGORIES.entries.firstOrNull { f.extension in it.value }?.key ?: "Other"
+                device.categories.entries.firstOrNull { f.extension in it.value }?.key ?: "Other"
             }
             val to = freeName("$into/$group/${f.name}") { fs.exists(it) || it in taken }
             taken += to
@@ -1426,6 +1428,18 @@ class FileAgent(
             session.actions.clear()
             session.summary = ""
             appendUser(session, "[The user $outcome the last plan. It is finished. Start a new plan for any new request.]")
+        }
+
+        /** The user stopped the AI part way: drops the half-done step, and any changes not in [plan], the one still waiting. */
+        fun stopped(session: Session, plan: Plan?) {
+            val last = session.messages.lastOrNull()
+            // Tools that never finished have no result, and an AI refuses a chat with one missing.
+            val asksForTools = (last?.get("content") as? JsonArray).orEmpty()
+                .any { (it as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "tool_use" }
+            if (asksForTools) session.messages.removeAt(session.messages.lastIndex)
+            session.actions.clear()
+            session.actions += plan?.actions.orEmpty()
+            appendUser(session, "[The user stopped you before you finished that.]")
         }
 
         private fun userText(text: String) = buildJsonObject {
@@ -1685,7 +1699,6 @@ class FileAgent(
 
         private const val MAX_SHOWN = 60
         private const val MAX_WALK = 200_000
-        private val INSTALLER_TYPES = setOf("apk", "apks", "xapk")
 
         /** Tool results longer than this are shortened once a newer message arrives. */
         private const val OLD_RESULT_MAX = 600

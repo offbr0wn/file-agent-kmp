@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
  * phone's secure hardware (Android Keystore) and never leaves it, so a copy of the app's
  * saved data is useless on its own.
  */
-object Vault {
+object Vault : SecretLock {
     private const val ALIAS = "file_agent_vault"
     private const val PREFIX = "v1:"
 
@@ -49,7 +49,7 @@ object Vault {
      * Locks [plain]. Returns null when the phone's keystore can't lock it: callers then don't
      * save the secret at all, so it is never written to disk as plain text.
      */
-    fun seal(plain: String): String? {
+    override fun seal(plain: String): String? {
         if (plain.isEmpty() || isSealed(plain)) return plain
         return runCatching {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
@@ -59,7 +59,7 @@ object Vault {
     }
 
     /** Unlocks a saved value. Values saved before locking existed come back unchanged. */
-    fun open(stored: String): String {
+    override fun open(stored: String): String {
         if (!isSealed(stored)) return stored
         opened[stored]?.let { return it }
         return runCatching {

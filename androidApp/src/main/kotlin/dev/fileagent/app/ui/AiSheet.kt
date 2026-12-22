@@ -455,7 +455,7 @@ private fun HostedPanel(account: AccountUi) {
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.ai_setting_up), style = SuiType.label, color = c.textSub)
             }
-            h.error != null && !h.signedUp -> Text(h.error, style = SuiType.bodySm, color = c.errorDark)
+            h.error != null && !h.signedUp -> Text(h.error.orEmpty(), style = SuiType.bodySm, color = c.errorDark)
             // Not signed in: the button opens sign-in first (buying needs an account).
             // Always tappable: a tap opens sign-in, the payment, or says why it can't (never nothing).
             else -> PlanPanel(h, account.state.prices, account.state.payNote, canBuy = ctx.findActivity() != null, onIntent = account.onIntent)

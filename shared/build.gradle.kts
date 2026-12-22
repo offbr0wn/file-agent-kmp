@@ -32,10 +32,15 @@ kotlin {
                 api(libs.ktor.client.okhttp)
                 // SMB client for NAS shares
                 implementation(libs.smbj)
+                // Android has this built in; a computer gets it below.
+                compileOnly(libs.org.json)
             }
         }
         androidMain.get().dependsOn(jvmSharedMain)
-        getByName("desktopMain").dependsOn(jvmSharedMain)
+        getByName("desktopMain") {
+            dependsOn(jvmSharedMain)
+            dependencies { implementation(libs.org.json) }
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.coroutines.test)

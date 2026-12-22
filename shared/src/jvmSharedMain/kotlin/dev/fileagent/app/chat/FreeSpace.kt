@@ -106,15 +106,16 @@ class FreeSpaceScanner(
     private val open: (String) -> InputStream,
     private val now: Long = System.currentTimeMillis(),
     private val maxFiles: Int = MAX_FILES,
+    private val installerTypes: Set<String> = INSTALLERS,
 ) {
     fun scan(place: String, kinds: Set<SpaceKind> = SpaceKind.entries.toSet(), onProgress: (SpaceProgress) -> Unit = {}): FreeSpaceFind {
         val files = walk(place, onProgress)
         val copies = if (SpaceKind.Copies in kinds) copies(files, onProgress) else emptyList()
         val extras = copies.flatMap { s -> s.extras.map { it.path } }.toSet()
         val left = files.filter { it.path !in extras }
-        val installers = if (SpaceKind.Installers in kinds) left.filter { it.extension in INSTALLERS } else emptyList()
+        val installers = if (SpaceKind.Installers in kinds) left.filter { it.extension in installerTypes } else emptyList()
         val bigOld = if (SpaceKind.BigOld in kinds) {
-            left.filter { it.extension !in INSTALLERS && it.sizeBytes >= BIG && now - it.modifiedMillis >= OLD_MILLIS }
+            left.filter { it.extension !in installerTypes && it.sizeBytes >= BIG && now - it.modifiedMillis >= OLD_MILLIS }
                 .sortedByDescending { it.sizeBytes }
         } else {
             emptyList()
@@ -152,7 +153,12 @@ class FreeSpaceScanner(
             val byStart = group.groupBy { digest(it.path, START_BYTES) }
             for ((start, alike) in byStart) {
                 if (start == null || alike.size < 2) continue
-                val byAll = if (alike.first().sizeBytes <= START_BYTES) mapOf(start to alike) else alike.groupBy { digest(it.path, Long.MAX_VALUE) }
+                val whole = alike.first().sizeBytes <= START_BYTES
+                val byAll = if (whole) {
+                    mapOf(start to alike)
+                } else {
+                    alike.groupBy { digest(it.path, Long.MAX_VALUE) }
+                }
                 for ((all, same) in byAll) {
                     if (all == null || same.size < 2) continue
                     // Keep the oldest: that is usually the original, with the plain name.
@@ -195,10 +201,7 @@ class FreeSpaceScanner(
  * Lets the AI's clean-up use the same check as Free up space, for extra copies and installers.
  * Big old files are left out: they are not junk. [slow] places (a NAS) are not read for copies.
  */
-class SpaceJunkFinder(
-    private val scanner: () -> FreeSpaceScanner,
-    private val slow: (place: String) -> Boolean = { false },
-) : JunkFinder {
+class SpaceJunkFinder(private val scanner: () -> FreeSpaceScanner, private val slow: (place: String) -> Boolean = { false }) : JunkFinder {
     override suspend fun find(folder: String, kinds: Set<JunkKind>): List<JunkFile> {
         val wanted = buildSet {
             if (JunkKind.Copy in kinds && !slow(folder.substringBefore('/'))) add(SpaceKind.Copies)
