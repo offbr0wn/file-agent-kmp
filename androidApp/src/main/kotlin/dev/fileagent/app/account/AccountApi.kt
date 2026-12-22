@@ -11,6 +11,9 @@ interface AccountApi {
 
     fun setToken(token: String)
 
+    /** Throws when the server doesn't know [key] or can't be reached. */
+    suspend fun checkKey(key: String)
+
     /** Makes the private account if there is none yet. */
     suspend fun ensure()
 
@@ -37,6 +40,8 @@ class HostedAccountApi(private val hosted: HostedAccount) : AccountApi {
     override val token: String get() = hosted.token
 
     override fun setToken(token: String) = hosted.setToken(token)
+
+    override suspend fun checkKey(key: String) = hosted.checkKey(key)
 
     override suspend fun ensure() {
         hosted.ensure()

@@ -61,11 +61,7 @@ class AccountViewModel(
                     viewModelScope.launch { if (backup.restore() != null) onChatsRestored() }
                 }
             AccountIntent.CopyAccountKey -> sendEffect(AccountEffect.CopyAccountKey(api.token))
-            is AccountIntent.RestoreKey -> {
-                if (!keyLooksRight(intent.key)) return
-                api.setToken(intent.key.trim())
-                refresh()
-            }
+            is AccountIntent.RestoreKey -> if (keyLooksRight(intent.key)) restoreKey(intent.key.trim())
         }
     }
 
@@ -162,6 +158,27 @@ class AccountViewModel(
                 repo.reset()
             }
             setState { copy(deleted = DeleteResult(r.isSuccess, r.exceptionOrNull()?.message)) }
+        }
+    }
+
+    /**
+     * Switches to the account [key] belongs to. A key that no longer works changes nothing, so a wrong
+     * paste never costs the person the account they have.
+     */
+    private fun restoreKey(key: String) {
+        if (key == api.token) return refresh()
+        viewModelScope.launch {
+            runCatching { api.checkKey(key) }.onFailure { e ->
+                repo.setPayNote(e.message)
+                return@launch
+            }
+            // This phone's backup settings (its encryption key, what's uploaded) belong to the old account.
+            backup.turnOff(deleteCloud = false)
+            backup.forget()
+            api.setToken(key)
+            repo.setPayNote(null)
+            repo.refresh()
+            if (backup.restore(quiet = true) != null) onChatsRestored()
         }
     }
 
