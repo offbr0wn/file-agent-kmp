@@ -4,6 +4,7 @@ import dev.fileagent.agent.BIN_FOLDER
 import dev.fileagent.agent.ExecutionResult
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.isRename
+import dev.fileagent.desktop.ai.LocalAiException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.UnknownHostException
@@ -53,6 +54,11 @@ object ChatNotes {
     fun error(cause: Throwable): String = when (cause) {
         is UnknownHostException, is ConnectException, is NoRouteToHostException ->
             "File Agent couldn’t reach the AI. Check your internet and try again."
+        is LocalAiException -> if (cause.started) {
+            "The AI on this computer got mixed up. Send your message again, or start a new chat."
+        } else {
+            "The AI on this computer couldn’t start. It needs about 6 GB of free memory. Close some apps and try again, or pick another AI."
+        }
         else -> cause.message ?: cause.toString()
     }
 

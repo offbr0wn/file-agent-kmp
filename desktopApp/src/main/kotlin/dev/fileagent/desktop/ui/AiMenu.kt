@@ -66,6 +66,10 @@ fun AiMenu(state: AiState, left: Int, free: Boolean, onIntent: (AiIntent) -> Uni
             state.provider.ownKey,
         ) { pick(AiIntent.UseOwnKey) }
         Hairline()
+        if (state.localFits) {
+            ThisComputerRow(state) { pick(AiIntent.UseComputer) }
+            Hairline()
+        }
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button) {
                 pick(AiIntent.OpenSettings)

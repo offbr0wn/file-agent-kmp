@@ -146,7 +146,7 @@ class ChatViewModelTest {
             onPlacesChosen = memory::choosePlaces,
         )
         val key = KeyLock.newKey()
-        val ai = AiRepository(SavedAiSettings(HttpClient(OkHttp), saved, KeyLock { key }))
+        val ai = AiRepository(SavedAiSettings(HttpClient(OkHttp), saved, KeyLock { key }) { false })
         val files = DiskChatFiles(places, File(tmp.root, "pictures"))
         val vm = runBlocking(window) {
             ChatViewModel(runner, files, places.places, history, ai, account, Dispatchers.IO).also {

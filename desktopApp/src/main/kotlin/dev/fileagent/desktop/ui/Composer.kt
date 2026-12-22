@@ -53,6 +53,7 @@ import dev.fileagent.desktop.res.Res
 import dev.fileagent.desktop.res.add_picture
 import dev.fileagent.desktop.res.ask_about_these
 import dev.fileagent.desktop.res.change_the_plan
+import dev.fileagent.desktop.res.computer
 import dev.fileagent.desktop.res.folders_for_chat
 import dev.fileagent.desktop.res.n_left
 import dev.fileagent.desktop.res.picture_problem
@@ -190,8 +191,12 @@ private fun FoldersChip(state: ChatState, onIntent: (ChatIntent) -> Unit) {
 @Composable
 private fun AiChip(state: ChatState, open: Boolean, onClick: () -> Unit) {
     val hosted = state.provider == Provider.Hosted
-    val label = if (hosted) stringResource(Res.string.n_left, state.messagesLeft) else state.provider.label
-    Chip(if (hosted) Icons.Logo else Icons.Key, label, stringResource(Res.string.who_answers_here), open, own = hosted, onClick)
+    val (icon, label) = when (state.provider) {
+        Provider.Hosted -> Icons.Logo to stringResource(Res.string.n_left, state.messagesLeft)
+        Provider.Local -> Icons.Desktop to stringResource(Res.string.computer)
+        else -> Icons.Key to state.provider.label
+    }
+    Chip(icon, label, stringResource(Res.string.who_answers_here), open, own = hosted, onClick)
 }
 
 /** A picture waiting to be sent. */

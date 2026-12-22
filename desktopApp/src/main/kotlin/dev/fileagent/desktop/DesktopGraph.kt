@@ -18,8 +18,10 @@ import dev.fileagent.app.data.HistoryUndo
 import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.desktop.account.AccountViewModel
 import dev.fileagent.desktop.ai.AiViewModel
-import dev.fileagent.desktop.ai.NoLocalAi
+import dev.fileagent.desktop.ai.DownloadedModel
+import dev.fileagent.desktop.ai.LocalLlm
 import dev.fileagent.desktop.ai.SavedAiSettings
+import dev.fileagent.desktop.ai.SmallAiPaths
 import dev.fileagent.desktop.chat.ChatMemory
 import dev.fileagent.desktop.chat.ChatNotes
 import dev.fileagent.desktop.chat.ChatViewModel
@@ -45,7 +47,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import java.io.File
 
 /** Builds the app's parts once. The window lives as long as the app, so the ViewModels do too. */
-class DesktopGraph(os: HostOs, dataFolder: File = os.dataFolder()) {
+class DesktopGraph(os: HostOs, dataFolder: File = os.dataFolder(), bigFiles: File = os.bigFilesFolder()) {
     private val undoFile = JsonFile(File(dataFolder, "undo.json"), ListSerializer(UndoBatch.serializer()), emptyList())
     private val history = UndoHistory(undoFile::load) { undoFile.save(it.takeLast(UNDO_KEPT)) }
     private val places = PlacesRepository(JsonFile(File(dataFolder, "places.json"), ListSerializer(Place.serializer()), emptyList()))
@@ -62,10 +64,11 @@ class DesktopGraph(os: HostOs, dataFolder: File = os.dataFolder()) {
     private val lock = computerLock(os, dataFolder)
     private val hosted = HostedAccount(http, saved, lock)
     private val account = AccountRepository(HostedAccountApi(hosted))
-    private val aiSettings = SavedAiSettings(http, saved, lock)
+    private val localModel = DownloadedModel(http, File(bigFiles, "ai"), saved, os.runsLocalAi(), Dispatchers.IO)
+    private val aiSettings = SavedAiSettings(http, saved, lock) { localModel.state.value.ready }
     private val ai = AiRepository(aiSettings)
     private val memory = ChatMemory(saved)
-    private val llm = ProviderLlm(http, aiSettings, hosted, NoLocalAi) { model ->
+    private val llm = ProviderLlm(http, aiSettings, hosted, LocalLlm(localModel.file, File(bigFiles, "ai-cache"), saved)) { model ->
         runner.note(ChatNotes.freeModel(model.name))
         ai.sync()
     }
@@ -82,7 +85,7 @@ class DesktopGraph(os: HostOs, dataFolder: File = os.dataFolder()) {
     val placesViewModel = PlacesViewModel(DiskPlacesData(places, KnownFolders(os)), os.asksPerFolder, Dispatchers.IO)
     val filesViewModel = FilesViewModel(DiskFilesData(places), Dispatchers.IO)
     val sortViewModel = SortViewModel(DiskSortData(places), history, Dispatchers.IO)
-    val aiViewModel = AiViewModel(ai, Dispatchers.IO)
+    val aiViewModel = AiViewModel(ai, localModel, Dispatchers.IO)
     val accountViewModel = AccountViewModel(account)
     val chatViewModel = ChatViewModel(
         runner,
@@ -99,9 +102,13 @@ class DesktopGraph(os: HostOs, dataFolder: File = os.dataFolder()) {
         val fs = places.fileSystem(names)
         val pictures = PictureLook(places, names)
         val all = places.places.value
+        // The AI on this computer is a small one: shorter lists and fewer steps suit it better.
+        val small = aiSettings.provider == Provider.Local
         return FileAgent(
-            llm,
+            if (small) SmallAiPaths(llm, names.singleOrNull()) else llm,
             fs,
+            maxSteps = if (small) 24 else 40,
+            maxListing = if (small) 60 else 200,
             memory = { memory.factsFor(names, all.map { it.name }) },
             onRemember = memory::remember,
             media = pictures,
@@ -115,6 +122,7 @@ class DesktopGraph(os: HostOs, dataFolder: File = os.dataFolder()) {
             pictures = pictures,
             junk = SpaceJunkFinder({ FreeSpaceScanner(fs::list, fs::openIn, installerTypes = device.installers) }),
             device = device,
+            small = small,
         )
     }
 

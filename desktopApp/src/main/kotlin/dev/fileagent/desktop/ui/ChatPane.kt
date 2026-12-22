@@ -39,7 +39,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.fileagent.desktop.ai.AiIntent
 import dev.fileagent.desktop.chat.ChatIntent
 import dev.fileagent.desktop.chat.ChatState
 import dev.fileagent.desktop.data.Place
@@ -160,7 +159,7 @@ private fun Conversation(ui: AppUi, moveKeys: String) {
         onChoice = { ui.onChat(ChatIntent.Send(it)) },
     )
     ChatThread(ui.chat, moveKeys, actions, ui.onChat) {
-        OutOfMessages(!ui.chat.free, ui.account, ui.onAccount) { ui.onAi(AiIntent.UseOwnKey) }
+        OutOfMessages(!ui.chat.free, ui.account, ui.ai, ui.onAccount, ui.onAi)
     }
 }
 

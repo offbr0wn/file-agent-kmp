@@ -10,11 +10,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Who answers in the chat, and the person's own keys. */
-class AiViewModel(private val ai: AiRepository, private val io: CoroutineDispatcher) :
-    MviViewModel<AiState, AiIntent, AiEffect>(AiState()) {
+class AiViewModel(private val ai: AiRepository, private val local: LocalModel, private val io: CoroutineDispatcher) :
+    MviViewModel<AiState, AiIntent, AiEffect>(AiState(localFits = local.fits, local = local.state.value)) {
     private val settings = ai.settings
 
     init {
+        // Its file was taken away since last time: something must still answer.
+        if (settings.provider == Provider.Local && !local.state.value.ready) use(Provider.Hosted)
+        viewModelScope.launch {
+            local.state.collect { now ->
+                val arrived = now.ready && current.local.downloading
+                setState { copy(local = now) }
+                if (arrived) useComputer()
+            }
+        }
         viewModelScope.launch {
             ai.active.collect { active -> setState { copy(provider = active.provider, keyOpen = keyOpen || active.provider.ownKey) } }
         }
@@ -26,13 +35,19 @@ class AiViewModel(private val ai: AiRepository, private val io: CoroutineDispatc
             AiIntent.OpenSettings -> setState { copy(settingsOpen = true) }
             AiIntent.CloseSettings -> setState { copy(settingsOpen = false, problem = null) }
             AiIntent.UseFileAgent -> {
-                settings.provider = Provider.Hosted
                 setState { copy(keyOpen = false, problem = null) }
-                ai.sync()
+                use(Provider.Hosted)
             }
             AiIntent.UseOwnKey -> useOwnKey()
             is AiIntent.PickCompany -> pick(intent.provider)
             is AiIntent.SaveKey -> save(intent.key.trim(), intent.address.trim().trimEnd('/'))
+            AiIntent.UseComputer -> if (local.state.value.ready) {
+                useComputer()
+            } else {
+                local.start()
+                setState { copy(settingsOpen = true) }
+            }
+            AiIntent.StopDownload -> viewModelScope.launch { local.stop() }
             AiIntent.GetKey -> current.keyProvider.keySite.takeIf { it.isNotEmpty() }?.let { sendEffect(AiEffect.OpenPage("https://$it")) }
         }
     }
@@ -41,6 +56,11 @@ class AiViewModel(private val ai: AiRepository, private val io: CoroutineDispatc
         val company = current.keyProvider
         setState { copy(keyOpen = true, settingsOpen = settingsOpen || !keySaved) }
         if (current.keySaved) use(company)
+    }
+
+    private fun useComputer() {
+        setState { copy(keyOpen = false, problem = null) }
+        use(Provider.Local)
     }
 
     private fun use(company: Provider) {

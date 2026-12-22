@@ -19,6 +19,21 @@ enum class HostOs {
         Linux -> File(System.getenv("XDG_DATA_HOME")?.let(::File) ?: File(home, ".local/share"), "file-agent")
     }
 
+    /** Where a download of a few GB goes. On Windows the usual folder may be copied between work computers. */
+    fun bigFilesFolder(home: File = File(System.getProperty("user.home"))): File = if (this ==
+        Windows
+    ) {
+        File(System.getenv("LOCALAPPDATA")?.let(::File) ?: File(home, "AppData/Local"), "File Agent")
+    } else {
+        dataFolder(home)
+    }
+
+    /** Google's library for the AI on this computer is made for these. A Mac with an Intel chip is not one of them. */
+    fun runsLocalAi(chip: String = System.getProperty("os.arch").orEmpty()): Boolean = when (this) {
+        Mac -> chip == "aarch64"
+        Windows, Linux -> chip == "amd64" || chip == "x86_64"
+    }
+
     companion object {
         fun of(osName: String): HostOs = when {
             osName.startsWith("Mac", ignoreCase = true) -> Mac

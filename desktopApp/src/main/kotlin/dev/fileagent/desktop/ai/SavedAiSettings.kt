@@ -9,7 +9,12 @@ import dev.fileagent.app.data.SecretLock
 import io.ktor.client.HttpClient
 
 /** The AI choices kept on this computer. Keys are locked, and only ever sent to the AI they belong to. */
-class SavedAiSettings(http: HttpClient, private val saved: SavedValues, private val lock: SecretLock) : AiSettings {
+class SavedAiSettings(
+    http: HttpClient,
+    private val saved: SavedValues,
+    private val lock: SecretLock,
+    private val localReady: () -> Boolean,
+) : AiSettings {
     private val catalog = ModelCatalog(http, saved) { if (it == Provider.Custom) customBaseUrl else it.baseUrl }
 
     override var provider: Provider
@@ -18,7 +23,7 @@ class SavedAiSettings(http: HttpClient, private val saved: SavedValues, private 
 
     override fun keyFor(p: Provider): String = when {
         p == Provider.Hosted -> "hosted"
-        !p.ownKey -> ""
+        p == Provider.Local -> if (localReady()) "local" else ""
         else -> lock.open(saved.get("api_key_${p.name}").orEmpty())
     }
 

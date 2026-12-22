@@ -23,6 +23,8 @@ import dev.fileagent.desktop.account.AccountState
 import dev.fileagent.desktop.account.Paying
 import dev.fileagent.desktop.account.SignIn
 import dev.fileagent.desktop.ai.AiState
+import dev.fileagent.desktop.ai.LocalModelState
+import dev.fileagent.desktop.ai.LocalProblem
 import dev.fileagent.desktop.chat.ChatPlan
 import dev.fileagent.desktop.chat.ChatState
 import dev.fileagent.desktop.chat.HeldQuestion
@@ -206,10 +208,13 @@ class ScreensTest {
         draw("chat-error-mac", chat = home.copy(chatId = "c", title = "Space", items = error, provider = Provider.Claude))
     }
 
-    @Test fun outOfMessages() =
-        draw("chat-out-mac", chat = home.copy(held = HeldQuestion("Which of these photos are blurry?", emptyList()), messagesLeft = 0))
+    @Test fun outOfMessages() = draw(
+        "chat-out-mac",
+        chat = home.copy(held = HeldQuestion("Which of these photos are blurry?", emptyList()), messagesLeft = 0),
+        ai = AiState(localFits = true),
+    )
 
-    @Test fun aiMenu() = draw("ai-menu-mac", press = 1160f to 759f)
+    @Test fun aiMenu() = draw("ai-menu-mac", ai = AiState(localFits = true), press = 1160f to 759f)
 
     @Test fun settings() {
         val account = AccountState(HostedState(signedUp = true, monthlyLeft = 7))
@@ -217,6 +222,14 @@ class ScreensTest {
         val left = home.copy(messagesLeft = 7)
         draw("settings-mac", chat = left, ai = open, account = account)
         draw("settings-windows-dark", HostOs.Windows, dark = true, chat = left, ai = open, account = account)
+        val fits = open.copy(localFits = true)
+        draw("settings-computer-mac", chat = left, ai = fits, account = account)
+        val coming = LocalModelState(downloading = true, done = 1_100_000_000)
+        draw("settings-computer-download-mac", chat = left, ai = fits.copy(local = coming), account = account)
+        val stopped = fits.copy(local = LocalModelState(done = 1_100_000_000, problem = LocalProblem.NoRoom))
+        draw("settings-computer-problem-windows-dark", HostOs.Windows, dark = true, chat = left, ai = stopped, account = account)
+        val here = fits.copy(local = LocalModelState(ready = true), provider = Provider.Local)
+        draw("settings-computer-ready-mac", chat = left.copy(provider = Provider.Local), ai = here, account = account)
         draw("settings-key-mac", chat = left, ai = open.copy(provider = Provider.Claude, keyOpen = true), account = account)
         val pay = account.copy(paying = Paying(Product.Plus, "https://example.com"))
         draw("paying-mac", chat = left, ai = open, account = pay)

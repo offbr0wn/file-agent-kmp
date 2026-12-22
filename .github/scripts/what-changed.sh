@@ -17,7 +17,7 @@ other() { grep -qvE "$1" <<< "$FILES"; } # some file doesn't match
 say() { local name=$1; shift; if "$@"; then echo "$name=true"; else echo "$name=false"; fi; }
 
 NOT_CODE='^(server/|website/|docs/|.*\.md$|\.github/workflows/deploy-website\.yml$)'
-DESKTOP_ONLY='desktopApp/|shared/src/desktop(Main|Test)/|\.github/workflows/(mac-app|windows-app|desktop-apps)\.yml$|\.github/scripts/release-desktop\.sh$'
+DESKTOP_ONLY='desktopApp/|shared/src/desktop(Main|Test)/|\.github/workflows/(mac-app|windows-app|local-ai|desktop-apps)\.yml$|\.github/scripts/release-desktop\.sh$'
 # These run the project, but aren't part of any app.
 PIPELINE='\.github/workflows/(pr-checks|ci-doctor|tidy-branch|deploy-server)\.yml$|\.github/scripts/what-changed\.sh$'
 COMPUTER='shared/src/(commonMain|jvmSharedMain|desktopMain)/|(shared/)?build\.gradle\.kts$|settings\.gradle\.kts$|gradle/|gradle\.properties$|\.github/scripts/release-desktop\.sh$'

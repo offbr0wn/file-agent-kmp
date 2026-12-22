@@ -11,6 +11,8 @@ import dev.fileagent.app.account.Product
 import dev.fileagent.desktop.account.AccountIntent
 import dev.fileagent.desktop.account.AccountState
 import dev.fileagent.desktop.account.FREE_MESSAGES
+import dev.fileagent.desktop.ai.AiIntent
+import dev.fileagent.desktop.ai.AiState
 import dev.fileagent.desktop.res.Res
 import dev.fileagent.desktop.res.get_plus_price
 import dev.fileagent.desktop.res.n_free_messages
@@ -27,7 +29,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Shown under the question when File Agent AI has no messages left: every way to get an answer. */
 @Composable
-fun OutOfMessages(plus: Boolean, account: AccountState, onAccount: (AccountIntent) -> Unit, onOwnKey: () -> Unit) {
+fun OutOfMessages(plus: Boolean, account: AccountState, ai: AiState, onAccount: (AccountIntent) -> Unit, onAi: (AiIntent) -> Unit) {
     val c = Desk.colors
     CardBox {
         Column(Modifier.padding(16.dp, 16.dp, 16.dp, 14.dp)) {
@@ -58,6 +60,7 @@ fun OutOfMessages(plus: Boolean, account: AccountState, onAccount: (AccountInten
         WayRow(Icons.Plus, stringResource(Res.string.top_up_once), stringResource(Res.string.top_up_gives)) {
             onAccount(AccountIntent.Buy(Product.TopUp))
         }
-        WayRow(Icons.Key, stringResource(Res.string.use_own_key), stringResource(Res.string.own_key_sub), onOwnKey)
+        WayRow(Icons.Key, stringResource(Res.string.use_own_key), stringResource(Res.string.own_key_sub)) { onAi(AiIntent.UseOwnKey) }
+        if (ai.localFits) UseThisComputer(ai.local) { onAi(AiIntent.UseComputer) }
     }
 }

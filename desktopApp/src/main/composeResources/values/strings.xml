@@ -153,6 +153,18 @@
     <string name="own_key">Your own key</string>
     <string name="own_key_sub">Claude, OpenAI, Gemini. You pay them.</string>
     <string name="keys_plan">Keys, plan and top-ups</string>
+    <string name="on_this_computer">On this computer</string>
+    <!-- In the small button under the message box, where there is room for one word. -->
+    <string name="computer">Computer</string>
+    <string name="this_computer">This computer</string>
+    <string name="works_offline">Free and private. Works offline.</string>
+    <string name="gb_download">%1$s GB download</string>
+    <string name="downloading_part">Downloading %1$d%</string>
+    <string name="gb_of_gb">%1$s of %2$s GB</string>
+    <string name="answers_until_ready">%1$s answers until this is ready.</string>
+    <string name="computer_needs">Needs about 6 GB of memory. Your files and questions never leave this computer.</string>
+    <string name="computer_no_room">There isn’t enough room. It needs %1$s GB free.</string>
+    <string name="computer_stopped">The download stopped. Check your internet, then try again. It goes on from where it was.</string>
 
     <!-- Out of messages -->
     <string name="used_your">You’ve used your</string>
@@ -164,6 +176,9 @@
     <string name="top_up_once">Top up once</string>
     <string name="top_up_gives">500 messages for £2.99. Never run out.</string>
     <string name="use_own_key">Use your own key</string>
+    <string name="use_this_computer">Use the AI on this computer</string>
+    <string name="free_and_private">Free and private.</string>
+    <string name="free_and_private_size">Free and private. %1$s GB download.</string>
 
     <!-- Settings -->
     <string name="ai_and_plan">AI and plan</string>
