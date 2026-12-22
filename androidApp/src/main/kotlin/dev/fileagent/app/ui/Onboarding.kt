@@ -230,7 +230,7 @@ internal fun BoldAccess(granted: Boolean, onGrant: () -> Unit, onBack: (() -> Un
             stringResource(R.string.welcome_allow_file_access)
         },
         onButton = onGrant, step = step, onBack = onBack,
-        note = stringResource(R.string.welcome_your_files_never_leave_your),
+        note = stringResource(R.string.welcome_only_sees_folders_you_pick),
         panel = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(
