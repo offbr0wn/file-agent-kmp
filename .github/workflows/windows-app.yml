@@ -1,15 +1,14 @@
-# The Windows app's own pipeline: builds the .exe and releases it.
-# It tests nothing: the app's code is tested on Linux before a change is merged ("Desktop code tests" in pr-checks.yml).
+# The Windows app's own pipeline: tests it on a real Windows PC, builds the .exe, opens the finished app and takes a picture of it.
 #
+# On a pull request, download the result from the run's page, under "Artifacts".
 # On main it becomes a GitHub release (windows-<n>). It is separate from the Android app's (build-<n>) and never the
 # repository's "latest" one, which is where the Android app looks for its updates: see release-desktop.sh.
 name: Windows app
 
 on:
-  # Merges made by pr-checks.yml don't count as a push: it starts this workflow itself.
-  push:
+  pull_request:
     branches: [main]
-    paths:
+    paths: &paths
       - 'desktopApp/src/**'
       - 'desktopApp/build.gradle.kts'
       - 'desktopApp/icons/icon.ico'
@@ -20,12 +19,18 @@ on:
       - 'gradle/**'
       - '*.gradle.kts'
       - 'gradle.properties'
+      - '.github/workflows/windows-app.yml'
       - '.github/scripts/release-desktop.sh'
+  # Merges made by pr-checks.yml don't count as a push: it starts this workflow itself.
+  push:
+    branches: [main]
+    paths: *paths
   workflow_dispatch:
 
 concurrency:
-  group: windows-app-${{ github.ref_name }}
-  cancel-in-progress: false
+  group: windows-app-${{ github.head_ref || github.ref_name }}
+  # A release keeps its place in the line: Macs at GitHub can take a long time to get.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -52,17 +57,39 @@ jobs:
             17
       - uses: gradle/actions/setup-gradle@v5
       - run: chmod +x gradlew
+      - name: Test
+        run: .github/scripts/gradle-retry.sh :shared:desktopTest :desktopApp:test --continue
       - name: Build
         run: |
           .github/scripts/gradle-retry.sh :desktopApp:packageExe
           cp desktopApp/build/compose/binaries/main/exe/*.exe FileAgent-Windows.exe
+      - name: Open it
+        shell: pwsh
+        run: |
+          $app = Start-Process "desktopApp/build/compose/binaries/main/app/File Agent/File Agent.exe" -PassThru
+          Start-Sleep 20
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          New-Item -ItemType Directory -Force pictures | Out-Null
+          $p.Save("$PWD/pictures/app.png")
+          if ($app.HasExited) { Write-Output "::error::The app closed by itself"; exit 1 }
       - uses: actions/upload-artifact@v5
         with: { name: FileAgent-Windows, path: FileAgent-Windows.exe, if-no-files-found: error }
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: pictures
+          path: |
+            pictures/
+            desktopApp/build/screens/
+            **/build/reports/tests/**
 
   release:
     name: Release
     needs: build
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

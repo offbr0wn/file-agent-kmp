@@ -103,9 +103,9 @@ jobs:
           name: test-reports
           path: '**/build/reports/tests/**'
 
-  # The Mac and Windows app's code, on Linux. Nothing is tested on a Mac or a Windows PC.
+  # The same tests run again on a real Mac and a real Windows PC, in mac-app.yml and windows-app.yml.
   desktop-tests:
-    name: Desktop code tests
+    name: Mac and Windows tests
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
     runs-on: ubuntu-latest
