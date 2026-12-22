@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -216,6 +217,7 @@ fun AgentScreen(
                         decorFitsSystemWindows = false,
                     ),
                 ) {
+                    SystemBarIcons(dark = c.page.luminance() > 0.5f)
                     FitTextSize {
                         Box(Modifier.fillMaxSize().background(c.page), contentAlignment = Alignment.TopCenter) {
                             Box(Modifier.widthIn(max = SuiSpace.content).fillMaxSize()) { SignInPage(account, reason) }
