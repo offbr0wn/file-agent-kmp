@@ -48,7 +48,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: 17 }
+        # 25 builds and runs this app: the AI on the computer needs it. 17 is for the parts shared with Android.
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            17
       - uses: gradle/actions/setup-gradle@v5
       - run: chmod +x gradlew
       - name: Test

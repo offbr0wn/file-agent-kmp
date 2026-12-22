@@ -100,7 +100,10 @@ fun SettingsPane(
                 Modifier.widthIn(max = 632.dp).padding(28.dp, 8.dp, 28.dp, 24.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                Section(stringResource(Res.string.who_answers)) { WhoAnswers(ai, onAi) }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Section(stringResource(Res.string.who_answers)) { WhoAnswers(ai, onAi) }
+                    ThisComputerNote(ai)
+                }
                 Section(stringResource(Res.string.your_messages)) { YourMessages(account, onAccount) }
             }
         }
@@ -133,6 +136,10 @@ private fun WhoAnswers(state: AiState, onIntent: (AiIntent) -> Unit) {
         onIntent(AiIntent.UseOwnKey)
     }
     if (state.keyOpen) OwnKey(state, onIntent)
+    if (state.localFits) {
+        Hairline()
+        ThisComputerSetting(state, onIntent)
+    }
 }
 
 /** The companies with a button of their own. The rest are under Other. */

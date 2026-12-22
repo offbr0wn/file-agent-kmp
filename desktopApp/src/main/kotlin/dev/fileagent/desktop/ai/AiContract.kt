@@ -30,6 +30,9 @@ data class AiState(
     val address: String = "",
     val saving: Boolean = false,
     val problem: KeyProblem? = null,
+    /** The free AI on this computer. Not shown where it can't run. */
+    val localFits: Boolean = false,
+    val local: LocalModelState = LocalModelState(),
 )
 
 sealed interface AiIntent {
@@ -44,6 +47,10 @@ sealed interface AiIntent {
     /** [address] is only for an AI that isn't in the list. */
     data class SaveKey(val key: String, val address: String = "") : AiIntent
     data object GetKey : AiIntent
+
+    /** Uses the AI on this computer, or starts its download and opens Settings to show it. */
+    data object UseComputer : AiIntent
+    data object StopDownload : AiIntent
 }
 
 sealed interface AiEffect {

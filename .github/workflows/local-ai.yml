@@ -1,0 +1,50 @@
+# Tries the free AI that runs on the person's own computer, for real: downloads it (2.6 GB) and asks it to move a file.
+# Only when that part of the Mac and Windows app changes. A pull request can merge without it.
+name: AI on the computer
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'desktopApp/src/main/kotlin/dev/fileagent/desktop/ai/Local*'
+      - 'desktopApp/src/test/kotlin/dev/fileagent/desktop/ai/RealLocalAiTest.kt'
+      - 'desktopApp/build.gradle.kts'
+      - '.github/workflows/local-ai.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: local-ai-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ask:
+    name: Ask it (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest }
+          - { name: Mac, os: macos-15 }
+          - { name: Linux, os: ubuntu-latest }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            17
+      - uses: gradle/actions/setup-gradle@v5
+      - run: chmod +x gradlew
+      - name: Ask it to move a file
+        env:
+          TRY_LOCAL_AI: ${{ github.workspace }}/local-ai
+        run: .github/scripts/gradle-retry.sh :desktopApp:test --tests '*RealLocalAiTest' --info

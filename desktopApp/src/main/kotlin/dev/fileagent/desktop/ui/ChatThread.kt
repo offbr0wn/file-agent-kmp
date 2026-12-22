@@ -232,7 +232,7 @@ private fun Note(item: ChatItem, canUndo: Boolean, undoing: Boolean, onIntent: (
 /** Why there is no answer, in plain words where the AI's own are not. */
 @Composable
 private fun Problem(text: String, provider: Provider, canRetry: Boolean, onRetry: () -> Unit) {
-    val name = provider.label
+    val name = aiName(provider)
     val error = remember(text, provider) { ChatErrors.read(text, provider.ownKey) }
     val wait = error.retryMinutes?.let {
         val hours = (it + 30) / 60

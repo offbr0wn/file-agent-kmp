@@ -6,6 +6,7 @@ import dev.fileagent.app.ai.AiSettings
 import dev.fileagent.app.ai.ModelInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -47,7 +48,20 @@ class AiViewModelTest {
         }
     }
 
+    private class FakeLocal : LocalModel {
+        override var fits = true
+        override val state = MutableStateFlow(LocalModelState())
+        override fun start() {
+            state.value = LocalModelState(downloading = true)
+        }
+
+        override suspend fun stop() {
+            state.value = LocalModelState()
+        }
+    }
+
     private val settings = FakeSettings()
+    private val local = FakeLocal()
     private val repository by lazy { AiRepository(settings) }
     private val main = StandardTestDispatcher()
 
@@ -55,7 +69,7 @@ class AiViewModelTest {
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.model() = AiViewModel(repository, main).also { advanceUntilIdle() }
+    private fun TestScope.model() = AiViewModel(repository, local, main).also { advanceUntilIdle() }
 
     private fun TestScope.send(vm: AiViewModel, vararg intents: AiIntent) = intents.forEach {
         vm.onIntent(it)
@@ -152,6 +166,42 @@ class AiViewModelTest {
         send(vm, AiIntent.UseFileAgent)
         assertEquals(Provider.Hosted, vm.state.value.provider)
         assertFalse(vm.state.value.keyOpen)
+    }
+
+    @Test
+    fun theAiOnThisComputerAnswersOnceItIsHere() = runTest(main) {
+        val vm = model()
+        send(vm, AiIntent.UseComputer)
+        assertTrue("the download can be followed there", vm.state.value.settingsOpen)
+        assertTrue(vm.state.value.local.downloading)
+        assertEquals("another answers until then", Provider.Hosted, repository.active.value.provider)
+
+        local.state.value = LocalModelState(ready = true)
+        advanceUntilIdle()
+        assertEquals(Provider.Local, repository.active.value.provider)
+
+        send(vm, AiIntent.CloseSettings, AiIntent.UseFileAgent, AiIntent.UseComputer)
+        assertEquals("no need to wait again", Provider.Local, vm.state.value.provider)
+        assertFalse(vm.state.value.settingsOpen)
+    }
+
+    @Test
+    fun aStoppedDownloadChangesNothing() = runTest(main) {
+        val vm = model()
+        send(vm, AiIntent.UseComputer, AiIntent.StopDownload)
+        assertEquals(LocalModelState(), vm.state.value.local)
+        assertEquals(Provider.Hosted, repository.active.value.provider)
+    }
+
+    @Test
+    fun fileAgentAnswersWhenTheFileOnThisComputerIsGone() = runTest(main) {
+        settings.provider = Provider.Local
+        assertEquals(Provider.Hosted, model().state.value.provider)
+
+        settings.provider = Provider.Local
+        local.state.value = LocalModelState(ready = true)
+        repository.sync()
+        assertEquals(Provider.Local, model().state.value.provider)
     }
 
     @Test
