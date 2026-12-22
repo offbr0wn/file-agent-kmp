@@ -20,6 +20,7 @@ import dev.fileagent.desktop.account.AccountViewModel
 import dev.fileagent.desktop.ai.AiViewModel
 import dev.fileagent.desktop.ai.DownloadedModel
 import dev.fileagent.desktop.ai.LocalLlm
+import dev.fileagent.desktop.ai.OneFolderLlm
 import dev.fileagent.desktop.ai.SavedAiSettings
 import dev.fileagent.desktop.chat.ChatMemory
 import dev.fileagent.desktop.chat.ChatNotes
@@ -104,7 +105,7 @@ class DesktopGraph(os: HostOs, dataFolder: File = os.dataFolder(), bigFiles: Fil
         // The AI on this computer is a small one: shorter lists and fewer steps suit it better.
         val small = aiSettings.provider == Provider.Local
         return FileAgent(
-            llm,
+            if (small && names.size == 1) OneFolderLlm(llm, names.single()) else llm,
             fs,
             maxSteps = if (small) 24 else 40,
             maxListing = if (small) 60 else 200,

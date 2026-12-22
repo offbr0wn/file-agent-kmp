@@ -26,7 +26,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Downloads the real AI and asks it to move a file. It is 2.6 GB, so it only runs where TRY_LOCAL_AI
+ * Downloads the real AI and asks it to move a file. It is 2.5 GB, so it only runs where TRY_LOCAL_AI
  * names a folder to keep it in: see .github/workflows/local-ai.yml.
  */
 class RealLocalAiTest {
@@ -58,9 +58,10 @@ class RealLocalAiTest {
         val places = PlacesRepository(JsonFile(File(tmp.root, "places.json"), ListSerializer(Place.serializer()), emptyList()))
         places.save(listOf(Place("Downloads", downloads.path, PlaceKind.Downloads)))
         val llm = LocalLlm(model.file, tmp.newFolder("cache"), saved)
-        val agent = FileAgent(llm, places.fileSystem(), maxSteps = 24, maxListing = 60, small = true)
+        val agent = FileAgent(OneFolderLlm(llm, "Downloads"), places.fileSystem(), maxSteps = 24, maxListing = 60, small = true)
         val asked = System.currentTimeMillis()
-        val plan = runBlocking { agent.run(agent.newSession("Move contract.pdf from Downloads into a new folder called Invoices")) {} }
+        val plan =
+            runBlocking { agent.run(agent.newSession("Move contract.pdf from Downloads into a new folder called Invoices"), ::println) }
         println("Answered in ${seconds(asked)} s, on the graphics chip: ${saved.get("local_graphics_bad") == null}")
         println("It said: ${plan.summary}\nIt planned: ${plan.actions}")
         val move = plan.actions.filterIsInstance<PlannedAction.Move>().single()

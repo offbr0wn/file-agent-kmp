@@ -1,4 +1,4 @@
-# Tries the free AI that runs on the person's own computer, for real: downloads it (2.6 GB) and asks it to move a file.
+# Tries the free AI that runs on the person's own computer, for real: downloads it (2.5 GB) and asks it to move a file.
 # Only when that part of the Mac and Windows app changes. A pull request can merge without it.
 name: AI on the computer
 

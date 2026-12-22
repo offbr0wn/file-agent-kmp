@@ -43,7 +43,7 @@ data class LocalModelState(
     val percent: Int get() = (part * 100).toInt()
 
     companion object {
-        private const val USUAL_SIZE = 2_588_000_000
+        private const val USUAL_SIZE = 2_481_831_936
 
         /** Room to leave free: the AI also keeps a few hundred MB of prepared files. */
         const val SPARE = 1_000_000_000L
@@ -63,7 +63,7 @@ interface LocalModel {
 }
 
 /**
- * Downloads Google's Gemma once, about 2.6 GB. It carries on where it was after a lost connection,
+ * Downloads Google's Gemma once, about 2.5 GB. It carries on where it was after a lost connection,
  * and after the app was closed.
  */
 class DownloadedModel(
