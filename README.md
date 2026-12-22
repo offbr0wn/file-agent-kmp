@@ -21,7 +21,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/github/v/release/offbr0wn/file-agent-kmp?label=latest%20build&color=FF8A4C" alt="Latest build">
-  <img src="https://img.shields.io/badge/Android-11%2B-3EE089" alt="Android 11 or newer">
+  <img src="https://img.shields.io/badge/Android-10%2B-3EE089" alt="Android 10 or newer">
   <img src="https://img.shields.io/badge/Kotlin-Multiplatform-7F52FF" alt="Kotlin Multiplatform">
 </p>
 
@@ -51,7 +51,7 @@
 
 ## Install
 
-1. On your Android phone (Android 11 or newer), tap **[Download the APK](https://github.com/offbr0wn/file-agent-kmp/releases/latest/download/FileAgent.apk)**.
+1. On your Android phone (Android 10 or newer), tap **[Download the APK](https://github.com/offbr0wn/file-agent-kmp/releases/latest/download/FileAgent.apk)**.
 2. Open the file. If Android asks, allow installs from your browser.
 3. Open File Agent and follow the short welcome guide.
 

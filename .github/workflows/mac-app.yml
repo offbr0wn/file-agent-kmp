@@ -2,7 +2,7 @@
 #
 # On a pull request, download the result from the run's page, under "Artifacts".
 # On main it becomes a GitHub release (mac-<n>). It is separate from the Android app's (build-<n>) and never the
-# repository's "latest" one, which is where the Android app looks for its updates: see release-desktop.sh.
+# repository's "latest" one, which is where the Android app looks for its updates: see release.sh.
 name: Mac app
 
 on:
@@ -20,7 +20,6 @@ on:
       - '*.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/mac-app.yml'
-      - '.github/scripts/release-desktop.sh'
   # Merges made by pr-checks.yml don't count as a push: it starts this workflow itself.
   push:
     branches: [main]
@@ -109,7 +108,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-        run: .github/scripts/release-desktop.sh mac "$DESKTOP_BUILD" /tmp/apps
+        run: .github/scripts/release.sh publish mac "$DESKTOP_BUILD" /tmp/apps
 
   # GitHub had no Mac: start over, up to 6 times. A real failure (a broken test or build) is left for a person to see.
   again:
