@@ -10,7 +10,7 @@ Tell it what to tidy, like "move last year's videos to my NAS". It shows you a p
 
 <b>Your privacy</b>
 • Chats are saved on your phone
-• Your files never leave your phone or NAS
+• File Agent only sees the folders you pick
 • A cloud AI only sees file names and any picture you ask about
 • The on-phone AI sends nothing at all
 • Keys and passwords are encrypted on the device

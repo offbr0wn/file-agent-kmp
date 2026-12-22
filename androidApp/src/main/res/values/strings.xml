@@ -511,7 +511,7 @@
     <string name="welcome_one_tap_to_let_file">One tap to let File Agent see your files. You stay in charge of every move.</string>
     <string name="welcome_next">Next</string>
     <string name="welcome_allow_file_access">Allow file access</string>
-    <string name="welcome_your_files_never_leave_your">Your files never leave your phone.</string>
+    <string name="welcome_only_sees_folders_you_pick">File Agent only sees the folders you pick.</string>
     <string name="welcome_allow_access">Allow access</string>
     <string name="welcome_ask_me_to_tidy">Ask me to tidy</string>
     <string name="welcome_approve_the_plan">Approve the plan</string>
