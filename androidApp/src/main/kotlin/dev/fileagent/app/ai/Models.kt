@@ -123,7 +123,10 @@ class ModelCatalog(
                 }
             }
             if (!res.status.isSuccess()) return@runCatching null
-            val data = JSONObject(res.bodyAsText()).optJSONArray("data") ?: return@runCatching null
+            val text = res.bodyAsText()
+            // Most servers answer {"data": [...]}; some (Together) send the bare list.
+            val data = (if (text.trimStart().startsWith("[")) JSONArray(text) else JSONObject(text).optJSONArray("data"))
+                ?: return@runCatching null
             val objects = (0 until data.length()).map { data.getJSONObject(it) }
                 // Newest first, where the provider says when each model came out.
                 .sortedByDescending { it.optLong("created", 0L) }
@@ -160,7 +163,7 @@ class ModelCatalog(
             }
             Provider.OpenAI -> {
                 val chat = id.startsWith("gpt-") || Regex("^o\\d").containsMatchIn(id)
-                if (!chat || NOT_CHAT.containsMatchIn(id) || DATED.containsMatchIn(id)) return null
+                if (!chat || "instruct" in id || NOT_CHAT.containsMatchIn(id) || DATED.containsMatchIn(id)) return null
                 ModelInfo(id, prettyModelName(id).replace("Gpt", "GPT"), null)
             }
             Provider.Gemini -> {
@@ -195,9 +198,12 @@ class ModelCatalog(
     }
 
     private companion object {
-        /** Models that can't chat with tools: speech, pictures out, search, embeddings and safety filters. */
+        /**
+         * Models that can't chat with tools: speech, pictures out, search, embeddings and safety filters.
+         * Not "instruct": only OpenAI's old one can't chat. Elsewhere it marks the chat models (Llama 3.3 70B Instruct).
+         */
         val NOT_CHAT = Regex(
-            "embed|audio|realtime|tts|transcribe|whisper|image|imagen|imagine|video|veo|search|instruct|moderation|" +
+            "embed|audio|realtime|tts|transcribe|whisper|image|imagen|imagine|video|veo|search|moderation|" +
                 "codex|deep-research|guard|orpheus|playai|aqa|live|robotics|computer-use|ocr",
             RegexOption.IGNORE_CASE,
         )
