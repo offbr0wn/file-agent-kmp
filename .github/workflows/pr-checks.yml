@@ -2,11 +2,13 @@
 # This runs the checks, and when they all pass it merges the PR into main by itself.
 #
 #   Code style  -> ktlint, no errors allowed
-#   Unit tests  -> shared logic, the app, and the Mac and Windows app
+#   Tests       -> the shared code with the Android app, and with the Mac and Windows app
 #   Snapshots   -> screenshots must match the approved pictures in androidApp/src/test/snapshots
 #   Compile     -> both app versions (GitHub and Play) build
 #   Release run -> the shrunk (R8) Play release starts on an emulator without crashing
 #   Server      -> only when server/ changed: the code parses, database changes apply
+#
+# Only what a change touches is checked and released: see .github/scripts/what-changed.sh.
 #
 # Main is protected: "All checks passed" must be green before anything can merge.
 # To stop a PR merging by itself, mark it as a draft or add the "no-merge" label.
@@ -38,8 +40,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      app: ${{ steps.diff.outputs.app }}
+      lint: ${{ steps.diff.outputs.lint }}
       phone: ${{ steps.diff.outputs.phone }}
+      desktop: ${{ steps.diff.outputs.desktop }}
+      android: ${{ steps.diff.outputs.android }}
+      mac: ${{ steps.diff.outputs.mac }}
+      windows: ${{ steps.diff.outputs.windows }}
       server: ${{ steps.diff.outputs.server }}
       website: ${{ steps.diff.outputs.website }}
     steps:
@@ -49,22 +55,13 @@ jobs:
       - id: diff
         run: |
           git fetch -q origin main
-          FILES=$(git diff --name-only origin/main...HEAD)
-          echo "Changed files:"; echo "$FILES"
-          app=false; phone=false; server=false; website=false
-          # The app checks run unless only text, pictures, the server or the website changed.
-          if echo "$FILES" | grep -qvE '^(server/|website/|docs/|.*\.md$|\.github/workflows/deploy-website\.yml$)'; then app=true; fi
-          # A change to only the Mac and Windows app is checked, but doesn't send a new phone release.
-          if echo "$FILES" | grep -qvE '^(desktopApp/|server/|website/|docs/|.*\.md$|\.github/workflows/(deploy-website|desktop-apps)\.yml$)'; then phone=true; fi
-          if echo "$FILES" | grep -qE '^(website/|\.github/workflows/deploy-website\.yml$)'; then website=true; fi
-          if echo "$FILES" | grep -qE '^(server/|\.github/workflows/(deploy-server|pr-checks)\.yml)'; then server=true; fi
-          echo "app=$app" >> "$GITHUB_OUTPUT"; echo "phone=$phone" >> "$GITHUB_OUTPUT"; echo "server=$server" >> "$GITHUB_OUTPUT"; echo "website=$website" >> "$GITHUB_OUTPUT"
-          echo "App checks: $app, phone release: $phone, server checks: $server"
+          git diff --name-only origin/main...HEAD | tee /tmp/files
+          .github/scripts/what-changed.sh < /tmp/files | tee -a "$GITHUB_OUTPUT"
 
   lint:
     name: Code style (ktlint)
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.lint == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -85,9 +82,9 @@ jobs:
           path: '**/build/reports/ktlint/**'
 
   unit-tests:
-    name: Unit tests
+    name: Android tests
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.phone == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -99,17 +96,38 @@ jobs:
       # so it is fetched with retries and kept in the Gradle cache above.
       - run: chmod +x gradlew
       - name: Run unit tests
-        run: .github/scripts/gradle-retry.sh :shared:testAndroidHostTest :androidApp:testGithubDebugUnitTest :shared:desktopTest :desktopApp:test --continue
+        run: .github/scripts/gradle-retry.sh :shared:testAndroidHostTest :androidApp:testGithubDebugUnitTest --continue
       - uses: actions/upload-artifact@v5
         if: failure()
         with:
           name: test-reports
           path: '**/build/reports/tests/**'
 
+  # The same tests run again on a real Mac and a real Windows PC, in mac-app.yml and windows-app.yml.
+  desktop-tests:
+    name: Mac and Windows tests
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: chmod +x gradlew
+      - name: Run the tests
+        run: .github/scripts/gradle-retry.sh :shared:desktopTest :desktopApp:test --continue
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: desktop-test-reports
+          path: '**/build/reports/tests/**'
+
   snapshots:
     name: Snapshot tests
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.phone == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -137,7 +155,7 @@ jobs:
   compile:
     name: Compile (GitHub + Play)
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.phone == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -178,7 +196,7 @@ jobs:
   release-smoke:
     name: Release build starts (R8)
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.phone == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -211,7 +229,7 @@ jobs:
   # The one check main requires. Skipped checks (nothing to check) count as passed.
   all-checks:
     name: All checks passed
-    needs: [changes, lint, unit-tests, snapshots, compile, release-smoke, server]
+    needs: [changes, lint, unit-tests, desktop-tests, snapshots, compile, release-smoke, server]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -263,9 +281,16 @@ jobs:
 
       # A merge made by this workflow's token doesn't start other workflows,
       # so start the release and the server deploy here.
-      - name: Release the app
-        if: steps.pr.outputs.go == 'true' && needs.changes.outputs.phone == 'true'
+      # Each app has its own pipeline, so one that fails or waits never holds up the others.
+      - name: Release the Android app
+        if: steps.pr.outputs.go == 'true' && needs.changes.outputs.android == 'true'
         run: gh workflow run build-apk.yml --repo "$REPO" --ref main
+      - name: Release the Mac app
+        if: steps.pr.outputs.go == 'true' && needs.changes.outputs.mac == 'true'
+        run: gh workflow run mac-app.yml --repo "$REPO" --ref main
+      - name: Release the Windows app
+        if: steps.pr.outputs.go == 'true' && needs.changes.outputs.windows == 'true'
+        run: gh workflow run windows-app.yml --repo "$REPO" --ref main
       - name: Deploy the server
         if: steps.pr.outputs.go == 'true' && needs.changes.outputs.server == 'true'
         run: gh workflow run deploy-server.yml --repo "$REPO" --ref main

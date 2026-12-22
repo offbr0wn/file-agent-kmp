@@ -13,6 +13,10 @@
   <a href="https://github.com/offbr0wn/file-agent-kmp/releases/latest/download/FileAgent.apk"><b>⬇️ Download the APK</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/offbr0wn/file-agent-kmp/releases/latest">Latest release</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/offbr0wn/file-agent-kmp/releases?q=%22for+Mac%22">Mac</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/offbr0wn/file-agent-kmp/releases?q=%22for+Windows%22">Windows</a>
 </p>
 
 <p align="center">
@@ -52,6 +56,8 @@
 3. Open File Agent and follow the short welcome guide.
 
 After that, updates arrive inside the app.
+
+**Mac and Windows:** pick the newest [Mac release](https://github.com/offbr0wn/file-agent-kmp/releases?q=%22for+Mac%22) or [Windows release](https://github.com/offbr0wn/file-agent-kmp/releases?q=%22for+Windows%22). Each one says which file to download and how to open it the first time.
 
 ## The AI part is optional
 

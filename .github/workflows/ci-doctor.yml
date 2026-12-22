@@ -2,7 +2,7 @@
 #   1. cancels runs stuck in "queued" for over 20 minutes and starts them again
 #   2. starts the PR checks for any open PR whose latest commit has none
 #      (GitHub sometimes drops the event for a new PR or a push)
-#   3. starts the release / server deploy if main's latest commit has none
+#   3. starts the Android, Mac or Windows release, or the server deploy, if main's latest commit has none
 #   4. re-runs the PR checks for any PR labelled "rerun-checks", then removes the label
 #
 # To re-run a PR's checks by hand: add the "rerun-checks" label to the PR (picked up
@@ -39,6 +39,8 @@ jobs:
       OWNER: ${{ github.repository_owner }}
       PR_INPUT: ${{ inputs.pr }}
     steps:
+      - uses: actions/checkout@v5
+        with: { ref: main }
       - name: Restart runs stuck in the queue
         run: |
           NOW=$(date +%s)
@@ -94,11 +96,14 @@ jobs:
           if [ "$AGE" -lt 10 ] || [ "$AGE" -gt 1440 ]; then echo "Nothing to check on main."; exit 0; fi
           FILES=$(gh api "repos/$REPO/commits/$SHA" -q '.files[].filename')
           ran() { [ "$(gh api "repos/$REPO/actions/workflows/$1/runs?head_sha=$SHA&per_page=1" -q .total_count)" != "0" ]; }
-          if echo "$FILES" | grep -qvE '(\.md$|^docs/)' && ! ran build-apk.yml; then
-            echo "::warning::Main ${SHA:0:7} was never built. Starting the release."
-            gh workflow run build-apk.yml --repo "$REPO" --ref main
-          fi
-          if echo "$FILES" | grep -qE '^(server/|\.github/workflows/deploy-server\.yml)' && ! ran deploy-server.yml; then
-            echo "::warning::Main ${SHA:0:7} touched the server but was never deployed. Starting the deploy."
-            gh workflow run deploy-server.yml --repo "$REPO" --ref main
-          fi
+          eval "$(.github/scripts/what-changed.sh <<< "$FILES")"
+          start() { # <changed: true or false> <workflow> <what it releases>
+            if [ "$1" = true ] && ! ran "$2"; then
+              echo "::warning::$3 was never released from main ${SHA:0:7}. Starting it."
+              gh workflow run "$2" --repo "$REPO" --ref main
+            fi
+          }
+          start "$android" build-apk.yml "The Android app"
+          start "$mac" mac-app.yml "The Mac app"
+          start "$windows" windows-app.yml "The Windows app"
+          start "$server" deploy-server.yml "The server"
