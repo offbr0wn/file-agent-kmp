@@ -72,9 +72,9 @@ import org.jetbrains.compose.resources.stringResource
 /** Two clicks this close together open the row. */
 private const val DOUBLE_CLICK_MILLIS = 400L
 
-/** The middle of the window: what is in the open folder. */
+/** The middle of the window: what is in the open folder. The files the chat is [about] are lit up. */
 @Composable
-fun FilesPane(state: FilesState, onIntent: (FilesIntent) -> Unit, modifier: Modifier = Modifier) {
+fun FilesPane(state: FilesState, onIntent: (FilesIntent) -> Unit, modifier: Modifier = Modifier, about: Set<String> = emptySet()) {
     Column(modifier.fillMaxHeight().background(Desk.colors.card)) {
         Toolbar(state, onIntent)
         ColumnNames()
@@ -97,7 +97,7 @@ fun FilesPane(state: FilesState, onIntent: (FilesIntent) -> Unit, modifier: Modi
                 )
             } else {
                 // A new list for each folder, so it opens at its top.
-                key(state.path) { FileList(state, onIntent) }
+                key(state.path) { FileList(state, about, onIntent) }
             }
         }
         StatusBar(state)
@@ -172,7 +172,7 @@ private fun ColumnNames() {
 }
 
 @Composable
-private fun FileList(state: FilesState, onIntent: (FilesIntent) -> Unit) {
+private fun FileList(state: FilesState, about: Set<String>, onIntent: (FilesIntent) -> Unit) {
     val list = rememberLazyListState()
     fun open(entry: FileEntry) = onIntent(if (entry.isDir) FilesIntent.Open(entry.path) else FilesIntent.OpenFile(entry.path))
     Box(Modifier.fillMaxSize()) {
@@ -190,6 +190,7 @@ private fun FileList(state: FilesState, onIntent: (FilesIntent) -> Unit) {
                     },
                     changed = dayLabel(entry.modifiedMillis),
                     on = entry.path == state.selected,
+                    lit = entry.path in about,
                     onSelect = { onIntent(FilesIntent.Select(entry.path)) },
                     onOpen = { open(entry) },
                 ) { if (entry.isDir) FolderTile(26.dp) else FileTile(FileKind.of(entry.name), 26.dp) }
@@ -206,6 +207,7 @@ private fun FileRow(
     size: String,
     changed: String,
     on: Boolean,
+    lit: Boolean,
     onSelect: () -> Unit,
     onOpen: () -> Unit,
     icon: @Composable () -> Unit,
@@ -213,7 +215,16 @@ private fun FileRow(
     val c = Desk.colors
     var lastClick by remember { mutableLongStateOf(0L) }
     Row(
-        Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp)).background(if (on) c.tile else c.card)
+        Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp))
+            .background(
+                if (lit) {
+                    c.chip
+                } else if (on) {
+                    c.tile
+                } else {
+                    c.card
+                },
+            )
             .onPreviewKeyEvent { e ->
                 val enter = e.key == Key.Enter || e.key == Key.NumPadEnter
                 if (enter && e.type == KeyEventType.KeyDown) onOpen()

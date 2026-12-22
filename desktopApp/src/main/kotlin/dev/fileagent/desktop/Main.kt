@@ -29,10 +29,16 @@ import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import dev.fileagent.desktop.account.AccountEffect
+import dev.fileagent.desktop.ai.AiEffect
+import dev.fileagent.desktop.chat.ChatEffect
+import dev.fileagent.desktop.chat.ChatIntent
+import dev.fileagent.desktop.chat.ChatState
 import dev.fileagent.desktop.files.FilesIntent
 import dev.fileagent.desktop.places.PlacesEffect
 import dev.fileagent.desktop.places.PlacesIntent
 import dev.fileagent.desktop.res.Res
+import dev.fileagent.desktop.res.add_picture
 import dev.fileagent.desktop.res.another_folder
 import dev.fileagent.desktop.res.app_name
 import dev.fileagent.desktop.res.window_icon
@@ -49,6 +55,7 @@ import java.awt.Desktop
 import java.awt.Dimension
 import java.io.File
 import java.io.RandomAccessFile
+import java.net.URI
 import java.nio.channels.FileLock
 
 fun main() {
@@ -58,10 +65,12 @@ fun main() {
     val graph = DesktopGraph(os)
     application {
         val sort by graph.sortViewModel.state.collectAsState()
+        val chat by graph.chatViewModel.state.collectAsState()
+        val changing = sort.busy || chat.changingFiles
         var closing by remember { mutableStateOf(false) }
         // Quitting half way through a move would lose its Undo, so the app leaves once the files are where they belong.
-        LaunchedEffect(closing, sort.busy) {
-            if (closing && !sort.busy) {
+        LaunchedEffect(closing, changing) {
+            if (closing && !changing) {
                 lock.release()
                 exitApplication()
             }
@@ -82,20 +91,24 @@ fun main() {
             visible = !closing,
             title = if (os == HostOs.Mac) "" else stringResource(Res.string.app_name),
             icon = painterResource(Res.drawable.window_icon),
-            onPreviewKeyEvent = { moveKeys(it, os, sort, graph) },
+            onPreviewKeyEvent = { moveKeys(it, os, sort, chat, graph) },
         ) {
             LaunchedEffect(Unit) { window.minimumSize = Dimension(1040, 640) }
-            DeskTheme { AppWindow(graph, os, sort) }
+            DeskTheme { AppWindow(graph, os, sort, chat) }
         }
     }
 }
 
-/** ⌘↩ or Ctrl+Enter is the Move files button. */
-private fun moveKeys(event: KeyEvent, os: HostOs, sort: SortState, graph: DesktopGraph): Boolean {
+/** ⌘↩ or Ctrl+Enter is the button of the plan on screen. */
+private fun moveKeys(event: KeyEvent, os: HostOs, sort: SortState, chat: ChatState, graph: DesktopGraph): Boolean {
     val modifier = if (os == HostOs.Mac) event.isMetaPressed else event.isCtrlPressed
-    val pressed = event.type == KeyEventType.KeyDown && event.key == Key.Enter && modifier && sort.preview != null
-    if (pressed) graph.sortViewModel.onIntent(SortIntent.Move)
-    return pressed
+    if (event.type != KeyEventType.KeyDown || event.key != Key.Enter || !modifier) return false
+    when {
+        sort.preview != null -> graph.sortViewModel.onIntent(SortIntent.Move)
+        sort.result == null && chat.plan != null -> graph.chatViewModel.onIntent(ChatIntent.Apply)
+        else -> return false
+    }
+    return true
 }
 
 private fun onlyCopy(folder: File): FileLock? {
@@ -104,10 +117,13 @@ private fun onlyCopy(folder: File): FileLock? {
 }
 
 @Composable
-private fun FrameWindowScope.AppWindow(graph: DesktopGraph, os: HostOs, sort: SortState) {
+private fun FrameWindowScope.AppWindow(graph: DesktopGraph, os: HostOs, sort: SortState, chat: ChatState) {
     val places by graph.placesViewModel.state.collectAsState()
     val files by graph.filesViewModel.state.collectAsState()
+    val ai by graph.aiViewModel.state.collectAsState()
+    val account by graph.accountViewModel.state.collectAsState()
     WindowChrome(os)
+    ChatEffects(graph, os)
 
     val pickerTitle = stringResource(Res.string.another_folder)
     LaunchedEffect(Unit) {
@@ -127,6 +143,7 @@ private fun FrameWindowScope.AppWindow(graph: DesktopGraph, os: HostOs, sort: So
     }
     // Quick sort is always about the folder on screen, and counts again when what is in it changes.
     LaunchedEffect(files.path, files.entries) { graph.sortViewModel.onIntent(SortIntent.FolderShown(files.path)) }
+    LaunchedEffect(files.path) { graph.chatViewModel.onIntent(ChatIntent.FolderShown(files.path)) }
     // Files change in other apps too, so look again when the person comes back to this window.
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(focused) { if (focused) graph.filesViewModel.onIntent(FilesIntent.Refresh) }
@@ -135,13 +152,55 @@ private fun FrameWindowScope.AppWindow(graph: DesktopGraph, os: HostOs, sort: So
         places,
         files,
         sort,
+        chat,
+        ai,
+        account,
         graph.placesViewModel::onIntent,
         graph.filesViewModel::onIntent,
         graph.sortViewModel::onIntent,
+        graph.chatViewModel::onIntent,
+        graph.aiViewModel::onIntent,
+        graph.accountViewModel::onIntent,
     )
     AppScreen(ui, os) {
         WindowDraggableArea { Box(Modifier.fillMaxWidth().height(52.dp)) }
     }
+}
+
+/** What the chat, the AI choices and the account ask the computer to do. */
+@Composable
+private fun FrameWindowScope.ChatEffects(graph: DesktopGraph, os: HostOs) {
+    val pictureTitle = stringResource(Res.string.add_picture)
+    LaunchedEffect(Unit) {
+        graph.chatViewModel.effects.collect { effect ->
+            when (effect) {
+                ChatEffect.FilesChanged -> graph.filesViewModel.onIntent(FilesIntent.Refresh)
+                is ChatEffect.OpenFolder -> graph.filesViewModel.onIntent(FilesIntent.Open(effect.path))
+                ChatEffect.PickPicture ->
+                    pickPicture(window, os, pictureTitle)?.let { graph.chatViewModel.onIntent(ChatIntent.PicturePicked(it)) }
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        graph.aiViewModel.effects.collect { effect ->
+            when (effect) {
+                is AiEffect.OpenPage -> openPage(effect.url)
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        graph.accountViewModel.effects.collect { effect ->
+            when (effect) {
+                is AccountEffect.OpenPage -> openPage(effect.url)
+                AccountEffect.Paid -> window.toFront()
+            }
+        }
+    }
+}
+
+/** Opens a page in the person's browser. Nothing but a secure web page is ever opened. */
+private fun openPage(url: String) {
+    if (url.startsWith("https://")) runCatching { Desktop.getDesktop().browse(URI(url)) }
 }
 
 /** On a Mac the window buttons sit inside the sidebar. On Windows the title bar takes the sidebar's colour. */

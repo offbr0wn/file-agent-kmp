@@ -26,11 +26,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.fileagent.app.chat.ChatMeta
 import dev.fileagent.desktop.data.Place
 import dev.fileagent.desktop.data.PlaceKind
 import dev.fileagent.desktop.files.FilesIntent
 import dev.fileagent.desktop.files.FilesState
 import dev.fileagent.desktop.res.Res
+import dev.fileagent.desktop.res.chats
 import dev.fileagent.desktop.res.drives
 import dev.fileagent.desktop.res.folders
 import dev.fileagent.desktop.res.settings
@@ -38,8 +40,17 @@ import org.jetbrains.compose.resources.stringResource
 
 /** [top] is the room the Mac's window buttons sit in, and is empty on Windows. */
 @Composable
-fun Sidebar(state: FilesState, onIntent: (FilesIntent) -> Unit, onSettings: () -> Unit, top: @Composable () -> Unit) {
-    val open = state.path.substringBefore('/')
+fun Sidebar(
+    state: FilesState,
+    chats: List<ChatMeta>,
+    openChat: String?,
+    inSettings: Boolean,
+    onIntent: (FilesIntent) -> Unit,
+    onChat: (String) -> Unit,
+    onSettings: () -> Unit,
+    top: @Composable () -> Unit,
+) {
+    val open = state.path.substringBefore('/').takeUnless { inSettings }
     val (drives, folders) = state.places.partition { it.kind == PlaceKind.Drive }
     Column(Modifier.width(224.dp).fillMaxHeight().background(Desk.colors.sidebar)) {
         top()
@@ -51,9 +62,11 @@ fun Sidebar(state: FilesState, onIntent: (FilesIntent) -> Unit, onSettings: () -
             folders.forEach { PlaceRow(it, state.looseCounts[it.name], it.name == open, onIntent) }
             if (drives.isNotEmpty()) GroupLabel(stringResource(Res.string.drives), Modifier.padding(10.dp, 14.dp, 10.dp, 4.dp))
             drives.forEach { PlaceRow(it, state.looseCounts[it.name], it.name == open, onIntent) }
+            if (chats.isNotEmpty()) GroupLabel(stringResource(Res.string.chats), Modifier.padding(10.dp, 14.dp, 10.dp, 4.dp))
+            chats.forEach { chat -> ChatRow(chat, chat.id == openChat) { onChat(chat.id) } }
         }
         Column(Modifier.padding(10.dp, 8.dp, 10.dp, 12.dp)) {
-            NavRow(Icons.Settings, stringResource(Res.string.settings), onClick = onSettings)
+            NavRow(Icons.Settings, stringResource(Res.string.settings), on = inSettings, onClick = onSettings)
         }
     }
 }
@@ -66,6 +79,18 @@ private fun PlaceRow(place: Place, loose: Int?, on: Boolean, onIntent: (FilesInt
     on = on,
     onClick = { onIntent(FilesIntent.Open(place.name)) },
 )
+
+@Composable
+private fun ChatRow(chat: ChatMeta, on: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(if (on) Desk.colors.sidebarOn else Desk.colors.sidebar)
+            .clickable(role = Role.Button, onClick = onClick).semantics { selected = on }.padding(horizontal = 10.dp, vertical = 7.dp),
+    ) {
+        Line(chatTitle(chat.title), deskText(13, FontWeight.Medium))
+        Line(dayLabel(chat.updated), deskText(12), color = Desk.colors.textSub)
+    }
+}
 
 @Composable
 private fun NavRow(icon: ImageVector, label: String, count: String? = null, on: Boolean = false, onClick: () -> Unit) {

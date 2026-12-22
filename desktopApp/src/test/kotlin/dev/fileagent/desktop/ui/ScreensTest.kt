@@ -5,9 +5,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import dev.fileagent.agent.Plan
+import dev.fileagent.agent.PlannedAction
+import dev.fileagent.app.Provider
+import dev.fileagent.app.account.HostedState
+import dev.fileagent.app.account.Product
+import dev.fileagent.app.chat.ChatItem
+import dev.fileagent.app.chat.ChatKind
+import dev.fileagent.app.chat.ChatMeta
+import dev.fileagent.app.chat.ChatStatus
 import dev.fileagent.desktop.HostOs
+import dev.fileagent.desktop.account.AccountState
+import dev.fileagent.desktop.account.Paying
+import dev.fileagent.desktop.account.SignIn
+import dev.fileagent.desktop.ai.AiState
+import dev.fileagent.desktop.chat.ChatPlan
+import dev.fileagent.desktop.chat.ChatState
+import dev.fileagent.desktop.chat.HeldQuestion
 import dev.fileagent.desktop.data.Place
 import dev.fileagent.desktop.data.PlaceKind
 import dev.fileagent.desktop.files.FilesState
@@ -75,10 +93,54 @@ class ScreensTest {
         choosing = true,
     )
 
-    private fun draw(name: String, os: HostOs, dark: Boolean, sort: SortState = this.sort, places: PlacesState = PlacesState()) {
+    private val asked = ChatItem(ChatKind.User, "Find my rental contract and put it with the invoices")
+    private val rental = PlannedAction.Move("Downloads/Rental agreement.pdf", "Downloads/Invoices/Rental agreement.pdf", "")
+    private val home = ChatState(
+        chats = listOf(ChatMeta("a", "Holiday photos by month", now - day), ChatMeta("b", "Free up space", now - 6 * day)),
+        places = places.map { it.name },
+        chatPlaces = listOf("Downloads"),
+        messagesLeft = 10,
+    )
+    private val answered = home.copy(
+        chatId = "c",
+        title = "Rental contract",
+        messagesLeft = 9,
+        items = listOf(
+            asked,
+            ChatItem(ChatKind.Activity, "Looked in Downloads\nSearched for rental\nPlanned: a → b", ChatStatus.Done),
+            ChatItem(
+                ChatKind.Assistant,
+                "Found it. **Rental agreement.pdf** is your flat contract, signed in November. I’d put it in your Invoices folder.",
+            ),
+            ChatItem(ChatKind.Plan, "", ChatStatus.Pending),
+        ),
+        plan = ChatPlan.of(Plan("", "", listOf(rental))) { FileEntry(it, it.substringAfterLast('/'), false, mb, now) },
+    )
+    private val longPlan = ChatPlan.of(
+        Plan(
+            "",
+            "",
+            groups.flatMap { g ->
+                listOf(PlannedAction.Mkdir(g.folder, "")) +
+                    g.files.map { PlannedAction.Move(it.from, it.to, "") }
+            },
+        ),
+    ) { path -> filesState.entries?.firstOrNull { it.path == path } }
+
+    private fun draw(
+        name: String,
+        os: HostOs = HostOs.Mac,
+        dark: Boolean = false,
+        sort: SortState = this.sort,
+        places: PlacesState = PlacesState(),
+        chat: ChatState = home,
+        ai: AiState = AiState(),
+        account: AccountState = AccountState(),
+        press: Pair<Float, Float>? = null,
+    ) {
         val scene = ImageComposeScene(1280, 800, Density(1f)) {
             DeskTheme(dark) {
-                AppScreen(AppUi(places, filesState, sort, {}, {}, {}), os) { Box(Modifier.fillMaxWidth().height(52.dp)) }
+                AppScreen(AppUi(places, filesState, sort, chat, ai, account), os) { Box(Modifier.fillMaxWidth().height(52.dp)) }
             }
         }
         try {
@@ -86,6 +148,11 @@ class ScreensTest {
             repeat(5) {
                 scene.render(it * 16_000_000L)
                 Thread.sleep(30)
+            }
+            press?.let { (x, y) ->
+                scene.sendPointerEvent(PointerEventType.Press, Offset(x, y))
+                scene.sendPointerEvent(PointerEventType.Release, Offset(x, y))
+                scene.render(120_000_000L)
             }
             val png = scene.render(200_000_000L).encodeToData()!!.bytes
             File("build/screens").mkdirs()
@@ -97,19 +164,63 @@ class ScreensTest {
     }
 
     @Test fun files() {
-        draw("files-mac", HostOs.Mac, dark = false)
+        draw("files-mac")
         draw("files-windows-dark", HostOs.Windows, dark = true)
     }
 
     @Test fun plan() {
-        draw("plan-mac", HostOs.Mac, dark = false, sort = plan)
+        draw("plan-mac", sort = plan)
         draw("plan-windows-dark", HostOs.Windows, dark = true, sort = plan)
     }
 
-    @Test fun moved() = draw("moved-mac", HostOs.Mac, false, sort.copy(result = SortResult("Downloads", 11, 5, 1, 1)))
+    @Test fun moved() = draw("moved-mac", sort = sort.copy(result = SortResult("Downloads", 11, 5, 1, 1)))
 
     @Test fun pickFolders() {
-        draw("folders-mac", HostOs.Mac, dark = false, places = picking)
-        draw("folders-windows", HostOs.Windows, dark = false, places = picking.copy(asksPerFolder = false))
+        draw("folders-mac", places = picking)
+        draw("folders-windows", HostOs.Windows, places = picking.copy(asksPerFolder = false))
+    }
+
+    @Test fun chatWorking() {
+        val steps = ChatItem(ChatKind.Activity, "Looked in Downloads\nWatched Downloads/Rental agreement.pdf", ChatStatus.Running)
+        draw("chat-working-mac", chat = home.copy(chatId = "c", title = "Rental contract", items = listOf(asked, steps), busy = true))
+    }
+
+    @Test fun chatAnswer() {
+        draw("chat-answer-mac", chat = answered)
+        draw("chat-answer-windows-dark", HostOs.Windows, dark = true, chat = answered)
+        draw("chat-long-plan-mac", chat = answered.copy(plan = longPlan))
+    }
+
+    @Test fun chatReplies() {
+        val reply = "Here is what is in it:\n- **Photos**, mostly\n- Old installers\n" +
+            "::stat 633 MB | in 12 files\n::bar Images 4 | Documents 4 | Videos 2\n" +
+            "::sizes site-backup.zip 310 MB | PhotoEditor.dmg 142 MB\n" +
+            "::tags Nothing moved\n::file Downloads/CV 2026.docx | 64 KB\nShall I tidy it?\n::choices Sort them by month | Leave them"
+        val items = listOf(
+            ChatItem(ChatKind.User, "What takes up space?"),
+            ChatItem(ChatKind.Note, "Moved 3 files", undoAt = 5),
+            ChatItem(ChatKind.Assistant, reply),
+        )
+        draw("chat-replies-mac", chat = home.copy(chatId = "c", title = "Space", items = items, newestChange = 5))
+        val error = items.take(1) + ChatItem(ChatKind.Error, "AI error 401: bad key")
+        draw("chat-error-mac", chat = home.copy(chatId = "c", title = "Space", items = error, provider = Provider.Claude))
+    }
+
+    @Test fun outOfMessages() =
+        draw("chat-out-mac", chat = home.copy(held = HeldQuestion("Which of these photos are blurry?", emptyList()), messagesLeft = 0))
+
+    @Test fun aiMenu() = draw("ai-menu-mac", press = 1160f to 759f)
+
+    @Test fun settings() {
+        val account = AccountState(HostedState(signedUp = true, monthlyLeft = 7))
+        val open = AiState(settingsOpen = true)
+        val left = home.copy(messagesLeft = 7)
+        draw("settings-mac", chat = left, ai = open, account = account)
+        draw("settings-windows-dark", HostOs.Windows, dark = true, chat = left, ai = open, account = account)
+        draw("settings-key-mac", chat = left, ai = open.copy(provider = Provider.Claude, keyOpen = true), account = account)
+        val pay = account.copy(paying = Paying(Product.Plus, "https://example.com"))
+        draw("paying-mac", chat = left, ai = open, account = pay)
+        val signIn = account.copy(signIn = SignIn("sam@example.com", "sam@example.com", "407"))
+        draw("sign-in-windows-dark", HostOs.Windows, dark = true, chat = left, ai = open, account = signIn)
     }
 }

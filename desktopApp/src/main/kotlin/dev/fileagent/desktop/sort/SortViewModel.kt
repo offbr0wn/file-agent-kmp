@@ -5,6 +5,7 @@ import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.app.mvi.MviViewModel
+import dev.fileagent.desktop.data.Undone
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
