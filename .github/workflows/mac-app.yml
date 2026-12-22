@@ -26,6 +26,10 @@ on:
     branches: [main]
     paths: *paths
   workflow_dispatch:
+    inputs:
+      try:
+        description: How many times GitHub had no Mac for this release (filled in by "Try again")
+        default: '1'
 
 concurrency:
   group: mac-app-${{ github.head_ref || github.ref_name }}
@@ -46,9 +50,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: Apple chip, os: macos-15, file: FileAgent-Mac-Apple-chip }
-          - { name: Intel, os: macos-15-intel, file: FileAgent-Mac-Intel }
+        # GitHub is often short of Apple chip Macs, drops the job after 15 minutes, and the run then counts as failed.
+        # So a pull request is tried on an Intel Mac only. A release needs both.
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '[{"name":"Intel","os":"macos-15-intel","file":"FileAgent-Mac-Intel"}]'
+          || '[{"name":"Apple chip","os":"macos-15","file":"FileAgent-Mac-Apple-chip"},
+          {"name":"Intel","os":"macos-15-intel","file":"FileAgent-Mac-Intel"}]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -102,3 +110,31 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: .github/scripts/release-desktop.sh mac "$DESKTOP_BUILD" /tmp/apps
+
+  # GitHub had no Mac: start over, up to 6 times. A real failure (a broken test or build) is left for a person to see.
+  again:
+    name: Try again
+    needs: build
+    if: always() && github.ref == 'refs/heads/main' && needs.build.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TRY: ${{ inputs.try || '1' }}
+        run: |
+          JOBS=$(gh api "repos/$REPO/actions/runs/$GITHUB_RUN_ID/jobs" -q '.jobs[] | select(.name | startswith("Build")) | "\(.id) \(.conclusion)"')
+          echo "$JOBS"
+          if grep -q ' failure$' <<< "$JOBS"; then echo "A build really failed."; exit 0; fi
+          NO_MAC=false
+          for id in $(grep ' cancelled$' <<< "$JOBS" | cut -d' ' -f1); do
+            gh api "repos/$REPO/check-runs/$id/annotations" -q '.[].message' | grep -q 'was not acquired by Runner' && NO_MAC=true
+          done
+          if [ "$NO_MAC" = false ]; then echo "Stopped by someone."; exit 0; fi
+          if [ "$TRY" -ge 6 ]; then echo "::error::GitHub had no Mac $TRY times in a row. Start this workflow again later."; exit 0; fi
+          echo "::warning::GitHub had no Mac for this release (try $TRY). Trying again."
+          gh workflow run mac-app.yml --repo "$REPO" --ref main -f try=$((TRY + 1))

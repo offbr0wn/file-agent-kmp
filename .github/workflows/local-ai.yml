@@ -27,10 +27,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: Windows, os: windows-latest }
-          - { name: Mac, os: macos-latest }
-          - { name: Linux, os: ubuntu-latest }
+        # It needs a Mac with an Apple chip, which GitHub is often short of. So on a Mac only when started by hand.
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '[{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-latest"}]'
+          || '[{"name":"Mac","os":"macos-latest"}]') }}
     defaults:
       run:
         shell: bash
