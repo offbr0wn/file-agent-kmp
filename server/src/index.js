@@ -288,6 +288,12 @@ async function stripeWebhook(req, env) {
   return json({ ok: true });
 }
 
+// Stripe collects a renewal about an hour after the paid month ends (the invoice is a draft until
+// then). Plus stays on for these extra seconds, so it doesn't switch off every month while waiting.
+// Cancelling still ends it on time: Stripe sends customer.subscription.deleted.
+const RENEWAL_WAIT = 3 * 3600;
+const paidUntil = (invoice) => (invoice.lines?.data?.[0]?.period?.end || now() + 31 * 86400) + RENEWAL_WAIT;
+
 /** Applies one new Stripe event to the account it is for. Throws if it couldn't. */
 async function applyStripeEvent(event, env) {
   const o = event.data?.object || {};
@@ -313,13 +319,13 @@ async function applyStripeEvent(event, env) {
   } else if (event.type === "invoice.paid" && o.billing_reason === "subscription_create") {
     // In-app Plus (payment sheet): the first invoice is paid, so Plus starts.
     const acc = await byCustomer(o.customer);
-    const end = o.lines?.data?.[0]?.period?.end || now() + 32 * 86400;
+    const end = paidUntil(o);
     const subId = o.parent?.subscription_details?.subscription || o.subscription || null;
     if (acc) await db.prepare("UPDATE accounts SET plan = 'plus', plan_until = max(plan_until, ?), monthly_left = ?, stripe_subscription = coalesce(?, stripe_subscription) WHERE id = ?")
       .bind(end, planMsgs, subId, acc.id).run();
   } else if (event.type === "invoice.paid" && o.billing_reason === "subscription_cycle") {
     const acc = await byCustomer(o.customer);
-    const end = o.lines?.data?.[0]?.period?.end || now() + 32 * 86400;
+    const end = paidUntil(o);
     if (acc) await db.prepare("UPDATE accounts SET plan = 'plus', plan_until = ?, monthly_left = ? WHERE id = ?").bind(end, planMsgs, acc.id).run();
   } else if (event.type === "charge.refunded" && o.refunded && o.payment_intent && env.STRIPE_SECRET_KEY) {
     // A full refund takes back what was bought: top-up messages, or Plus (and stops the subscription).
@@ -528,7 +534,9 @@ async function playSubscription(env, token) {
   const items = (s.lineItems || []).filter((l) => l.productId === env.PLAY_PLUS_ID);
   if (!items.length) return null;
   const expiry = Math.max(...items.map((l) => Math.floor(Date.parse(l.expiryTime) / 1000) || 0));
-  const active = ["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD"].includes(s.subscriptionState) && expiry > now();
+  // CANCELED means it won't renew, but the month already paid for runs until it expires.
+  const paid = ["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD", "SUBSCRIPTION_STATE_CANCELED"];
+  const active = paid.includes(s.subscriptionState) && expiry > now();
   return { active, expiry };
 }
 
