@@ -9,26 +9,35 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * For a chat about one [folder]. Every path must start with its name, which the small AI on this
- * computer often forgets: "Invoices" for "Downloads/Invoices". It then gave up, though there is only
- * one place it can mean. So the name is put back before anything else sees the path.
+ * Puts right two slips the small AI on this computer makes with paths, before anything else sees them:
+ * - It leaves out the name every path starts with: "Invoices" for "Downloads/Invoices". Where a chat is
+ *   about one [folder], that can only mean inside it. (Null: the chat is about several.)
+ * - It moves a file "to" a folder without the file's name, which would rename contract.pdf to "Invoices".
  */
-class OneFolderLlm(private val ai: LlmClient, private val folder: String) : LlmClient {
+class SmallAiPaths(private val ai: LlmClient, private val folder: String?) : LlmClient {
     override suspend fun complete(system: String, messages: List<JsonObject>, tools: List<ToolSpec>): AssistantTurn {
         val turn = ai.complete(system, messages, tools)
         return turn.copy(
-            toolCalls = turn.toolCalls.map { it.copy(input = inFolder(it.input)) },
+            toolCalls = turn.toolCalls.map { it.copy(input = right(it.input)) },
             // The AI also reads its own calls back later on.
             rawContent = JsonArray(
                 turn.rawContent.map { block ->
                     val input = (block as? JsonObject)?.get("input") as? JsonObject
-                    if (input == null) block else JsonObject(block + ("input" to inFolder(input)))
+                    if (input == null) block else JsonObject(block + ("input" to right(input)))
                 },
             ),
         )
     }
 
-    private fun inFolder(input: JsonObject) = JsonObject(input.mapValues { (name, value) -> if (name in PATHS) fix(value) else value })
+    private fun right(input: JsonObject): JsonObject {
+        val inside = JsonObject(input.mapValues { (name, value) -> if (name in PATHS) fix(value) else value })
+        val file = inside.text("from")?.trimEnd('/')?.substringAfterLast('/') ?: return inside
+        val to = inside.text("to")?.trimEnd('/') ?: return inside
+        val losesItsEnding = ENDING.containsMatchIn(file) && '.' !in to.substringAfterLast('/')
+        return if (losesItsEnding) JsonObject(inside + ("to" to JsonPrimitive("$to/$file"))) else inside
+    }
+
+    private fun JsonObject.text(name: String) = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private fun fix(value: JsonElement): JsonElement = when {
         value is JsonArray -> JsonArray(value.map(::fix))
@@ -37,6 +46,7 @@ class OneFolderLlm(private val ai: LlmClient, private val folder: String) : LlmC
     }
 
     private fun fix(path: String): String {
+        if (folder == null) return path
         val plain = path.trim().trim('/')
         // Nothing, or a stand-in for nothing, means the top.
         if (plain.none { it.isLetterOrDigit() }) return path
@@ -51,5 +61,8 @@ class OneFolderLlm(private val ai: LlmClient, private val folder: String) : LlmC
     private companion object {
         /** What the tools call a file or folder. */
         val PATHS = setOf("path", "paths", "from", "to", "folder", "to_folder")
+
+        /** ".pdf" or ".mp4", but not the ".2024" of a folder called Photos.2024. */
+        val ENDING = Regex("""\.(?=\w*[A-Za-z])\w{1,5}$""")
     }
 }

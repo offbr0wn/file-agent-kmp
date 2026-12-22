@@ -58,7 +58,7 @@ class RealLocalAiTest {
         val places = PlacesRepository(JsonFile(File(tmp.root, "places.json"), ListSerializer(Place.serializer()), emptyList()))
         places.save(listOf(Place("Downloads", downloads.path, PlaceKind.Downloads)))
         val llm = LocalLlm(model.file, tmp.newFolder("cache"), saved)
-        val agent = FileAgent(OneFolderLlm(llm, "Downloads"), places.fileSystem(), maxSteps = 24, maxListing = 60, small = true)
+        val agent = FileAgent(SmallAiPaths(llm, "Downloads"), places.fileSystem(), maxSteps = 24, maxListing = 60, small = true)
         val asked = System.currentTimeMillis()
         val plan =
             runBlocking { agent.run(agent.newSession("Move contract.pdf from Downloads into a new folder called Invoices"), ::println) }
@@ -66,7 +66,7 @@ class RealLocalAiTest {
         println("It said: ${plan.summary}\nIt planned: ${plan.actions}")
         val move = plan.actions.filterIsInstance<PlannedAction.Move>().single()
         assertEquals("Downloads/contract.pdf", move.from)
-        assertTrue(move.to, move.to.startsWith("Downloads/Invoices"))
+        assertEquals("Downloads/Invoices/contract.pdf", move.to)
         runBlocking { llm.unload() }
     }
 

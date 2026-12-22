@@ -10,17 +10,19 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class OneFolderLlmTest {
+class SmallAiPathsTest {
     private class Asks(private val input: JsonObject) : LlmClient {
         override suspend fun complete(system: String, messages: List<JsonObject>, tools: List<ToolSpec>) =
             LocalMessages.turn("", listOf("a_tool" to input)) { "1" }
     }
 
-    private fun turn(input: JsonObject) = runBlocking { OneFolderLlm(Asks(input), "Downloads").complete("", emptyList(), emptyList()) }
+    private fun turn(input: JsonObject, folder: String? = "Downloads") = runBlocking {
+        SmallAiPaths(Asks(input), folder).complete("", emptyList(), emptyList())
+    }
 
-    private fun fixed(vararg input: Pair<String, String>): Map<String, String> {
+    private fun fixed(vararg input: Pair<String, String>, folder: String? = "Downloads"): Map<String, String> {
         val asked = JsonObject(input.toMap().mapValues { JsonPrimitive(it.value) })
-        val turn = turn(asked)
+        val turn = turn(asked, folder)
         assertEquals("what it reads back is the same", turn.toolCalls.single().input, turn.rawContent.last().jsonObject["input"])
         return turn.toolCalls.single().input.mapValues { (it.value as JsonPrimitive).content }
     }
@@ -33,6 +35,21 @@ class OneFolderLlmTest {
         )
         assertEquals("Downloads/a.pdf", fixed("path" to "/downloads/a.pdf")["path"])
         assertEquals("Downloads", fixed("folder" to "Downloads/")["folder"])
+    }
+
+    @Test
+    fun aFileMovedToAFolderKeepsItsName() {
+        fun to(from: String, to: String) = fixed("from" to from, "to" to to, folder = null)["to"]
+        assertEquals("Downloads/Invoices/contract.pdf", to("Downloads/contract.pdf", "Downloads/Invoices"))
+        assertEquals("Downloads/Invoices/contract.pdf", to("Downloads/contract.pdf", "Downloads/Invoices/"))
+        assertEquals("a new name is a rename", "Downloads/lease.pdf", to("Downloads/contract.pdf", "Downloads/lease.pdf"))
+        assertEquals("so is a folder's", "Downloads/Trips", to("Downloads/Photos.2024", "Downloads/Trips"))
+        assertEquals("Desktop/Trips", to("Downloads/Photos", "Desktop/Trips"))
+    }
+
+    @Test
+    fun aPathIsLeftAloneWhereItCouldBeInSeveralFolders() {
+        assertEquals("Invoices", fixed("path" to "Invoices", folder = null)["path"])
     }
 
     @Test
