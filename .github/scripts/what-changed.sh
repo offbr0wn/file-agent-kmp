@@ -26,8 +26,8 @@ say lint other "$NOT_CODE"
 say phone other "${NOT_CODE%)}|$DESKTOP_ONLY)"
 say desktop any "^(desktopApp/|shared/|$COMPUTER|$PIPELINE|\.github/workflows/(mac|windows)-app\.yml$)"
 say android other "${NOT_CODE%)}|$DESKTOP_ONLY|$PIPELINE)"
-# desktopApp/ is both apps, except for each one's icon.
-say mac any "^(desktopApp/(src/|build\.gradle\.kts$|icons/icon\.icns$)|$COMPUTER|\.github/workflows/mac-app\.yml$)"
-say windows any "^(desktopApp/(src/|build\.gradle\.kts$|icons/icon\.ico$)|$COMPUTER|\.github/workflows/windows-app\.yml$)"
+# desktopApp/ is both apps, except for each one's icon. A change to only their pipeline releases nothing: the app is the same.
+say mac any "^(desktopApp/(src/|build\.gradle\.kts$|icons/icon\.icns$)|$COMPUTER)"
+say windows any "^(desktopApp/(src/|build\.gradle\.kts$|icons/icon\.ico$)|$COMPUTER)"
 say server any '^(server/|\.github/workflows/deploy-server\.yml$)'
 say website any '^(website/|\.github/workflows/deploy-website\.yml$)'
