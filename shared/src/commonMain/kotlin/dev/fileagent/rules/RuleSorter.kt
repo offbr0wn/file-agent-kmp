@@ -142,6 +142,10 @@ class RuleSorter(
             "Archives" to setOf("zip", "rar", "7z", "tar", "gz"),
             "APKs" to setOf("apk", "apks", "xapk"),
         )
+
+        /** On a computer: the same kinds, with Mac and Windows installers in place of Android ones. */
+        val DESKTOP_CATEGORIES = DEFAULT_CATEGORIES - "APKs" +
+            ("Installers" to setOf("dmg", "pkg", "exe", "msi", "msix", "appx", "deb", "rpm", "apk"))
     }
 }
 

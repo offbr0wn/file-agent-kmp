@@ -6,21 +6,31 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Shared-storage access via java.io. Needs MANAGE_EXTERNAL_STORAGE
- * ("All files access") on Android 11+.
+ * Storage access via java.io. On Android 11+ it needs MANAGE_EXTERNAL_STORAGE
+ * ("All files access"). On a computer it sits behind DesktopFileSystem.
+ *
+ * [systemFolders] are folders at the top of [rootDir] that belong to the system: never listed, never touched.
+ * [staysInside] is one more check that a path doesn't lead out of [rootDir], for systems where the usual one isn't enough.
  */
-class AndroidFileSystem(private val rootDir: File) : RootBackend {
+class AndroidFileSystem(
+    private val rootDir: File,
+    private val systemFolders: Set<String> = setOf("Android"),
+    private val staysInside: (File) -> Boolean = { true },
+) : RootBackend {
 
     override val root: String = rootDir.absolutePath
     private val rootCanonical = rootDir.canonicalFile
 
-    private fun resolve(path: String): File {
+    internal fun isSystemFolder(name: String): Boolean = name in systemFolders
+
+    internal fun resolve(path: String): File {
         val f = File(rootDir, path.trim('/')).canonicalFile
-        if (f != rootCanonical && !f.path.startsWith(rootCanonical.path + File.separator)) {
+        // Compared as paths, not text: a whole drive ("D:\\") already ends with a separator.
+        if (!f.toPath().startsWith(rootCanonical.toPath()) || !staysInside(f)) {
             throw SecurityException("Path escapes storage root: $path")
         }
         val rel = f.relativeTo(rootCanonical).invariantSeparatorsPath
-        if (rel.split('/').any { it.startsWith(".") } || rel == "Android" || rel.startsWith("Android/")) {
+        if (rel.split('/').any { it.startsWith(".") } || rel.substringBefore('/') in systemFolders) {
             throw SecurityException("Protected path: $path")
         }
         return f
@@ -35,7 +45,7 @@ class AndroidFileSystem(private val rootDir: File) : RootBackend {
     )
 
     override fun list(path: String): List<FileEntry> = resolve(path).listFiles()
-        ?.filterNot { it.name.startsWith(".") || (path.isBlank() && it.name == "Android") }
+        ?.filterNot { it.name.startsWith(".") || (path.isBlank() && it.name in systemFolders) }
         ?.map { it.canonicalFile.toEntry() }
         .orEmpty()
 

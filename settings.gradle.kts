@@ -11,4 +11,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "FileAgent"
-include(":shared", ":androidApp")
+include(":shared", ":androidApp", ":desktopApp")

@@ -1,0 +1,88 @@
+<resources>
+    <string name="app_name">File Agent</string>
+
+    <!-- Sidebar -->
+    <string name="folders">Folders</string>
+    <string name="drives">Drives</string>
+    <string name="settings">Settings</string>
+
+    <!-- Files -->
+    <string name="back">Back</string>
+    <string name="forward">Forward</string>
+    <string name="search">Search</string>
+    <string name="search_this_folder">Search this folder</string>
+    <string name="col_name">Name</string>
+    <string name="col_size">Size</string>
+    <string name="col_changed">Changed</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <plurals name="items"><item quantity="one">%1$d item</item><item quantity="other">%1$d items</item></plurals>
+    <plurals name="folders_count"><item quantity="one">%1$d folder</item><item quantity="other">%1$d folders</item></plurals>
+    <plurals name="loose_files"><item quantity="one">%1$d loose file</item><item quantity="other">%1$d loose files</item></plurals>
+    <string name="folder_status">%1$s, %2$s, %3$s</string>
+    <string name="empty_folder">Nothing in here</string>
+    <string name="no_match">No file here has “%1$s” in its name</string>
+    <string name="no_access">File Agent isn’t allowed to look in here. Turn it on in your computer’s privacy settings.</string>
+    <string name="missing_folder">This folder isn’t there any more. If it’s on a drive, plug it back in.</string>
+    <string name="cannot_open">No app on this computer opens that file</string>
+
+    <!-- Chat side -->
+    <string name="chat">Chat</string>
+    <string name="new_chat">New chat</string>
+    <string name="good_morning">Good morning</string>
+    <string name="good_afternoon">Good afternoon</string>
+    <string name="good_evening">Good evening</string>
+    <string name="lets_tidy">Let’s tidy</string>
+    <string name="quick_sort">Quick sort</string>
+    <string name="quick_sort_sub">%1$s, %2$s. No AI.</string>
+    <string name="quick_sort_counting">Counting your files</string>
+    <string name="quick_sort_nothing">No loose files here</string>
+    <string name="sort">Sort</string>
+    <plurals name="files"><item quantity="one">%1$d file</item><item quantity="other">%1$d files</item></plurals>
+    <plurals name="last_move"><item quantity="one">Last sort: %1$d file moved</item><item quantity="other">Last sort: %1$d files moved</item></plurals>
+    <string name="undo">Undo</string>
+    <plurals name="put_back"><item quantity="one">%1$d file is back where it was</item><item quantity="other">%1$d files are back where they were</item></plurals>
+    <plurals name="put_back_stuck"><item quantity="one">%1$d file could not go back. Close it if it’s open, then try again.</item><item quantity="other">%1$d files could not go back. Close them if they’re open, then try again.</item></plurals>
+    <string name="could_not_read">File Agent couldn’t look in this folder</string>
+    <string name="could_not_move">Nothing moved. The files may be open in another app.</string>
+
+    <!-- Plan -->
+    <string name="sort_by_type">Sort by type</string>
+    <string name="sort_these_by_type">Sort these by type</string>
+    <string name="after_the_move">%1$s, after the move</string>
+    <string name="preview">Preview</string>
+    <string name="nothing_moved_yet">Nothing has moved yet</string>
+    <string name="n_of_n_picked">%1$d of %2$d picked</string>
+    <string name="moving_n_of_n">Moving %1$d of %2$d</string>
+    <string name="new_folder">New folder</string>
+    <string name="the_plan">The plan</string>
+    <string name="headline_first">%1$s,</string>
+    <string name="headline_second">%1$s.</string>
+    <string name="all_inside">All inside %1$s. Tick files off in the preview.</string>
+    <string name="move_files">Move files</string>
+    <string name="not_now">Not now</string>
+    <string name="undo_any_time">Undo any time</string>
+    <string name="done_label">Moved</string>
+    <string name="now_inside">Now inside %1$s.</string>
+    <plurals name="stayed_put"><item quantity="one">%1$d file stayed where it was. It may be open in another app.</item><item quantity="other">%1$d files stayed where they were. They may be open in another app.</item></plurals>
+    <string name="undoing">Putting files back</string>
+    <string name="done">Done</string>
+
+    <!-- Picking folders -->
+    <string name="which_folders">Which folders can File Agent tidy?</string>
+    <string name="only_sees">It only sees the ones you pick, and nothing moves until you say yes.</string>
+    <string name="allow">Allow</string>
+    <string name="allowed">Allowed</string>
+    <string name="asking">Asking</string>
+    <string name="not_allowed">Turned off in System Settings, Privacy, Files and Folders</string>
+    <string name="cannot_look">File Agent can’t look in here</string>
+    <string name="not_looked">Not looked at yet</string>
+    <string name="photos_left_alone">Your Photos library is left alone</string>
+    <string name="onedrive_note">Backed up by OneDrive, so moves show on your other devices</string>
+    <string name="another_folder">Another folder</string>
+    <string name="start_tidying">Start tidying</string>
+    <string name="mac_asks_once">Your Mac asks you once for each folder. You can change this later in Settings.</string>
+    <string name="tick_as_many">Tick as many as you like. You can change this later in Settings.</string>
+    <string name="system_folder">That folder belongs to your computer, so File Agent leaves it alone.</string>
+    <string name="already_there">That folder is already in the list.</string>
+</resources>
