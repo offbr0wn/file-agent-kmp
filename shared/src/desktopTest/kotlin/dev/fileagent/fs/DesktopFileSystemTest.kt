@@ -34,6 +34,7 @@ class DesktopFileSystemTest {
         assertEquals(setOf("a.pdf", "Trips"), fs.list("Downloads").map { it.name }.toSet())
         assertEquals(listOf("Downloads/Trips/b.jpg"), fs.list("Downloads/Trips").map { it.path })
         assertFailsWith<SecurityException> { fs.list("Downloads/link") }
+        assertFailsWith<SecurityException> { fs.mkdirs("Downloads/link/new") }
         assertFailsWith<SecurityException> { fs.list("Downloads/../..") }
         outside.delete()
     }

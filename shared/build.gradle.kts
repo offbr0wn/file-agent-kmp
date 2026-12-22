@@ -43,3 +43,8 @@ kotlin {
     }
     jvmToolchain(17)
 }
+
+// A failed test says why in the log: on a Mac or Windows PC in the cloud, that is all there is to go by.
+tasks.withType<Test>().configureEach {
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}

@@ -10,8 +10,13 @@ import java.io.OutputStream
  * ("All files access"). On a computer it sits behind DesktopFileSystem.
  *
  * [systemFolders] are folders at the top of [rootDir] that belong to the system: never listed, never touched.
+ * [staysInside] is one more check that a path doesn't lead out of [rootDir], for systems where the usual one isn't enough.
  */
-class AndroidFileSystem(private val rootDir: File, private val systemFolders: Set<String> = setOf("Android")) : RootBackend {
+class AndroidFileSystem(
+    private val rootDir: File,
+    private val systemFolders: Set<String> = setOf("Android"),
+    private val staysInside: (File) -> Boolean = { true },
+) : RootBackend {
 
     override val root: String = rootDir.absolutePath
     private val rootCanonical = rootDir.canonicalFile
@@ -21,7 +26,7 @@ class AndroidFileSystem(private val rootDir: File, private val systemFolders: Se
     internal fun resolve(path: String): File {
         val f = File(rootDir, path.trim('/')).canonicalFile
         // Compared as paths, not text: a whole drive ("D:\\") already ends with a separator.
-        if (!f.toPath().startsWith(rootCanonical.toPath())) {
+        if (!f.toPath().startsWith(rootCanonical.toPath()) || !staysInside(f)) {
             throw SecurityException("Path escapes storage root: $path")
         }
         val rel = f.relativeTo(rootCanonical).invariantSeparatorsPath
