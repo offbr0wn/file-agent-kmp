@@ -1,7 +1,7 @@
 package dev.fileagent.app.ai
 
 import dev.fileagent.app.Provider
-import android.content.SharedPreferences
+import dev.fileagent.app.data.SavedValues
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -78,25 +78,26 @@ fun geminiThinks(model: String): Boolean {
  * True when Google says the key's free plan has no quota at all for this model ("free_tier ... limit: 0"),
  * as it does for Gemini Pro. Waiting won't help; only another model or billing will.
  */
-fun noFreeQuota(err: Throwable): Boolean =
-    err is dev.fileagent.llm.AiApiException && err.status == 429 && "free_tier" in err.reason &&
-        Regex("""limit:\s*0\b""").containsMatchIn(err.reason)
+fun noFreeQuota(err: Throwable): Boolean = err is dev.fileagent.llm.AiApiException &&
+    err.status == 429 &&
+    "free_tier" in err.reason &&
+    Regex("""limit:\s*0\b""").containsMatchIn(err.reason)
 
 /** Asks each provider which models it has, and remembers the answer. [baseUrlFor] gives Other's typed address. */
 class ModelCatalog(
     private val http: HttpClient,
-    private val prefs: SharedPreferences,
+    private val saved: SavedValues,
     private val baseUrlFor: (Provider) -> String = { it.baseUrl },
 ) {
 
     /** What we know right now: the last list fetched, or the built-in list. */
     fun list(p: Provider): List<ModelInfo> = runCatching {
-        val a = JSONArray(prefs.getString("models_${p.name}", null) ?: return p.defaults)
+        val a = JSONArray(saved.get("models_${p.name}") ?: return p.defaults)
         (0 until a.length()).map { ModelInfo.fromJson(a.getJSONObject(it)) }
     }.getOrNull()?.takeIf { it.isNotEmpty() } ?: p.defaults
 
     /** True once a live list has been fetched for [p]. */
-    fun isLive(p: Provider): Boolean = prefs.contains("models_${p.name}")
+    fun isLive(p: Provider): Boolean = saved.get("models_${p.name}") != null
 
     /** Info for [id]; a typed name we have never seen gets a pretty name and unknown vision. */
     fun info(p: Provider, id: String): ModelInfo =
@@ -132,7 +133,7 @@ class ModelCatalog(
                 .sortedByDescending { it.optLong("created", 0L) }
             val models = objects.mapNotNull { parse(p, it) }.distinctBy { it.id }
             models.takeIf { it.isNotEmpty() }?.also { list ->
-                prefs.edit().putString("models_${p.name}", JSONArray(list.map { it.toJson() }).toString()).apply()
+                saved.put("models_${p.name}" to JSONArray(list.map { it.toJson() }).toString())
             }
         }.getOrNull()
     }

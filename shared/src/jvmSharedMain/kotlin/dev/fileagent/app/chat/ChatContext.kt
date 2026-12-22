@@ -69,7 +69,8 @@ object ChatContext {
      * exact name) and none of this chat's is left out; everything else stays. Repeats are dropped.
      */
     fun factsFor(facts: List<String>, chatPlaces: List<String>, allPlaces: List<String>): List<String> {
-        fun names(fact: String, place: String) = place.isNotBlank() && Regex("(?<![\\p{L}\\p{N}])${Regex.escape(place)}(?![\\p{L}\\p{N}])").containsMatchIn(fact)
+        fun names(fact: String, place: String) =
+            place.isNotBlank() && Regex("(?<![\\p{L}\\p{N}])${Regex.escape(place)}(?![\\p{L}\\p{N}])").containsMatchIn(fact)
         val others = allPlaces.filter { it !in chatPlaces }
         return facts.distinctBy { it.trim().lowercase() }.filter { fact ->
             chatPlaces.any { names(fact, it) } || others.none { names(fact, it) }

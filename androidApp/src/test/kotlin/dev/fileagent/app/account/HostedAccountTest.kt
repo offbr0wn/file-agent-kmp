@@ -1,6 +1,8 @@
 package dev.fileagent.app.account
 
 import android.content.Context
+import dev.fileagent.app.data.PrefsValues
+import dev.fileagent.app.data.Vault
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.runBlocking
@@ -35,7 +37,8 @@ class HostedAccountTest {
                 }
             }
         },
-        prefs,
+        PrefsValues(prefs),
+        Vault,
     )
 
     private fun key(r: Request) = r.header("authorization")?.removePrefix("Bearer ")

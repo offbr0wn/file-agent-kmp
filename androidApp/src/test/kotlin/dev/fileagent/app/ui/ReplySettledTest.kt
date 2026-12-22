@@ -1,5 +1,6 @@
 package dev.fileagent.app.ui
 
+import dev.fileagent.app.chat.ReplyBlocks
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

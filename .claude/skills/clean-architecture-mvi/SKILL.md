@@ -24,7 +24,9 @@ The Mac and Windows app (`desktopApp/`, package `dev.fileagent.desktop`) follows
 | Data implementations | same files, `Graph*` / `Hosted*` classes | `AppGraph`, Android, network, disk. |
 | Shared engine | `shared/` (KMP) | Agent, plans, file systems. No Android. |
 
-The app's root package holds only app wiring and Android entry points: `AppGraph`, `FileAgentApp`, `MainActivity`, `AgentService`, `AutoTidyWorker`, crash reports, and shared types (`Choices.kt`, `Labels.kt`, `Providers.kt`, `Places.kt`). `ArchitectureTest` lists the allowed root files. Engines and clients live in their feature package: `account/` (`HostedAccount`, `Store`, `GoogleSignIn`), `ai/` (`LocalAi`, `Models`, `LocalToolCalls`), `backup/` (`CloudBackup`), `chat/` (`AgentRunner`, `ChatStore`, `MediaLook`, `PictureClues`), `nas/` (`NasScanner`), `update/` (`UpdateInfo`), `data/` (`Vault`). Put new ones there too.
+The app's root package holds only app wiring and Android entry points: `AppGraph`, `FileAgentApp`, `MainActivity`, `AgentService`, `AutoTidyWorker`, crash reports, and shared types (`Choices.kt`, `Places.kt`). `ArchitectureTest` lists the allowed root files. Engines and clients live in their feature package: `account/` (`HostedAccount`, `Store`, `GoogleSignIn`), `ai/` (`LocalAi`, `Models`, `LocalToolCalls`), `backup/` (`CloudBackup`), `chat/` (`AgentRunner`, `ChatStore`, `MediaLook`, `PictureClues`), `nas/` (`NasScanner`), `update/` (`UpdateInfo`), `data/` (`Vault`). Put new ones there too.
+
+Code the phone and the computer app both use has no Android in it and lives in `shared/src/jvmSharedMain/kotlin/dev/fileagent/app/`, in the same feature packages: the chat engine (`chat/AgentRunner`, `ChatStore`, `ReplyBlocks`), the AI choices and clients (`Providers.kt`, `ai/AiRepository`, `ai/ProviderLlm`, `ai/Models`) and the account (`account/HostedAccount`, `AccountRepository`). It saves through `data/SavedValues` and locks secrets with `data/SecretLock`; each app brings its own.
 
 Dependencies point inward: UI → ViewModel → interfaces ← implementations. `AppGraph` is the only place that wires implementations together.
 

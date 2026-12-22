@@ -3,9 +3,6 @@ package dev.fileagent.app.account
 import android.app.Activity
 import kotlinx.coroutines.flow.StateFlow
 
-/** What people can buy for File Agent AI. */
-enum class Product { Plus, TopUp }
-
 /**
  * Where payments happen. The GitHub version opens Stripe checkout pages; the Play version uses
  * Google Play Billing (Play requires it for in-app purchases). Each version has its own

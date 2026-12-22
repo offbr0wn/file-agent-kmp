@@ -300,9 +300,10 @@ private fun SpaceGroup(
             var lastKeep: String? = null
             shown.forEach { (i, item) ->
                 // Copies: the file that stays sits above its extra copies.
-                if (item.keep != null && item.keep != lastKeep) {
-                    lastKeep = item.keep
-                    KeepRow(item.keep, item.size)
+                val keep = item.keep
+                if (keep != null && keep != lastKeep) {
+                    lastKeep = keep
+                    KeepRow(keep, item.size)
                 }
                 FileLine(
                     name = item.path.substringAfterLast('/'),

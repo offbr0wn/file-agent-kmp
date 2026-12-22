@@ -1,7 +1,7 @@
 package dev.fileagent.app.account
 
-import dev.fileagent.app.data.Vault
-import android.content.SharedPreferences
+import dev.fileagent.app.data.SavedValues
+import dev.fileagent.app.data.SecretLock
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
@@ -26,6 +26,9 @@ enum class HostedPlan(val key: String) {
         fun from(key: String?) = entries.firstOrNull { it.key == key } ?: Free
     }
 }
+
+/** What people can buy for File Agent AI. */
+enum class Product { Plus, TopUp }
 
 /** What the File Agent AI server says about this person's account. */
 data class HostedState(
@@ -56,9 +59,9 @@ data class HostedState(
  * The paid File Agent AI. Each install gets a private account on our server (no email).
  * The account key is kept locked on the phone and can be copied out as a backup.
  */
-class HostedAccount(private val http: HttpClient, private val prefs: SharedPreferences) {
+class HostedAccount(private val http: HttpClient, private val saved: SavedValues, private val lock: SecretLock) {
 
-    val token: String get() = Vault.open(prefs.getString(KEY, "") ?: "").ifBlank { sessionToken }
+    val token: String get() = lock.open(saved.get(KEY).orEmpty()).ifBlank { sessionToken }
 
     /**
      * The account key when this phone couldn't lock it for saving. It is never written to disk
@@ -70,10 +73,10 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
     fun setToken(t: String) {
         val plain = t.trim()
         // Another account's key: the email shown and the last purchase belong to the old one.
-        if (plain != token) prefs.edit().remove(EMAIL_KEY).remove(PLAY_KEY).apply()
-        val sealed = Vault.seal(plain)
+        if (plain != token) saved.put(EMAIL_KEY to null, PLAY_KEY to null)
+        val sealed = lock.seal(plain)
         sessionToken = if (sealed == null) plain else ""
-        if (sealed == null) prefs.edit().remove(KEY).apply() else prefs.edit().putString(KEY, sealed).apply()
+        saved.put(KEY to sealed)
     }
 
     /** Makes the private account the first time it is needed. */
@@ -106,7 +109,7 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         HostedState(
             signedUp = true,
             signedIn = o.optBoolean("signed_in"),
-            email = prefs.getString(EMAIL_KEY, "") ?: "",
+            email = saved.get(EMAIL_KEY).orEmpty(),
             plan = HostedPlan.from(o.optString("plan")),
             planUntil = o.optLong("plan_until"),
             monthlyLeft = o.optInt("monthly_left"),
@@ -133,7 +136,7 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         val text = res.bodyAsText()
         if (!res.status.isSuccess()) error(message(text) ?: "Google sign-in didn't work. Try again.")
         JSONObject(text).optString("token").takeIf { it.startsWith("fa_") }?.let { setToken(it) }
-        prefs.edit().putString(EMAIL_KEY, email).apply()
+        saved.put(EMAIL_KEY to email)
     }
 
     /** Emails a 6-digit sign-in code (GitHub version). The server keeps only a hash of the email. */
@@ -154,7 +157,7 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         val text = res.bodyAsText()
         if (!res.status.isSuccess()) error(message(text) ?: "That code didn't work. Try again.")
         JSONObject(text).optString("token").takeIf { it.startsWith("fa_") }?.let { setToken(it) }
-        prefs.edit().putString(EMAIL_KEY, email.trim().lowercase()).apply()
+        saved.put(EMAIL_KEY to email.trim().lowercase())
     }
 
     /** Checks that the server knows [key], before it takes the place of the one in use. Throws if not. */
@@ -172,7 +175,7 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
     private fun forgetKey(refused: String): Boolean {
         if (token != refused) return false
         sessionToken = ""
-        prefs.edit().remove(KEY).remove(EMAIL_KEY).remove(PLAY_KEY).apply()
+        saved.put(KEY to null, EMAIL_KEY to null, PLAY_KEY to null)
         return true
     }
 
@@ -181,7 +184,7 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
         val t = token
         if (t.isNotBlank()) runCatching { http.post("$SERVER/v1/auth/signout") { header("authorization", "Bearer $t") } }
         sessionToken = ""
-        prefs.edit().remove(KEY).remove(EMAIL_KEY).remove(PLAY_KEY).apply()
+        saved.put(KEY to null, EMAIL_KEY to null, PLAY_KEY to null)
     }
 
     /** "Delete my data": removes the account, messages left and cloud backup from the server. */
@@ -192,7 +195,7 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
             if (!res.status.isSuccess() && res.status.value != 401) error("Couldn't delete. Check your connection.")
         }
         sessionToken = ""
-        prefs.edit().remove(KEY).remove(PLAY_KEY).remove(EMAIL_KEY).apply()
+        saved.put(KEY to null, EMAIL_KEY to null, PLAY_KEY to null)
     }
 
     /**
@@ -206,8 +209,8 @@ class HostedAccount(private val http: HttpClient, private val prefs: SharedPrefe
 
     /** The Plus purchase this phone last had confirmed, so it isn't checked again on every start. */
     var lastPlayToken: String
-        get() = prefs.getString(PLAY_KEY, "") ?: ""
-        set(v) = prefs.edit().putString(PLAY_KEY, v).apply()
+        get() = saved.get(PLAY_KEY).orEmpty()
+        set(v) = saved.put(PLAY_KEY to v)
 
     /** Sends a Google Play purchase to our server, which checks it with Google and adds the messages. */
     suspend fun verifyPlay(purchaseToken: String, productId: String, kind: String) = withContext(Dispatchers.IO) {

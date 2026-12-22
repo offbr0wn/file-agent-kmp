@@ -2,15 +2,11 @@ package dev.fileagent.app
 
 import dev.fileagent.app.account.HostedAccount
 import dev.fileagent.app.account.Store
-import dev.fileagent.app.ai.GEMINI_MAX_TOKENS
 import dev.fileagent.app.ai.LocalAiException
 import dev.fileagent.app.ai.LocalLlm
 import dev.fileagent.app.ai.LocalModel
 import dev.fileagent.app.ai.ModelCatalog
-import dev.fileagent.app.ai.ModelInfo
-import dev.fileagent.app.ai.geminiThinks
-import dev.fileagent.app.ai.noFreeQuota
-import dev.fileagent.app.ai.startingModel
+import dev.fileagent.app.ai.ProviderLlm
 import dev.fileagent.app.backup.CloudBackup
 import dev.fileagent.app.chat.AgentRunner
 import dev.fileagent.app.chat.ChatContext
@@ -18,6 +14,7 @@ import dev.fileagent.app.chat.ChatStore
 import dev.fileagent.app.chat.FreeSpaceScanner
 import dev.fileagent.app.chat.MediaLook
 import dev.fileagent.app.chat.SpaceJunkFinder
+import dev.fileagent.app.data.PrefsValues
 import dev.fileagent.app.data.Vault
 import dev.fileagent.app.nas.NasScanner
 import android.content.Context
@@ -40,17 +37,11 @@ import dev.fileagent.fs.AndroidFileSystem
 import dev.fileagent.fs.PlacesFileSystem
 import dev.fileagent.fs.RootBackend
 import dev.fileagent.fs.SmbFileSystem
-import dev.fileagent.llm.AnthropicClient
-import dev.fileagent.llm.AssistantTurn
-import dev.fileagent.llm.LlmClient
-import dev.fileagent.llm.OpenAiClient
-import dev.fileagent.llm.ToolSpec
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -73,82 +64,19 @@ class AppGraph(context: Context) {
     }
 
     /** The paid File Agent AI account. */
-    val hosted = HostedAccount(http, prefs)
-
-    /** Changes with every message the user sends; the server counts one message per id. */
-    @Volatile var requestId: String = java.util.UUID.randomUUID().toString()
-
-    /** The open chat, so the server can group its AI steps into one conversation in Sentry. */
-    @Volatile var conversationId: String = ""
+    val hosted = HostedAccount(http, PrefsValues(prefs), Vault)
 
     /** The on-phone AI: its model file, and the engine that runs it. */
     val localModel = LocalModel(context, prefs)
     val localLlm = LocalLlm(context, localModel, prefs)
 
-    /** Always calls the selected provider with the selected model. Built per call so a model change applies at once. */
-    val llm: LlmClient = object : LlmClient {
-        override suspend fun complete(system: String, messages: List<JsonObject>, tools: List<ToolSpec>): AssistantTurn {
-            val p = provider
-            if (p == Provider.Local) return localLlm.complete(system, messages, tools)
-            if (p == Provider.Hosted) {
-                val token = hosted.ensure()
-                val id = requestId
-                val chat = conversationId
-                return AnthropicClient(
-                    http,
-                    apiKey = { token },
-                    model = p.model,
-                    baseUrl = p.baseUrl,
-                    extraHeaders = { mapOf("x-request-id" to id, "x-conversation-id" to chat) },
-                ).complete(system, messages, tools)
-            }
-            if (p.format == AiFormat.OpenAi) {
-                val model = modelFor(p)
-                return try {
-                    openAi(p, model).complete(system, messages, tools)
-                } catch (err: dev.fileagent.llm.AiApiException) {
-                    // A free Gemini key gets no quota at all for Pro models: move to Flash and answer with that.
-                    val flash = if (p == Provider.Gemini && noFreeQuota(err)) {
-                        (startingModel(p, models.list(p))?.id ?: p.model).takeIf { it != model }
-                    } else {
-                        null
-                    }
-                    if (flash == null) throw err
-                    setModel(p, flash)
-                    runner.note(context.getString(R.string.chat_switched_to_free_model, models.info(p, flash).name))
-                    openAi(p, flash).complete(system, messages, tools)
-                }
-            }
-            return AnthropicClient(
-                http,
-                apiKey = { keyFor(p) },
-                model = modelFor(p),
-                baseUrl = p.baseUrl,
-                disableThinking = p == Provider.DeepSeek,
-            ).complete(system, messages, tools)
-        }
+    /** Always calls the selected provider with the selected model. */
+    private val llm = ProviderLlm(http, GraphAiSettings(this), hosted, localLlm) { model ->
+        runner.note(context.getString(R.string.chat_switched_to_free_model, model.name))
     }
 
-    private fun openAi(p: Provider, model: String) = OpenAiClient(
-        http,
-        apiKey = { keyFor(p) },
-        model = model,
-        baseUrl = baseUrlFor(p),
-        // OpenAI's newer models refuse max_tokens.
-        maxTokensField = if (p == Provider.OpenAI) "max_completion_tokens" else "max_tokens",
-        extraHeaders = { if (p == Provider.OpenRouter) mapOf("X-Title" to "File Agent") else emptyMap() },
-        // Gemini counts its thinking in max_tokens: at high effort it can spend them all and send back
-        // no words, which looked like the message was ignored. Low effort leaves room and answers faster.
-        maxTokens = if (p == Provider.Gemini) GEMINI_MAX_TOKENS else 8192,
-        extraBody = if (p == Provider.Gemini && geminiThinks(model)) {
-            mapOf("reasoning_effort" to kotlinx.serialization.json.JsonPrimitive("low"))
-        } else {
-            emptyMap()
-        },
-    )
-
     /** Which models each provider has, fetched live. */
-    val models = ModelCatalog(http, prefs) { baseUrlFor(it) }
+    val models = ModelCatalog(http, PrefsValues(prefs)) { baseUrlFor(it) }
 
     /** Where to send requests for [p]. For Other it's the address the user typed, e.g. https://api.together.xyz/v1. */
     fun baseUrlFor(p: Provider): String = if (p == Provider.Custom) customBaseUrl else p.baseUrl
@@ -213,7 +141,7 @@ class AppGraph(context: Context) {
     }.getOrDefault(emptyMap())
 
     /** Background AI runs, shared by the screen and [AgentService]. Uses only the allowed places. */
-    val runner = AgentRunner(
+    val runner: AgentRunner = AgentRunner(
         newAgent = { names ->
             // The on-phone model is small: give it shorter folder listings and fewer steps.
             val small = provider == Provider.Local
@@ -252,10 +180,7 @@ class AppGraph(context: Context) {
                 else -> err.message ?: err.toString()
             }
         },
-        onNewMessage = { chatId ->
-            requestId = java.util.UUID.randomUUID().toString()
-            conversationId = chatId
-        },
+        onNewMessage = llm::newMessage,
         onChatsChanged = { backupSoon() },
     )
 
