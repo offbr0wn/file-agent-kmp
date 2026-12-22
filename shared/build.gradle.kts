@@ -15,17 +15,27 @@ kotlin {
         withHostTest {}
     }
 
+    // The Mac and Windows app (:desktopApp).
+    jvm("desktop")
+
     sourceSets {
         commonMain.dependencies {
             api(libs.coroutines.core)
             api(libs.serialization.json)
             api(libs.ktor.client.core)
+            api(libs.lifecycle.viewmodel) // MviViewModel, the base of every screen
         }
-        androidMain.dependencies {
-            api(libs.ktor.client.okhttp)
-            // SMB client for NAS shares
-            implementation(libs.smbj)
+        // Code for the phone and the computer alike: both run on the JVM, so both have java.io.
+        val jvmSharedMain by creating {
+            dependsOn(commonMain.get())
+            dependencies {
+                api(libs.ktor.client.okhttp)
+                // SMB client for NAS shares
+                implementation(libs.smbj)
+            }
         }
+        androidMain.get().dependsOn(jvmSharedMain)
+        getByName("desktopMain").dependsOn(jvmSharedMain)
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.coroutines.test)

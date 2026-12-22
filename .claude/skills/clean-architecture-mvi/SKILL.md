@@ -9,6 +9,11 @@ The Android app (`androidApp/`) is split into one MVI ViewModel per feature. Fol
 
 Paths below are relative to `androidApp/src/main/kotlin/dev/fileagent/app/`.
 
+The Mac and Windows app (`desktopApp/`, package `dev.fileagent.desktop`) follows the same rules, with its own
+`ArchitectureTest`. `MviViewModel`, `UndoHistory` and everything about files that both apps use live in `shared/`:
+`commonMain` for plain Kotlin, `jvmSharedMain` for code that needs `java.io`. Desktop text is in
+`desktopApp/src/main/composeResources/values/strings.xml`.
+
 ## Layers
 
 | Layer | Where | Knows about |

@@ -51,10 +51,7 @@ class UndoHistory(load: () -> List<UndoBatch>, private val save: (List<UndoBatch
  * "Undo" typed in chat: the AI's undo_last_change tool. Takes from the same [history] as the
  * Undo buttons, so each change is put back once, whichever way the user asks.
  */
-class HistoryUndo(
-    private val history: UndoHistory,
-    private val putBack: (UndoBatch) -> List<String>,
-) : UndoAccess {
+class HistoryUndo(private val history: UndoHistory, private val putBack: (UndoBatch) -> List<String>) : UndoAccess {
     override suspend fun undoLast(): String {
         val batch = history.takeLast() ?: return "Nothing to undo: no changes have been applied yet."
         val problems = try {
