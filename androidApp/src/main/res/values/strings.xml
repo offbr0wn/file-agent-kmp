@@ -112,10 +112,10 @@
     <string name="chat_open_chats">Open chats</string>
     <string name="chat_go_home">Go to Home</string>
     <string name="chat_get_more">Get more</string>
-    <string name="chat_plus_left">Plus · %1$s left</string>
-    <string name="chat_left">%1$s left</string>
+    <string name="chat_plus_left">Plus · %1$,d left</string>
+    <string name="chat_left">%1$,d left</string>
     <string name="chat_no_file_agent_ai_messages">No File Agent AI messages left. Get more.</string>
-    <string name="chat_file_agent_ai_messages_left">%1$s File Agent AI messages left</string>
+    <string name="chat_file_agent_ai_messages_left">%1$,d File Agent AI messages left</string>
     <string name="chat_good_morning">Good morning</string>
     <string name="chat_good_afternoon">Good afternoon</string>
     <string name="chat_good_evening">Good evening</string>
@@ -205,8 +205,14 @@
     <!-- plan -->
     <string name="plan_make_folder">Make folder</string>
     <string name="plan_make_folders">Make folders</string>
-    <string name="plan_move_files">Move files</string>
-    <string name="plan_rename_files">Rename files</string>
+    <plurals name="plan_move_files">
+        <item quantity="one">Move file</item>
+        <item quantity="other">Move files</item>
+    </plurals>
+    <plurals name="plan_rename_files">
+        <item quantity="one">Rename file</item>
+        <item quantity="other">Rename files</item>
+    </plurals>
     <string name="plan_new_names">to rename.</string>
     <string name="plan_will_rename">Will rename</string>
     <string name="plan_rename_to">→ %1$s</string>
@@ -232,13 +238,19 @@
     <string name="plan_verb_count">%1$s (%2$s)</string>
     <string name="plan_not_now">Not now</string>
     <string name="plan_undo_any_time">Undo any time</string>
-    <string name="plan_zip_files">Zip files</string>
+    <plurals name="plan_zip_files">
+        <item quantity="one">Zip file</item>
+        <item quantity="other">Zip files</item>
+    </plurals>
     <string name="plan_unzip">Unzip</string>
     <string name="plan_will_zip">Will zip, originals stay</string>
     <string name="plan_will_unzip">Will unzip, the zip stays</string>
     <string name="plan_zip_of">Made from %1$s, saved in %2$s</string>
     <string name="plan_unzip_into">Into new folder %1$s</string>
-    <string name="plan_copy_files">Copy files</string>
+    <plurals name="plan_copy_files">
+        <item quantity="one">Copy file</item>
+        <item quantity="other">Copy files</item>
+    </plurals>
     <string name="plan_will_copy">Will copy, originals stay</string>
     <string name="plan_copied_to">copied to %1$s.</string>
     <string name="plan_copied_to_folders">copied to %1$d folders.</string>
@@ -579,7 +591,7 @@
     <string name="ai_setting_up">Setting up</string>
     <plurals name="ai_messages_left">
         <item quantity="one">%1$d message left</item>
-        <item quantity="other">%1$d messages left</item>
+        <item quantity="other">%1$,d messages left</item>
     </plurals>
     <string name="ai_free_plan">Free plan</string>
     <string name="ai_best_value">Best value</string>

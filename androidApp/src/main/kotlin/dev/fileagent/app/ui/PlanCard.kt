@@ -165,14 +165,14 @@ internal fun PlanCard(
         allPacking && unzips == 0 -> if (packed.size == packedFolders) {
             pluralStringResource(R.plurals.plan_zip_folders, packed.size)
         } else {
-            stringResource(R.string.plan_zip_files)
+            pluralStringResource(R.plurals.plan_zip_files, packed.size)
         }
         allPacking && zips == 0 -> stringResource(R.string.plan_unzip)
-        allCopies -> stringResource(R.string.plan_copy_files)
+        allCopies -> pluralStringResource(R.plurals.plan_copy_files, rows.size)
         foldersOnly -> if (rows.size == 1) stringResource(R.string.plan_make_folder) else stringResource(R.string.plan_make_folders)
         deletes > 0 && moves == 0 -> stringResource(R.string.chat_move_to_bin)
-        allRenames -> stringResource(R.string.plan_rename_files)
-        deletes == 0 && renames == 0 -> stringResource(R.string.plan_move_files)
+        allRenames -> pluralStringResource(R.plurals.plan_rename_files, rows.size)
+        deletes == 0 && renames == 0 -> pluralStringResource(R.plurals.plan_move_files, rows.size)
         else -> stringResource(R.string.plan_apply)
     }
     val noun = when {
