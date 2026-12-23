@@ -11,11 +11,17 @@
   function setHint(t){hint.textContent=t;}
   function home(){
     state='home';chat.innerHTML='';top.textContent='File Agent';comp.textContent=ASK;picked=FILES.map(function(){return true;});
-    add(el('div','home','<b>Hi there,</b><b>let’s tidy.</b>'));
-    var q=add(el('button','quick','<small>Free, no AI needed</small><b>Sort Downloads<br>in one tap.</b><span>Quick sort</span>'));q.type='button';q.onclick=ask;
-    add(el('div','lbl','IN DOWNLOADS'));
-    add(el('div','qrow','<i></i><span>Old installers<small>3 files, 412 MB</small></span>'));
-    add(el('div','qrow','<i></i><span>Screenshots<small>214 files</small></span>'));
+    add(el('div','home','<small>Good evening</small><b>Let’s tidy <u>Downloads</u></b>'));
+    var q=add(el('button','quick','<span><b>Sort Downloads</b><small>5 files · free, no AI</small></span><em>Quick sort →</em>'));q.type='button';q.onclick=ask;
+    add(el('div','lbl','QUICK TIDY'));
+    var list=add(el('div','qlist'));
+    [['Copies','Same file saved twice',11,'#FF9A64','#3A2416','<rect x="8" y="8" width="11" height="12" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/>'],
+     ['Big old files','100 MB+, untouched 6 months',5,'#8FA6FF','#1D2444','<path d="M6 19v-7M12 19V5M18 19v-4"/>'],
+     ['Old installers','App installers you downloaded',6,'#4ADE80','#14301F','<path d="M12 4v10M8 10l4 4 4-4M5 19h14"/>']
+    ].forEach(function(t){
+      var r=el('div','qrow','<i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+t[5]+'</svg></i><span>'+t[0]+'<small>'+t[1]+'</small></span><em>'+t[2]+'</em>');
+      r.style.cssText='--k:'+t[3]+';--t:'+t[4];list.appendChild(r);
+    });
     setHint('Try: tap the orange arrow to send the message.');
   }
   function ask(){
