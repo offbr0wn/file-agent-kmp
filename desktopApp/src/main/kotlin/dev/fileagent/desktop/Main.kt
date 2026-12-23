@@ -49,6 +49,7 @@ import dev.fileagent.desktop.ui.AppScreen
 import dev.fileagent.desktop.ui.AppUi
 import dev.fileagent.desktop.ui.Desk
 import dev.fileagent.desktop.ui.DeskTheme
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import java.awt.Desktop
@@ -71,6 +72,8 @@ fun main() {
         // Quitting half way through a move would lose its Undo, so the app leaves once the files are where they belong.
         LaunchedEffect(closing, changing) {
             if (closing && !changing) {
+                // Without this a question the AI was still answering would be gone next time. The limit is for an AI that won't stop.
+                withTimeoutOrNull(LONGEST_CLOSE) { graph.close() }
                 lock.release()
                 exitApplication()
             }
@@ -98,6 +101,8 @@ fun main() {
         }
     }
 }
+
+private const val LONGEST_CLOSE = 5_000L
 
 /** ⌘↩ or Ctrl+Enter is the button of the plan on screen. */
 private fun moveKeys(event: KeyEvent, os: HostOs, sort: SortState, chat: ChatState, graph: DesktopGraph): Boolean {
