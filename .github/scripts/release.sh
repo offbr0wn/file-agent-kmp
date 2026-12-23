@@ -4,8 +4,8 @@
 #   release.sh publish <android|mac|windows> <build number> <folder with the files>
 #   release.sh notes   <android|mac|windows> <build number>    only prints the notes, also for an older release
 #
-# "What's new" is the "What's new:" line of each merged PR that changed that app since its last release ("none" leaves
-# the PR out, and without a line its title is used). Needs GH_TOKEN, REPO, and the tags (fetch-depth 0).
+# "What's new" is the "What's new:" line of each merged PR that changed that app since its last release. whats_new.py
+# picks it, and keeps news about the Mac and Windows apps out of Android's. Needs GH_TOKEN, REPO, and the tags (fetch-depth 0).
 set -euo pipefail
 DO=$1 APP=$2 BUILD=$3 FILES=${4:-}
 PAGE="https://github.com/$REPO/releases"
@@ -63,14 +63,12 @@ TEXT
 }
 
 news() {
-  local last title pr line range
+  local last title line range
   last=$({ git tag --list "$TAG-*"; echo "$TAG-$BUILD"; } | sort -uV | grep -B1 -x -- "$TAG-$BUILD" | sed '$d')
   if [ -n "$last" ]; then range=("$last..$AT"); else range=("$AT"); fi # an app's first release: everything so far
   git log --format=%s "${range[@]}" -- "${CODE[@]}" | while read -r title; do
-    pr=$(sed -nE 's/.*\(#([0-9]+)\)$/\1/p' <<< "$title")
-    line=""
-    [ -z "$pr" ] || line=$(gh api "repos/$REPO/pulls/$pr" -q .body | tr -d '\r' | sed -nE "s/^[* ]*What'?s new:[* ]*(.+)/\1/p" | sed -n 1p)
-    [ "$line" = none ] || echo "- ${line:-${title% (#*}}"
+    line=$(python3 "$(dirname "$0")/whats_new.py" "$APP" "$title")
+    [ -z "$line" ] || echo "- $line"
   done | awk '!seen[$0]++'
 }
 NEWS=$(news)

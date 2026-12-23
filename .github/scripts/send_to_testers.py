@@ -20,7 +20,8 @@ have, and the notes list exactly what is new for them. A build with no app chang
 (CI or tooling only) is not sent at all. PR titles are written as plain sentences
 ("Make AI chat replies short and visual"). A PR can give its own tester-facing line instead: a
 line in the PR description starting "What's new:" wins over the title, and "What's new: none"
-leaves that PR out (for changes testers won't notice). Play allows 500 characters, so the
+leaves that PR out (for changes testers won't notice). News about the Mac and Windows apps is
+left out too: see whats_new.py. Play allows 500 characters, so the
 oldest lines are dropped first, with a "...and more" line.
 
 Reads the service account JSON from GOOGLE_PLAY_SA, and uses GH_TOKEN to read PRs and download
@@ -37,34 +38,20 @@ import time
 from google.oauth2 import service_account
 from google.auth.transport.requests import AuthorizedSession
 
+from whats_new import pr_line
+
 PACKAGE = "dev.fileagent.app"
 TRACK = "alpha"
 LANG = "en-GB"
 LIMIT = 500
+# What the Android app is made of. The rest of shared/ is only in the Mac and Windows apps.
+APP_CODE = ["androidApp", "shared", ":!shared/src/desktopMain", ":!shared/src/desktopTest"]
 
 
 def play_len(text):
     """Play counts UTF-16 units, so most emoji count as 2 characters."""
     return len(text.encode("utf-16-le")) // 2
 API = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}/edits"
-
-
-def pr_line(title):
-    """The tester-facing line for one squash-merged PR: its "What's new:" line, else its title."""
-    m = re.search(r"\(#(\d+)\)$", title)
-    clean = re.sub(r"\s*\(#\d+\)$", "", title).strip()
-    if not m or not os.environ.get("GH_TOKEN"):
-        return clean
-    out = subprocess.run(
-        ["gh", "api", f"repos/{os.environ.get('GITHUB_REPOSITORY', '')}/pulls/{m.group(1)}", "--jq", ".body"],
-        capture_output=True, text=True,
-    )
-    for line in (out.stdout or "").splitlines():
-        found = re.match(r"\s*\**what'?s new:?\**\s*:?\s*(.*)", line, re.IGNORECASE)
-        if found and found.group(1).strip():
-            said = found.group(1).strip()
-            return None if said.lower().rstrip(".") == "none" else said
-    return clean
 
 
 # Release notes style (Shashank, 2026-12-04): one short plain line per change, each starting
@@ -103,7 +90,7 @@ def changelog(old_code, new_code):
     new = os.environ.get("NEW_REF") or f"build-{new_code}"
     rng = f"build-{old_code}..{new}" if old_code else f"{new}~10..{new}"
     out = subprocess.run(
-        ["git", "log", "--format=%s", rng, "--", "androidApp", "shared"],
+        ["git", "log", "--format=%s", rng, "--", *APP_CODE],
         capture_output=True, text=True,
     )
     if out.returncode != 0:
@@ -113,7 +100,7 @@ def changelog(old_code, new_code):
         commits = [t.strip() for t in out.stdout.splitlines() if t.strip()]
         if not commits:
             return None
-        titles = [t for t in (pr_line(c) for c in commits) if t]
+        titles = [t for t in (pr_line("android", c, REPO) for c in commits) if t]
     lines = [styled(t) for t in titles]
     if not lines:
         return "🛠 Small fixes and improvements"
