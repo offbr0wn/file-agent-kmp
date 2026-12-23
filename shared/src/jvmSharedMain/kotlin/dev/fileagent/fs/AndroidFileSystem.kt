@@ -19,6 +19,7 @@ class AndroidFileSystem(
 ) : RootBackend {
 
     override val root: String = rootDir.absolutePath
+    override val onDisk: AndroidFileSystem get() = this
     private val rootCanonical = rootDir.canonicalFile
 
     internal fun isSystemFolder(name: String): Boolean = name in systemFolders
@@ -49,6 +50,9 @@ class AndroidFileSystem(
         ?.map { it.canonicalFile.toEntry() }
         .orEmpty()
 
+    override fun hiddenIn(path: String): List<String> = resolve(path).list().orEmpty()
+        .filter { (it.startsWith(".") || (path.isBlank() && it in systemFolders)) && !isSystemLeftover(it) }
+
     override fun info(path: String): FileEntry? = resolve(path).takeIf { it.exists() }?.toEntry()
 
     override fun exists(path: String): Boolean = resolve(path).exists()
@@ -78,6 +82,14 @@ class AndroidFileSystem(
             if (src.isDirectory) src.copyRecursively(dst) else src.copyTo(dst)
             if (!src.deleteRecursively()) throw IOException("Copied but could not remove $from")
         }
+    }
+
+    /** Moves [from] to [to] in [other], another folder on this device's disks. */
+    fun moveTo(from: String, other: AndroidFileSystem, to: String) {
+        val src = resolve(from)
+        val dst = other.resolve(to)
+        if (!src.exists()) throw IOException("Missing $from")
+        moveWhole(src, dst)
     }
 
     /** [dst] is [src] under a name that differs only in upper and lower case. */

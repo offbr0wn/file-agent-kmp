@@ -30,7 +30,20 @@ interface RootBackend : FileSystemGateway {
     /** Must fail if [path] already exists. */
     fun openOut(path: String): OutputStream
     fun delete(path: String)
+
+    /** The place as a folder on this device's own disks. Null for a NAS. */
+    val onDisk: AndroidFileSystem? get() = null
+
+    /**
+     * Names in the folder [path] that [list] leaves out, so a move that can't take them can say so.
+     * Not the small files systems make by themselves, such as .DS_Store.
+     */
+    fun hiddenIn(path: String): List<String> = emptyList()
 }
+
+/** Files systems leave in folders by themselves. Nobody misses them. */
+internal fun isSystemLeftover(name: String): Boolean =
+    name.startsWith("._") || name.lowercase() in setOf(".ds_store", "thumbs.db", "desktop.ini", ".nomedia", ".thumbnails")
 
 /** Reads any part of a file, for playing video straight from a NAS. */
 interface RandomReader : java.io.Closeable {
@@ -43,7 +56,7 @@ interface RandomReader : java.io.Closeable {
 /**
  * The only file system the AI sees. Every path starts with a place name
  * ("Download/cv.pdf", "NAS/Photos"). Anything outside the places is refused.
- * Moves between places copy, verify the size, then remove the original.
+ * Moves to or from a NAS copy, verify the size, then remove the original.
  */
 class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSystemGateway {
 
@@ -110,8 +123,20 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
         if (fromName == toName) {
             backend(fromName).move(fromRest, toRest)
         } else {
-            crossMove(backend(fromName), fromRest, backend(toName), toRest)
+            val src = backend(fromName)
+            val dst = backend(toName)
+            val (fromDisk, toDisk) = src.onDisk to dst.onDisk
+            if (fromDisk != null && toDisk != null) return fromDisk.moveTo(fromRest, toDisk, toRest)
+            // Only what list shows gets copied, and the original goes afterwards: anything else would be lost.
+            firstHidden(src, fromRest)?.let { throw IOException("$from has a hidden file ($it) that can't go along. Nothing was moved.") }
+            crossMove(src, fromRest, dst, toRest)
         }
+    }
+
+    /** The first hidden file in the folder [path], or in a folder inside it. */
+    private fun firstHidden(src: RootBackend, path: String): String? {
+        if (src.info(path)?.isDir != true) return null
+        return src.hiddenIn(path).firstOrNull() ?: src.list(path).filter { it.isDir }.firstNotNullOfOrNull { firstHidden(src, it.path) }
     }
 
     override fun copyFile(from: String, to: String, onBytes: (Long) -> Unit) {
@@ -419,6 +444,9 @@ class SmbFileSystem(
                 )
             }
     }
+
+    override fun hiddenIn(path: String): List<String> = share().list(p(path)).map { it.fileName }
+        .filter { it.startsWith(".") && it != "." && it != ".." && !isSystemLeftover(it) }
 
     override fun info(path: String): FileEntry? {
         val sp = p(path)
