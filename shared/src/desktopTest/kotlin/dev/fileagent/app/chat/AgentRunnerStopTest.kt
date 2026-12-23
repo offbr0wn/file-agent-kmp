@@ -51,9 +51,9 @@ class AgentRunnerStopTest {
 
     private fun AgentRunner.waitFor(what: (RunState) -> Boolean) = runBlocking { withTimeout(10_000) { state.first(what) } }
 
-    private fun runner(llm: LlmClient) = AgentRunner(
+    private fun runner(llm: LlmClient, store: ChatStore = ChatStore(Files.createTempDirectory("chats").toFile())) = AgentRunner(
         newAgent = { FileAgent(llm, NoFiles) },
-        store = ChatStore(Files.createTempDirectory("chats").toFile()),
+        store = store,
         defaultPlaces = { listOf("Downloads") },
         onPlacesChosen = {},
     )
@@ -86,6 +86,36 @@ class AgentRunnerStopTest {
         val r = runner(Slow())
         r.stop()
         assertFalse(r.state.value.busy)
+    }
+
+    @Test
+    fun closingTheAppWhileTheAiAnswersKeepsTheQuestion() {
+        val llm = Slow()
+        val folder = Files.createTempDirectory("chats").toFile()
+        val r = runner(llm, ChatStore(folder))
+        r.send("what is in here")
+        runBlocking {
+            withTimeout(10_000) {
+                llm.thinking.await()
+                assertTrue(ChatStore(folder).list().isEmpty(), "a chat is only saved once it is answered")
+                r.close()
+            }
+        }
+        // As the app finds it when it opens again.
+        val chat = ChatStore(folder).let { it.load(it.list().single().id)!! }
+        assertEquals("what is in here", chat.items.first { it.kind == ChatKind.User }.text)
+        assertFalse(chat.items.any { it.status == ChatStatus.Running }, "${chat.items}")
+    }
+
+    @Test
+    fun closingWaitsForANoteToBeSaved() {
+        val folder = Files.createTempDirectory("chats").toFile()
+        val r = runner(Slow(), ChatStore(folder))
+        r.showQuickPlan("Quick sort", dev.fileagent.agent.Plan("Quick sort", "", emptyList()))
+        r.planDone(ChatStatus.Applied, "Moved 2 files")
+        runBlocking { withTimeout(10_000) { r.close() } }
+        val chat = ChatStore(folder).let { it.load(it.list().single().id)!! }
+        assertEquals("Moved 2 files", chat.items.last().text)
     }
 
     private object NoFiles : FileSystemGateway {

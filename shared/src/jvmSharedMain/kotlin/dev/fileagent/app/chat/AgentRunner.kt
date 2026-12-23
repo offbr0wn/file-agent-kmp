@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Base64
@@ -227,6 +229,12 @@ class AgentRunner(
     /** Stops the AI part way. What it said and showed so far stays, and so does a plan from before. */
     fun stop() {
         job?.cancel()
+    }
+
+    /** For an app about to close: stops an answer under way, and returns once the chat is saved. */
+    suspend fun close() {
+        stop()
+        scope.coroutineContext.job.children.toList().joinAll()
     }
 
     private fun stopped() = _state.update { st ->

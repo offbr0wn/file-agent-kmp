@@ -97,6 +97,9 @@ class DesktopGraph(os: HostOs, dataFolder: File = os.dataFolder(), bigFiles: Fil
         Dispatchers.IO,
     )
 
+    /** Before the app closes: an answer under way is stopped, and the open chat saved. */
+    suspend fun close() = runner.close()
+
     /** An AI that sees only the folders called [names]. */
     private fun agent(names: List<String>): FileAgent {
         val fs = places.fileSystem(names)
