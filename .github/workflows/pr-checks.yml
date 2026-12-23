@@ -57,6 +57,8 @@ jobs:
           git fetch -q origin main
           git diff --name-only origin/main...HEAD | tee /tmp/files
           .github/scripts/what-changed.sh < /tmp/files | tee -a "$GITHUB_OUTPUT"
+      - name: Each app's "What's new" is about that app
+        run: python3 .github/scripts/whats_new_test.py
 
   lint:
     name: Code style (ktlint)
