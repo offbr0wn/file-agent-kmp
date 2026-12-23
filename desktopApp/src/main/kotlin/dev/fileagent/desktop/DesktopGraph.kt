@@ -2,7 +2,6 @@ package dev.fileagent.desktop
 
 import dev.fileagent.agent.AgentDevice
 import dev.fileagent.agent.FileAgent
-import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.app.Provider
 import dev.fileagent.app.account.AccountRepository
@@ -33,6 +32,7 @@ import dev.fileagent.desktop.data.Place
 import dev.fileagent.desktop.data.PlacesRepository
 import dev.fileagent.desktop.data.ValuesFile
 import dev.fileagent.desktop.data.computerLock
+import dev.fileagent.desktop.data.undoTyped
 import dev.fileagent.desktop.files.DiskFilesData
 import dev.fileagent.desktop.files.FilesViewModel
 import dev.fileagent.desktop.places.DiskPlacesData
@@ -117,7 +117,7 @@ class DesktopGraph(os: HostOs, dataFolder: File = os.dataFolder(), bigFiles: Fil
                 now == Provider.Hosted || aiSettings.models(now).firstOrNull { it.id == aiSettings.modelFor(now) }?.vision != false
             },
             modelName = { aiSettings.provider.let { if (it == Provider.Hosted) it.label else aiSettings.modelFor(it) } },
-            undo = HistoryUndo(history) { PlanExecutor(places.fileSystem()).undo(it) },
+            undo = HistoryUndo(history) { undoTyped(places, history, it) },
             placeWhere = { name -> all.firstOrNull { it.name == name }?.let { "the folder ${it.path}" } },
             pictures = pictures,
             junk = SpaceJunkFinder({ FreeSpaceScanner(fs::list, fs::openIn, installerTypes = device.installers) }),
