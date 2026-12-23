@@ -173,6 +173,8 @@ class ScreensTest {
     @Test fun plan() {
         draw("plan-mac", sort = plan)
         draw("plan-windows-dark", HostOs.Windows, dark = true, sort = plan)
+        val one = groups.first { it.files.size == 1 }
+        draw("plan-one-file-mac", sort = sort.copy(preview = SortPreview("Downloads", listOf(one), emptySet())))
     }
 
     @Test fun moved() = draw("moved-mac", sort = sort.copy(result = SortResult("Downloads", 11, 5, 1, 1)))
