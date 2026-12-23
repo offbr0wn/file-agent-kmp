@@ -59,7 +59,6 @@
     <string name="headline_first">%1$s,</string>
     <string name="headline_second">%1$s.</string>
     <string name="all_inside">All inside %1$s. Tick files off in the preview.</string>
-    <string name="move_files">Move files</string>
     <string name="not_now">Not now</string>
     <string name="undo_any_time">Undo any time</string>
     <string name="done_label">Moved</string>

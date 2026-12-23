@@ -18,13 +18,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.fileagent.desktop.res.Res
 import dev.fileagent.desktop.res.all_inside
+import dev.fileagent.desktop.res.do_move
 import dev.fileagent.desktop.res.done
 import dev.fileagent.desktop.res.done_label
 import dev.fileagent.desktop.res.files
 import dev.fileagent.desktop.res.folders_count
 import dev.fileagent.desktop.res.headline_first
 import dev.fileagent.desktop.res.headline_second
-import dev.fileagent.desktop.res.move_files
 import dev.fileagent.desktop.res.moving_n_of_n
 import dev.fileagent.desktop.res.not_now
 import dev.fileagent.desktop.res.now_inside
@@ -53,7 +53,8 @@ fun PlanCard(preview: SortPreview, moving: MoveProgress?, moveKeys: String, onIn
         content = { groups.forEach { TallyRow(it.folder, it.files.first().name, it.files.size) } },
     ) {
         PlanButtons(
-            label = moving?.let { stringResource(Res.string.moving_n_of_n, it.done, it.total) } ?: stringResource(Res.string.move_files),
+            label = moving?.let { stringResource(Res.string.moving_n_of_n, it.done, it.total) }
+                ?: pluralStringResource(Res.plurals.do_move, picked),
             keys = moveKeys,
             working = moving != null,
             enabled = groups.isNotEmpty(),
@@ -79,8 +80,8 @@ fun ResultCard(result: SortResult, undoing: Boolean, onIntent: (SortIntent) -> U
     ) {
         BigButton(stringResource(if (undoing) Res.string.undoing else Res.string.undo), !undoing) { onIntent(SortIntent.Undo(result.at)) }
         FooterRow {
-            WordButton(stringResource(Res.string.done), { onIntent(SortIntent.Close) }, c.onPrimary)
-            Line(stringResource(Res.string.undo_any_time), deskText(13, FontWeight.Medium), color = c.onPrimary)
+            WordButton(stringResource(Res.string.done), { onIntent(SortIntent.Close) }, c.onFoot)
+            Line(stringResource(Res.string.undo_any_time), deskText(13, FontWeight.Medium), color = c.onFoot)
         }
     }
 }
@@ -119,8 +120,8 @@ fun PlanButtons(label: String, keys: String, working: Boolean, enabled: Boolean,
     val c = Desk.colors
     BigButton(label, enabled && !working, keys.takeIf { !working }, onYes)
     FooterRow {
-        if (working) Box(Modifier) else WordButton(stringResource(Res.string.not_now), onNo, c.onPrimary)
-        Line(stringResource(Res.string.undo_any_time), deskText(13, FontWeight.Medium), color = c.onPrimary)
+        if (working) Box(Modifier) else WordButton(stringResource(Res.string.not_now), onNo, c.onFoot)
+        Line(stringResource(Res.string.undo_any_time), deskText(13, FontWeight.Medium), color = c.onFoot)
     }
 }
 

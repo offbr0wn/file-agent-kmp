@@ -44,6 +44,8 @@ data class DeskColors(
     /** The black button on orange and peach. */
     val ink: Color,
     val onInk: Color,
+    /** Small words on a plan's orange foot. White is too pale to read there. */
+    val onFoot: Color,
 )
 
 val DeskLight = DeskColors(
@@ -54,7 +56,7 @@ val DeskLight = DeskColors(
     chip = Color(0xFFFFF0E6), onChip = Color(0xFF8A3207),
     bubble = Color(0xFFFFE6D5), onBubble = Color(0xFF5C2203), bubblePatch = Color(0xFFFFFFFF),
     green = Color(0xFFE3F7EC), onGreen = Color(0xFF0B4627), blue = Color(0xFFEBF1FF), onBlue = Color(0xFF182F8B),
-    ink = Color(0xFF1A1A1A), onInk = Color(0xFFFFFFFF),
+    ink = Color(0xFF1A1A1A), onInk = Color(0xFFFFFFFF), onFoot = Color(0xFF161616),
 )
 
 val DeskDark = DeskColors(
@@ -65,7 +67,7 @@ val DeskDark = DeskColors(
     chip = Color(0x24FF8A4C), onChip = Color(0xFFFFB184),
     bubble = Color(0xFFFF8A4C), onBubble = Color(0xFF161616), bubblePatch = Color(0x29000000),
     green = Color(0x1F1FC16B), onGreen = Color(0xFF3EE089), blue = Color(0x29476CFF), onBlue = Color(0xFF97BAFF),
-    ink = Color(0xFF161616), onInk = Color(0xFFF2F2F2),
+    ink = Color(0xFF161616), onInk = Color(0xFFF2F2F2), onFoot = Color(0xFF161616),
 )
 
 private val LocalDeskColors = staticCompositionLocalOf { DeskLight }
