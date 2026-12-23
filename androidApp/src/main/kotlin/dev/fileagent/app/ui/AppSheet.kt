@@ -3,7 +3,6 @@ package dev.fileagent.app.ui
 import android.os.Build
 import android.view.View
 import android.view.WindowManager
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
@@ -16,8 +15,14 @@ import androidx.compose.material3.SheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -51,7 +56,7 @@ fun AppSheet(
     val edge = glassEdge()
     ModalBottomSheet(
         onDismissRequest,
-        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(10.dp).border(1.dp, edge, shape),
+        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(10.dp).sheetEdge(sheetState, edge, shape),
         sheetState = sheetState,
         containerColor = containerColor.copy(alpha = alpha),
         shape = shape,
@@ -59,6 +64,20 @@ fun AppSheet(
         BlurBehind()
         val scope = this
         FitTextSize { scope.content() }
+    }
+}
+
+/**
+ * A hairline edge around the sheet. The sheet slides inside its modifier, so a plain border would stay
+ * at the top of the screen; this one is drawn where the sheet is now.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+private fun Modifier.sheetEdge(sheet: SheetState, edge: Brush, shape: Shape): Modifier = drawWithCache {
+    val line = 1.dp.toPx()
+    val outline = shape.createOutline(Size(size.width - line, size.height - line), layoutDirection, this)
+    onDrawWithContent {
+        drawContent()
+        translate(line / 2, sheet.requireOffset() + line / 2) { drawOutline(outline, edge, style = Stroke(line)) }
     }
 }
 
