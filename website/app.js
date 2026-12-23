@@ -14,7 +14,7 @@ const io=new IntersectionObserver(es=>es.forEach(e=>e.isIntersecting&&e.target.c
 $$('.reveal').forEach(e=>io.observe(e));
 const words=$$('#stmt .w'), steps=$$('.step'), story=$('.story'), asks=$('#asks'), pars=$$('[data-par]');
 let undone=false;
-$('#undoBtn').addEventListener('click',()=>{undone=!undone;$('#undoText').textContent=undone?'All 6 files are back in Downloads':'6 files moved into 3 folders';$('#undoBtn').textContent=undone?'Redo':'Undo';});
+$('#undoBtn').addEventListener('click',()=>{undone=!undone;$('#undoText').textContent=undone?'All 7 files are back in Downloads':'7 files moved into 4 folders';$('#undoBtn').textContent=undone?'Redo':'Undo';});
 let storyP=0;
 function onScroll(){
   const vh=innerHeight;
