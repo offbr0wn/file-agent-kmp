@@ -821,6 +821,41 @@ class ComponentSnapshotTest {
         }
     }
 
+    private val deletePlan = dev.fileagent.agent.Plan(
+        "Clean up Download",
+        "Clean up",
+        listOf("IMG_2041 (1).jpg", "Boarding pass.pdf", "Trip video copy.mp4", "old-app.apk").map {
+            dev.fileagent.agent.PlannedAction.Delete("Download/$it", "copy")
+        },
+    )
+
+    @Test
+    fun planCardDelete() = snap("plan_card_delete") {
+        PlanCard(ChatUi({}, { emptyList() }, { null }), deletePlan, deletePlan.actions.indices.toSet(), true, null, false, {})
+    }
+
+    @Test
+    fun planCardDeleteDark() = snap("plan_card_delete_dark", dark = true) {
+        PlanCard(ChatUi({}, { emptyList() }, { null }), deletePlan, setOf(1, 2, 3), true, null, false, {})
+    }
+
+    private fun viewerBinPick(name: String, ticked: Boolean) = snap(name) {
+        Box(Modifier.height(480.dp)) {
+            ViewerScreen(
+                Viewing("Download/old-app.apk", "old-app.apk", MediaKind.Other, java.io.File("/nope/old-app.apk"), fromPlan = true),
+                onIntent = {},
+                binPick = BinPick(ticked, enabled = true) {},
+                mediaSource = { null },
+            )
+        }
+    }
+
+    @Test
+    fun viewerTickedForBin() = viewerBinPick("viewer_ticked_for_bin", ticked = true)
+
+    @Test
+    fun viewerKeepingFile() = viewerBinPick("viewer_keeping_file", ticked = false)
+
     private val month = 30L * 24 * 60 * 60 * 1000
     private fun spaceFile(path: String, size: Long, modified: Long = 0) = FileEntry(path, path.substringAfterLast('/'), false, size, modified)
     private val spacePlan = dev.fileagent.app.chat.FreeSpaceFind(

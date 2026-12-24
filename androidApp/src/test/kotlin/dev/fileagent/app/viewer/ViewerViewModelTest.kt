@@ -63,6 +63,17 @@ class ViewerViewModelTest {
     }
 
     @Test
+    fun aFileFromADeletePlanSaysSoAlsoWhileItLoads() = runTest(dispatcher) {
+        vm.onIntent(ViewerIntent.Open("NAS/doc.pdf", fromPlan = true))
+        assertEquals(true, viewing?.fromPlan)
+        advanceUntilIdle()
+        assertEquals(true, viewing?.fromPlan)
+        // The same file opened from Files or the Bin has no plan behind it.
+        vm.onIntent(ViewerIntent.Open("NAS/doc.pdf"))
+        assertEquals(false, viewing?.fromPlan)
+    }
+
+    @Test
     fun nasVideoStreamsWithoutLoading() {
         vm.onIntent(ViewerIntent.Open("NAS/clip.mp4"))
         assertEquals(Viewing("NAS/clip.mp4", "clip.mp4", MediaKind.Video), viewing)

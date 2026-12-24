@@ -24,6 +24,8 @@ data class Viewing(
     val error: String? = null,
     /** Set when another app opened it ("Open with"): then the viewer offers Ask about it and Save a copy. */
     val external: IncomingFile? = null,
+    /** Opened from a plan that deletes files: the viewer then offers to keep it. */
+    val fromPlan: Boolean = false,
     /** Save a copy is running. */
     val saving: Boolean = false,
     /** Where the saved copy went, as a place path. Null until saved. */
@@ -36,8 +38,11 @@ data class Viewing(
 data class ViewerState(val viewing: Viewing? = null)
 
 sealed interface ViewerIntent {
-    /** Shows a file from the saved places. NAS video and audio stream; other NAS files load first. */
-    data class Open(val path: String) : ViewerIntent
+    /**
+     * Shows a file from the saved places. NAS video and audio stream; other NAS files load first.
+     * [fromPlan]: it was opened from a plan that deletes files.
+     */
+    data class Open(val path: String, val fromPlan: Boolean = false) : ViewerIntent
 
     data object Close : ViewerIntent
 

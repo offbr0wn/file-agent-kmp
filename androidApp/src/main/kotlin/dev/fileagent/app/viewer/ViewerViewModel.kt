@@ -28,7 +28,7 @@ class ViewerViewModel(
 
     override fun onIntent(intent: ViewerIntent) {
         when (intent) {
-            is ViewerIntent.Open -> open(intent.path)
+            is ViewerIntent.Open -> open(intent.path, intent.fromPlan)
             ViewerIntent.Close -> {
                 job?.cancel()
                 setState { copy(viewing = null) }
@@ -47,16 +47,16 @@ class ViewerViewModel(
     /** Random access to a NAS file, for the player. A read-only lookup: call off the main thread. */
     fun openReader(path: String): RandomReader? = repo.openReader(path)
 
-    private fun open(path: String) {
+    private fun open(path: String, fromPlan: Boolean) {
         job?.cancel()
         val name = path.substringAfterLast('/')
         val kind = fileKind(name)
         val local = repo.localFile(path)
         if (local != null || kind == MediaKind.Video || kind == MediaKind.Audio) {
-            setState { copy(viewing = Viewing(path, name, kind, local)) }
+            setState { copy(viewing = Viewing(path, name, kind, local, fromPlan = fromPlan)) }
             return
         }
-        setState { copy(viewing = Viewing(path, name, kind, loading = true)) }
+        setState { copy(viewing = Viewing(path, name, kind, loading = true, fromPlan = fromPlan)) }
         job = viewModelScope.launch {
             val r = withContext(io) {
                 runCatching {
