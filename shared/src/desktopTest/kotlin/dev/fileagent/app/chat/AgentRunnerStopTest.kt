@@ -1,6 +1,8 @@
 package dev.fileagent.app.chat
 
 import dev.fileagent.agent.FileAgent
+import dev.fileagent.agent.Plan
+import dev.fileagent.agent.PlannedAction
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.fs.FileSystemGateway
 import dev.fileagent.llm.AssistantTurn
@@ -111,11 +113,31 @@ class AgentRunnerStopTest {
     fun closingWaitsForANoteToBeSaved() {
         val folder = Files.createTempDirectory("chats").toFile()
         val r = runner(Slow(), ChatStore(folder))
-        r.showQuickPlan("Quick sort", dev.fileagent.agent.Plan("Quick sort", "", emptyList()))
+        r.showQuickPlan("Quick sort", Plan("Quick sort", "", emptyList()))
         r.planDone(ChatStatus.Applied, "Moved 2 files")
         runBlocking { withTimeout(10_000) { r.close() } }
         val chat = ChatStore(folder).let { it.load(it.list().single().id)!! }
         assertEquals("Moved 2 files", chat.items.last().text)
+    }
+
+    /** Ends every message with finish and this summary, and no other words. */
+    private class OnlyFinishes : LlmClient {
+        override suspend fun complete(system: String, messages: List<JsonObject>, tools: List<ToolSpec>): AssistantTurn {
+            val done = ToolCall("f", "finish", JsonObject(mapOf("summary" to JsonPrimitive("There are 40 photos"))))
+            return AssistantTurn("", listOf(done), JsonArray(emptyList()), "tool_use")
+        }
+    }
+
+    @Test
+    fun anAnswerWhileAPlanWaitsShowsUnderTheQuestionAndLeavesTheCardAlone() {
+        val r = runner(OnlyFinishes())
+        val move = PlannedAction.Move("Downloads/a.pdf", "Downloads/Sorted/a.pdf", "")
+        r.showQuickPlan("Quick sort", Plan("Quick sort", "Sorted 1 file", listOf(move)))
+        assertTrue(r.send("how many photos are there?"))
+        val st = r.waitFor { !it.busy }
+        assertEquals(ChatKind.Assistant to "There are 40 photos", st.items.last().let { it.kind to it.text })
+        assertEquals("Sorted 1 file", st.items.single { it.kind == ChatKind.Plan }.text)
+        assertEquals(listOf(move), st.plan?.actions)
     }
 
     private object NoFiles : FileSystemGateway {
