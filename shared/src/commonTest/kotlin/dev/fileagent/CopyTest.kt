@@ -190,6 +190,26 @@ class CopyTest {
     }
 
     @Test
+    fun agentDuplicatesAFileOrFolderWhereItIs() = runTest {
+        val fs = SizedFs(mapOf("Download/cv.pdf" to 9L, "Download/Work/a.txt" to 3L))
+        val llm = ScriptedLlm(
+            listOf(
+                listOf("propose_copy" to mapOf("paths" to "Download/cv.pdf, Download/Work", "to_folder" to "Download")),
+                listOf("finish" to mapOf("summary" to "Duplicated")),
+            ),
+        )
+        val plan = FileAgent(llm, fs).plan("duplicate my cv and the Work folder")
+        assertEquals(
+            listOf("Download/cv.pdf" to "Download/cv (2).pdf", "Download/Work" to "Download/Work (2)"),
+            plan.actions.map { (it as PlannedAction.Copy).from to it.to },
+        )
+        PlanExecutor(fs).apply(plan, 1)
+        assertEquals(9L, fs.sizes["Download/cv (2).pdf"])
+        assertEquals(3L, fs.sizes["Download/Work (2)/a.txt"])
+        assertTrue("Download/cv.pdf" in fs.sizes && "Download/Work/a.txt" in fs.sizes)
+    }
+
+    @Test
     fun agentGivesTwoFilesWithOneNameTwoTargets() = runTest {
         val fs = SizedFs(mapOf("Camera/IMG_1.jpg" to 40L, "WhatsApp/IMG_1.jpg" to 30L, "NAS/x" to 1L))
         val llm = ScriptedLlm(

@@ -155,8 +155,63 @@ class EmptyAndSortTest {
             )
         val plan = FileAgent(llm, fs).plan("sort my files and remove empty ones")
         val deleted = plan.actions.filterIsInstance<PlannedAction.Delete>().map { it.path }.toSet()
-        assertEquals(setOf("Download/Empty"), deleted)
+        assertEquals(setOf("Download/Empty", "Download/zero.txt"), deleted)
         assertTrue(plan.actions.any { it is PlannedAction.Move && it.to == "Download/Images/a.jpg" })
+    }
+
+    @Test
+    fun anEmptyFileTheSortWasGoingToMoveIsRemovedInstead() = runTest {
+        // Sorted first, then cleaned: the empty file was already in the plan as a move, so it stayed.
+        val fs = FakeFs(files = listOf("Download/a.pdf", "Download/blank.xyz"), sizes = mapOf("Download/blank.xyz" to 0L))
+        val llm =
+            TurnLlm(
+                listOf(
+                    Turn(calls = listOf("propose_sort_by_type" to mapOf("folder" to "Download"))),
+                    Turn(calls = listOf("propose_delete_empty" to mapOf("folder" to "Download"))),
+                    Turn(calls = listOf("finish" to mapOf("summary" to "Sorted and cleaned"))),
+                ),
+            )
+        val plan = FileAgent(llm, fs).plan("sort my files and remove empty ones")
+        assertEquals(listOf("Download/blank.xyz"), plan.actions.filterIsInstance<PlannedAction.Delete>().map { it.path })
+        assertEquals(listOf("Download/a.pdf"), plan.actions.filterIsInstance<PlannedAction.Move>().map { it.from })
+        // Nothing goes into Other any more, so it isn't made.
+        assertEquals(listOf("Download/Documents"), plan.actions.filterIsInstance<PlannedAction.Mkdir>().map { it.path })
+    }
+
+    @Test
+    fun aFolderTheUserAskedForStaysWhenAnEmptyFileLeavesIt() = runTest {
+        val fs = FakeFs(files = listOf("Download/a.pdf", "Download/blank.txt"), sizes = mapOf("Download/blank.txt" to 0L))
+        val llm =
+            TurnLlm(
+                listOf(
+                    Turn(calls = listOf("propose_mkdir" to mapOf("path" to "Download/Work", "reason" to "asked"))),
+                    Turn(calls = listOf("propose_move" to mapOf("from" to "Download/blank.txt", "to" to "Download/Work/blank.txt"))),
+                    Turn(calls = listOf("propose_delete_empty" to mapOf("folder" to "Download"))),
+                    Turn(calls = listOf("finish" to mapOf("summary" to "Done"))),
+                ),
+            )
+        val plan = FileAgent(llm, fs).plan("make a Work folder")
+        assertEquals(
+            listOf(PlannedAction.Mkdir("Download/Work", "asked"), PlannedAction.Delete("Download/blank.txt", "Empty file (0 bytes)")),
+            plan.actions,
+        )
+    }
+
+    @Test
+    fun aFolderAndAFileInItGoToTheBinTogether() = runTest {
+        // Binned one after the other, the file made the folder's place in the bin and the folder then failed.
+        val fs = FakeFs(listOf("Download/Old/a.txt", "Download/Old/b.txt"))
+        val llm =
+            TurnLlm(
+                listOf(
+                    Turn(calls = listOf("propose_delete" to mapOf("path" to "Download/Old/a.txt"))),
+                    Turn(calls = listOf("propose_delete" to mapOf("path" to "Download/Old"))),
+                    Turn(calls = listOf("propose_delete" to mapOf("path" to "Download/Old/b.txt"))),
+                    Turn(calls = listOf("finish" to mapOf("summary" to "Deleted Old"))),
+                ),
+            )
+        val plan = FileAgent(llm, fs).plan("delete Old")
+        assertEquals(listOf("Download/Old"), plan.actions.map { (it as PlannedAction.Delete).path })
     }
 
     @Test
