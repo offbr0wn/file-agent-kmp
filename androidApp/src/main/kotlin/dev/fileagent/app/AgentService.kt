@@ -1,13 +1,5 @@
 package dev.fileagent.app
 
-import dev.fileagent.app.chat.ChatContext
-import dev.fileagent.app.chat.ChatItem
-import dev.fileagent.app.chat.ChatKind
-import dev.fileagent.app.chat.ChatMeta
-import dev.fileagent.app.chat.ChatStatus
-import dev.fileagent.app.chat.ChatStore
-import dev.fileagent.app.chat.PictureClues
-import dev.fileagent.app.chat.SavedChat
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -18,19 +10,12 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import dev.fileagent.agent.AgentEvent
-import dev.fileagent.agent.FileAgent
-import dev.fileagent.agent.Plan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
