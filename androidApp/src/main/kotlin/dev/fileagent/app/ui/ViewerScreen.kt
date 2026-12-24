@@ -113,7 +113,7 @@ val LocalFileViewer = compositionLocalOf<(String) -> Unit> { {} }
 
 /** Shows the viewer over whatever screen opened it, while a file is open. */
 @Composable
-fun ViewerRoute(vm: ViewerViewModel, onAsk: (IncomingFile) -> Unit = {}) {
+internal fun ViewerRoute(vm: ViewerViewModel, binPick: (String) -> BinPick? = { null }, onAsk: (IncomingFile) -> Unit = {}) {
     val s by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(vm) {
@@ -132,7 +132,9 @@ fun ViewerRoute(vm: ViewerViewModel, onAsk: (IncomingFile) -> Unit = {}) {
         enter = fadeIn(tween(SuiMotion.FADE)) + scaleIn(tween(SuiMotion.MOVE, easing = SuiMotion.Ease), initialScale = 0.92f),
         exit = fadeOut(tween(SuiMotion.FADE)) + scaleOut(tween(SuiMotion.MOVE, easing = SuiMotion.Ease), targetScale = 0.96f),
     ) {
-        last?.let { v -> ViewerScreen(v, vm::onIntent) { path -> vm.openReader(path)?.let(::NasMediaSource) } }
+        last?.let { v ->
+            ViewerScreen(v, vm::onIntent, if (v.fromPlan) binPick(v.path) else null) { path -> vm.openReader(path)?.let(::NasMediaSource) }
+        }
     }
 }
 
@@ -151,7 +153,12 @@ private fun openWith(context: android.content.Context, file: File) {
  * from the phone or a NAS. Anything else can be handed to another app.
  */
 @Composable
-fun ViewerScreen(v: Viewing, onIntent: (ViewerIntent) -> Unit, mediaSource: (String) -> MediaDataSource?) {
+internal fun ViewerScreen(
+    v: Viewing,
+    onIntent: (ViewerIntent) -> Unit,
+    binPick: BinPick? = null,
+    mediaSource: (String) -> MediaDataSource?,
+) {
     val c = LocalSui.current
     BackHandler { onIntent(ViewerIntent.Close) }
     val glass = LocalGlass.current.on
@@ -245,6 +252,7 @@ fun ViewerScreen(v: Viewing, onIntent: (ViewerIntent) -> Unit, mediaSource: (Str
             fromApp()
             Box(Modifier.weight(1f).fillMaxWidth()) { content() }
             if (v.external != null) ExternalBar(v, onIntent)
+            if (binPick != null) BinPickBar(binPick)
         }
         return
     }
@@ -256,6 +264,7 @@ fun ViewerScreen(v: Viewing, onIntent: (ViewerIntent) -> Unit, mediaSource: (Str
                     .pointerInput(v.path) { detectTapGestures { barShown = !barShown } },
             ) { content() }
             if (v.external != null) ExternalBar(v, onIntent)
+            if (binPick != null) BinPickBar(binPick)
         }
         AnimatedVisibility(barShown, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(SuiMotion.FADE)), exit = fadeOut(tween(SuiMotion.FADE))) {
             // The viewer is always dark, so its glass is the dark kind in either theme.

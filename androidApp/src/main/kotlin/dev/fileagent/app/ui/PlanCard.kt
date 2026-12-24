@@ -183,6 +183,7 @@ internal fun PlanCard(
 
     val places = rows.mapNotNull { it.value.destination() }.distinct().size
     val fly = LocalFlyAway.current
+    val look = planLook(chat)
     var binAt by remember { mutableStateOf<Offset?>(null) }
     val binLabel = stringResource(R.string.settings_bin)
     // Show more / fewer opens and closes smoothly instead of jumping.
@@ -321,7 +322,13 @@ internal fun PlanCard(
                             if (a is PlannedAction.Mkdir) IconTile(Icons.Outlined.Folder) else FileTile(name, remember(path) { chat.localFileFor(path) })
                         },
                         onClick = if (enabled) ({ chat.onIntent(ChatIntent.Toggle(i)) }) else null,
-                        trailing = { RoundTick(i in selected) },
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                // Check a file before it goes: the eye opens it, the rest of the row ticks.
+                                if (a is PlannedAction.Delete) LookButton(name, { look(path) }, enabled = applying == null)
+                                RoundTick(i in selected)
+                            }
+                        },
                     )
                 }
             }

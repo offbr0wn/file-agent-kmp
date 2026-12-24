@@ -261,15 +261,16 @@ private fun BinGroupCard(g: BinGroup, s: BinState, bin: BinUi, localFileFor: (St
             }
         }
         g.items.forEachIndexed { i, item ->
-            BinFileRow(item, item.placePath in s.picked, localFileFor) { bin.onIntent(BinIntent.Toggle(item)) }
+            BinFileRow(item, item.placePath in s.picked, localFileFor, canLook = !s.busy) { bin.onIntent(BinIntent.Toggle(item)) }
             if (i < g.items.lastIndex) ListDivider()
         }
     }
 }
 
 @Composable
-private fun BinFileRow(item: BinItem, picked: Boolean, localFileFor: (String) -> File?, onTick: () -> Unit) {
+private fun BinFileRow(item: BinItem, picked: Boolean, localFileFor: (String) -> File?, canLook: Boolean, onTick: () -> Unit) {
     val c = LocalSui.current
+    val view = LocalFileViewer.current
     val file = remember(item.placePath) { localFileFor(item.placePath) }
     val tickLabel = stringResource(R.string.bin_pick, item.name)
     Row(
@@ -291,6 +292,8 @@ private fun BinFileRow(item: BinItem, picked: Boolean, localFileFor: (String) ->
             )
         }
         Spacer(Modifier.width(SuiSpace.inner))
+        LookButton(item.name, { view(item.placePath) }, enabled = canLook)
+        Spacer(Modifier.width(8.dp))
         RoundTick(picked)
     }
 }

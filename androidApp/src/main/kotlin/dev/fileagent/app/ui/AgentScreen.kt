@@ -140,6 +140,7 @@ fun AgentScreen(
     // Text size from Settings is applied by SuiTheme (FitTextSize); any screen can open the viewer.
     CompositionLocalProvider(
         LocalFileViewer provides { path -> viewer.onIntent(ViewerIntent.Open(path)) },
+        LocalPlanFileViewer provides { path -> viewer.onIntent(ViewerIntent.Open(path, fromPlan = true)) },
         LocalFolderOpener provides { path -> chat.onIntent(ChatIntent.ShowFiles(true, path)) },
     ) {
         // Shared bounds let the chat's round Files button grow into the pill, and shrink back.
@@ -205,7 +206,11 @@ fun AgentScreen(
             // or the plan card in Settings, so it sits over every screen.
             if (account.state.usageSheet) KeySheet(ai, account) { account.onIntent(AccountIntent.CloseUsage) }
             // The built-in viewer sits over whatever screen opened it.
-            ViewerRoute(viewer, onAsk = { f -> chat.onIntent(ChatIntent.ShareIn(listOf(f.uri))) })
+            ViewerRoute(
+                viewer,
+                binPick = { path -> binPick(s, path, chat.onIntent) },
+                onAsk = { f -> chat.onIntent(ChatIntent.ShareIn(listOf(f.uri))) },
+            )
             settings.state.crash?.let { CrashNote(it, onClose = { settings.onIntent(SettingsIntent.ClearCrash) }) }
             // In its own window, so it shows over the plan sheet that opened it (Get Plus, Top up).
             account.state.signInFor?.let { reason ->

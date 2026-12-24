@@ -658,6 +658,12 @@
     <string name="viewer_pause">Pause</string>
     <string name="viewer_can_t_open_this_pdf">Can\'t open this PDF</string>
     <string name="viewer_page">Page %1$s</string>
+    <string name="viewer_ticked_for_bin">Ticked for the Bin</string>
+    <string name="viewer_nothing_deleted_yet">Nothing is deleted yet</string>
+    <string name="viewer_keep_it">Keep it</string>
+    <string name="viewer_keeping_file">Keeping this file</string>
+    <string name="viewer_unticked_in_list">Unticked in the list</string>
+    <string name="viewer_tick_again">Tick again</string>
 
     <!-- more -->
     <string name="ai_key_saved_ending">Key saved (…%1$s). Paste to replace.</string>
@@ -757,6 +763,7 @@
     <string name="folders_type_nas_address">Type NAS address</string>
     <!-- Screen reader labels -->
     <string name="a11y_pick_name">Pick %1$s</string>
+    <string name="a11y_look_at_name">Look at %1$s</string>
     <string name="a11y_ticked">Ticked</string>
     <string name="a11y_not_ticked">Not ticked</string>
     <string name="a11y_some_ticked">Some ticked</string>
@@ -783,12 +790,13 @@
     <string name="space_ticked_of">%1$d of %2$d ticked</string>
     <string name="space_show_files">Show files</string>
     <string name="space_hide_files">Hide files</string>
-    <string name="space_same_as">Same as %1$s</string>
-    <string name="space_same_in">Same file, in %1$s</string>
-    <string name="space_last_changed">Last changed %1$s</string>
+    <string name="space_same_as">same as %1$s</string>
+    <string name="space_same_in">same file, in %1$s</string>
+    <string name="space_last_changed">last changed %1$s</string>
     <string name="space_see_all">See all %1$d</string>
     <string name="space_keep">Keep</string>
-    <string name="space_kept">Stays: it\'s the oldest copy</string>
+    <string name="space_kept">oldest copy, stays</string>
+    <string name="space_size_and">%1$s · %2$s</string>
     <plurals name="space_looked_at">
         <item quantity="one">Looked at %1$d file in %2$s</item>
         <item quantity="other">Looked at %1$d files in %2$s</item>

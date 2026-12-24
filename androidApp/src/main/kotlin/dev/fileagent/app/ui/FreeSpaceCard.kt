@@ -194,6 +194,7 @@ internal fun FreeSpaceCard(chat: ChatUi, plan: Plan, selected: Set<Int>, enabled
                         rows,
                         selected,
                         enabled,
+                        canLook = applying == null,
                         open = open == kind.key,
                         onOpen = { open = if (open == kind.key) null else kind.key },
                     )
@@ -245,6 +246,7 @@ private fun SpaceGroup(
     rows: List<Pair<Int, SpaceItem>>,
     selected: Set<Int>,
     enabled: Boolean,
+    canLook: Boolean,
     open: Boolean,
     onOpen: () -> Unit,
 ) {
@@ -292,6 +294,7 @@ private fun SpaceGroup(
     if (open) {
         var all by remember(rows.size) { mutableStateOf(false) }
         val shown = if (all) rows else rows.take(SHOWN)
+        val look = planLook(chat)
         Column(
             Modifier.fillMaxWidth().padding(start = SuiSpace.tap, bottom = 6.dp).clip(RoundedCornerShape(16.dp)).background(c.tile)
                 .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -302,7 +305,7 @@ private fun SpaceGroup(
                 val keep = item.keep
                 if (keep != null && keep != lastKeep) {
                     lastKeep = keep
-                    KeepRow(keep, item.size)
+                    KeepRow(keep, item.size, canLook) { look(keep) }
                 }
                 FileLine(
                     name = item.path.substringAfterLast('/'),
@@ -322,6 +325,8 @@ private fun SpaceGroup(
                     size = item.size,
                     on = i in selected,
                     onTick = if (enabled) ({ chat.onIntent(ChatIntent.Toggle(i)) }) else null,
+                    canLook = canLook,
+                    onLook = { look(item.path) },
                 )
             }
             if (rows.size > SHOWN) {
@@ -338,7 +343,7 @@ private fun SpaceGroup(
 }
 
 @Composable
-private fun KeepRow(path: String, size: Long) {
+private fun KeepRow(path: String, size: Long, canLook: Boolean, onLook: () -> Unit) {
     val c = LocalSui.current
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -350,14 +355,22 @@ private fun KeepRow(path: String, size: Long) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(path.substringAfterLast('/'), style = SuiType.bodySm, color = c.textSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(stringResource(R.string.space_kept), style = SuiType.sub, color = c.textSoft, maxLines = 1)
+            SizeAndMeta(size, stringResource(R.string.space_kept))
         }
-        Text(spaceSize(size), style = SuiType.sub, color = c.textSoft)
+        LookButton(path.substringAfterLast('/'), onLook, tile = c.card, enabled = canLook)
     }
 }
 
 @Composable
-private fun FileLine(name: String, meta: String, size: Long, on: Boolean, onTick: (() -> Unit)?) {
+private fun FileLine(
+    name: String,
+    meta: String,
+    size: Long,
+    on: Boolean,
+    onTick: (() -> Unit)?,
+    canLook: Boolean,
+    onLook: () -> Unit,
+) {
     val c = LocalSui.current
     var m = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(SuiShape.row)
     if (onTick != null) m = m.clickable(onClick = onTick)
@@ -366,11 +379,22 @@ private fun FileLine(name: String, meta: String, size: Long, on: Boolean, onTick
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(name, style = SuiType.bodySm, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (meta.isNotEmpty()) Text(meta, style = SuiType.sub, color = c.textSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            SizeAndMeta(size, meta)
         }
-        Spacer(Modifier.width(8.dp))
-        Text(spaceSize(size), style = SuiType.sub, color = c.textSoft)
+        LookButton(name, onLook, tile = c.card, enabled = canLook)
     }
+}
+
+/** "4 MB · same as IMG_2031.jpg": under the name, so the eye has room at the end of the row. */
+@Composable
+private fun SizeAndMeta(size: Long, meta: String) {
+    Text(
+        if (meta.isEmpty()) spaceSize(size) else stringResource(R.string.space_size_and, spaceSize(size), meta),
+        style = SuiType.sub,
+        color = LocalSui.current.textSoft,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 private fun monthYear(millis: Long): String = SimpleDateFormat("MMM yyyy", Locale.getDefault()).format(Date(millis))
