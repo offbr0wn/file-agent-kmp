@@ -342,9 +342,11 @@ internal fun androidx.compose.foundation.layout.RowScope.PickAction(
         danger -> c.errorDark
         else -> c.text
     }
+    // The dark theme's soft red is see-through already, so glass may only make a fill clearer, never more solid.
+    val fill = if (danger && enabled) c.errorLighter else c.tile
     Column(
         Modifier.weight(1f).heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp))
-            .background((if (danger && enabled) c.errorLighter else c.tile).copy(alpha = if (LocalGlass.current.on) 0.6f else 1f))
+            .background(if (LocalGlass.current.on) fill.copy(alpha = minOf(fill.alpha, 0.6f)) else fill)
             .clickable(enabled = enabled, onClick = onClick).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
