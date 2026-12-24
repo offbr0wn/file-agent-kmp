@@ -167,6 +167,10 @@ class FileAgent(
         images: List<ImageInput> = emptyList(),
     ): Plan {
         session.question = question
+        // What the AI said to an earlier message must not come back as the answer to this one.
+        // A waiting plan keeps its summary: that is the text on its card.
+        if (session.actions.isEmpty()) session.summary = ""
+        session.lastNote = ""
         compactHistory(session.messages)
         if (small) {
             // A small model reads rules around the question as the message itself and only
@@ -197,6 +201,8 @@ class FileAgent(
         // Read fresh for every message: files change after a plan is applied or in the Files tab.
         session.overview = placesOverview()
         var askedAgain = false
+        // A plan still waiting from before says nothing about whether this message was answered.
+        val waiting = actions.toList()
         // Whether the user has seen any words from the AI for this message.
         var replied = false
 
@@ -207,7 +213,7 @@ class FileAgent(
                 throw e
             } catch (e: Exception) {
                 // Keep what was planned so far instead of losing it all.
-                if (actions.isNotEmpty()) {
+                if (actions != waiting) {
                     return Plan(
                         request,
                         "Stopped early. Review the ${actions.size} changes found so far.",
@@ -226,7 +232,7 @@ class FileAgent(
                     appendUser(session, "Answer this now, in plain words or with the tools: ${session.question}")
                     return@repeat
                 }
-                if (actions.isEmpty()) throw NoReplyException()
+                if (actions == waiting) throw NoReplyException()
                 return Plan(request, session.summary.ifBlank { session.lastNote }, actions.toList())
             }
             if (turn.text.isNotBlank()) {
@@ -257,7 +263,7 @@ class FileAgent(
                 // Some cloud models (Gemini most of all) end a turn with no words and no tools. That
                 // used to show as "No changes needed", so the user's message looked ignored.
                 // Ask once for the answer, then say plainly that the AI didn't answer.
-                if (!small && turn.text.isBlank() && actions.isEmpty() && !replied && session.summary.isBlank()) {
+                if (!small && turn.text.isBlank() && actions == waiting && !replied) {
                     if (!askedAgain) {
                         askedAgain = true
                         appendUser(session, ANSWER_NOW + session.question)
