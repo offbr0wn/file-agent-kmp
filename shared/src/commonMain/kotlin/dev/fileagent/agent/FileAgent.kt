@@ -907,11 +907,15 @@ class FileAgent(
                     else -> {
                         val natural = "$folder/${entry.name}"
                         val there = fs.info(natural)
-                        if (!entry.isDir && there != null && !there.isDir && there.sizeBytes == entry.sizeBytes) {
+                        // Copying into the folder it is in means a second one next to it, not "already there".
+                        val duplicate = natural == from
+                        if (!duplicate && !entry.isDir && there != null && !there.isDir && there.sizeBytes == entry.sizeBytes) {
                             already += from
                         } else {
                             // A different file with the same name keeps both; a folder adds what is missing.
-                            val to = if (entry.isDir || (there == null && natural !in planned && adding.none { a -> a.to == natural })) {
+                            val to = if ((entry.isDir && !duplicate) ||
+                                (there == null && natural !in planned && adding.none { a -> a.to == natural })
+                            ) {
                                 natural
                             } else {
                                 freeName(natural) { fs.exists(it) || it in planned || adding.any { a -> a.to == it } }
@@ -1031,7 +1035,7 @@ class FileAgent(
         require(to.contains('/') && fs.exists(place)) { "No place called $place. Call list_dir with no path to see places." }
         require(from != parent && !parent.startsWith("$from/")) { "Can't move $from into itself" }
         if (parent.contains('/') && !fs.exists(parent) && parent !in planned) {
-            PlannedAction.Mkdir(parent, "Folder for moved files").also {
+            PlannedAction.Mkdir(parent, FOR_MOVES).also {
                 actions += it
                 onEvent(AgentEvent.Proposed(it))
             }
@@ -1050,6 +1054,14 @@ class FileAgent(
         require(actions.none { (it is PlannedAction.Move && it.from == path) || (it is PlannedAction.Delete && it.path == path) }) {
             "Already planned: $path"
         }
+        require(
+            actions.none {
+                it is PlannedAction.Delete && path.startsWith("${it.path}/")
+            },
+        ) { "Its folder already goes to the bin: $path" }
+        // The folder takes what is in it along. Binned on its own first, a file in it would make the
+        // folder's place in the bin, and the folder could then not go there.
+        actions.removeAll { it is PlannedAction.Delete && it.path.startsWith("$path/") }
         PlannedAction.Delete(path, reason).also {
             actions += it
             onEvent(AgentEvent.Proposed(it))
@@ -1083,10 +1095,12 @@ class FileAgent(
 
     /** Plans every empty file and top-most empty folder in [folder] for the bin. */
     private fun planEmpty(folder: String, reason: String?, actions: MutableList<PlannedAction>, onEvent: (AgentEvent) -> Unit): EmptyFound {
-        // What the plan already uses: moved, deleted, copied or zipped things stay out of this.
+        // What the plan already uses: moved, deleted, copied or zipped things stay out of this. An empty
+        // file about to be moved (sorted first, then cleaned) is the exception: it goes to the bin instead.
+        val moving = actions.mapNotNull { (it as? PlannedAction.Move)?.from }.toSet()
         val planned = actions.flatMap {
             when (it) {
-                is PlannedAction.Move -> listOf(it.from)
+                is PlannedAction.Move -> emptyList()
                 is PlannedAction.Delete -> listOf(it.path)
                 is PlannedAction.Copy -> listOf(it.from)
                 is PlannedAction.Zip -> it.paths
@@ -1111,7 +1125,8 @@ class FileAgent(
             val files = mutableListOf<String>()
             val folders = mutableListOf<String>()
             for (e in entries) {
-                if (offLimits(e) || e.path in planned) {
+                val staysMoved = e.path in moving && (e.isDir || e.sizeBytes > 0)
+                if (offLimits(e) || e.path in planned || staysMoved) {
                     allEmpty = false
                     continue
                 }
@@ -1137,9 +1152,24 @@ class FileAgent(
         }
         visit(folder)
 
+        dropMoves(emptyFiles, emptyFolders, actions)
         emptyFolders.forEach { planDelete(it, reason ?: "Empty folder", actions, onEvent) }
         emptyFiles.forEach { planDelete(it, reason ?: "Empty file (0 bytes)", actions, onEvent) }
         return EmptyFound(emptyFiles.size, emptyFolders.size, budget <= 0)
+    }
+
+    /** Takes out the planned moves of [files] and of what is in [folders], and the new folders only they needed. */
+    private fun dropMoves(files: List<String>, folders: List<String>, actions: MutableList<PlannedAction>) {
+        val gone = files.toSet()
+        val dropped = actions.filterIsInstance<PlannedAction.Move>()
+            .filter { m -> m.from in gone || folders.any { m.from.startsWith("$it/") } }
+        if (dropped.isEmpty()) return
+        actions.removeAll(dropped.toSet())
+        val targets = plannedDestinations(actions)
+        val left = dropped.map { parentOf(it.to) }.toSet()
+        actions.removeAll { a ->
+            a is PlannedAction.Mkdir && a.reason == FOR_MOVES && a.path in left && targets.none { it.startsWith("${a.path}/") }
+        }
     }
 
     /**
@@ -1697,6 +1727,8 @@ class FileAgent(
             putJsonArray("required") { required.forEach { add(JsonPrimitive(it)) } }
         }
 
+        /** Why a folder is made when the AI only asked for the moves into it. */
+        private const val FOR_MOVES = "Folder for moved files"
         private const val MAX_SHOWN = 60
         private const val MAX_WALK = 200_000
 
