@@ -11,8 +11,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -590,6 +595,23 @@ class ComponentSnapshotTest {
     fun binEmptyDark() = snap("bin_empty_dark", dark = true) {
         BinScreen(BinUi(BinState(emptyList())) {}, { null }) {}
     }
+
+    // The bar shown while files are picked: the red Bin label must stay readable on its own button.
+    @Composable
+    private fun PickBar() = Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PickAction(Icons.Outlined.DriveFileMove, "Move or copy") {}
+        PickAction(Icons.Outlined.FolderZip, "Zip") {}
+        PickAction(Icons.Outlined.DeleteOutline, "Bin", danger = true) {}
+    }
+
+    @Test
+    fun filesPickBar() = snap("files_pick_bar") { PickBar() }
+
+    @Test
+    fun filesPickBarDark() = snap("files_pick_bar_dark", dark = true) { PickBar() }
+
+    @Test
+    fun filesPickBarGlassDark() = snap("files_pick_bar_glass_dark", dark = true, glass = GlassLook(on = true)) { PickBar() }
 
     private val renamePlan = dev.fileagent.agent.Plan(
         "rename",
