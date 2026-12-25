@@ -190,11 +190,12 @@ internal fun MemorySheet(chat: ChatUi, s: ChatState, onClose: () -> Unit) {
     }
 }
 
+/** "96 KB". The space doesn't break, so the number and its unit stay on one line. */
 internal fun sizeLabel(bytes: Long): String = when {
-    bytes >= 1L shl 30 -> "%.1f GB".format(bytes / (1L shl 30).toDouble())
-    bytes >= 1L shl 20 -> "%.0f MB".format(bytes / (1L shl 20).toDouble())
-    bytes >= 1L shl 10 -> "%.0f KB".format(bytes / 1024.0)
-    else -> "$bytes B"
+    bytes >= 1L shl 30 -> "%.1f\u00A0GB".format(bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> "%.0f\u00A0MB".format(bytes / (1L shl 20).toDouble())
+    bytes >= 1L shl 10 -> "%.0f\u00A0KB".format(bytes / 1024.0)
+    else -> "$bytes\u00A0B"
 }
 
 /** Where crash details and feedback go (the Play support address). */
