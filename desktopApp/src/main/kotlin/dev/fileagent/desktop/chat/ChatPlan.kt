@@ -5,6 +5,7 @@ import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.destinationFolder
 import dev.fileagent.agent.isRename
+import dev.fileagent.desktop.tickGroup
 import dev.fileagent.fs.FileEntry
 
 /** What a plan does, for its headline and its button. */
@@ -24,11 +25,17 @@ data class PlanRow(
     val isFolder: Boolean = false,
     val sizeBytes: Long = 0,
     val modifiedMillis: Long = 0,
-)
+) {
+    /** The folder it is shown under: where it goes, or where it stays. */
+    val shownIn: String get() = folder.ifEmpty { path.substringBeforeLast('/') }
+}
 
 data class ChatPlan(val rows: List<PlanRow>, val newFolders: Set<String>, val unticked: Set<Int> = emptySet()) {
     val picked: List<PlanRow> get() = rows.filter { it.index !in unticked }
     val kind: PlanKind get() = picked.ifEmpty { rows }.map { it.kind }.distinct().singleOrNull() ?: PlanKind.Mixed
+
+    /** The one tick of everything shown under [folder]. */
+    fun tickFolder(folder: String): ChatPlan = copy(unticked = unticked.tickGroup(rows.filter { it.shownIn == folder }.map { it.index }))
 
     /** Too long for the chat, so the middle of the window shows it folder by folder. */
     val isLong: Boolean get() = rows.size > SHORT

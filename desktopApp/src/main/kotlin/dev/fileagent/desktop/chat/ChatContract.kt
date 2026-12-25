@@ -75,6 +75,9 @@ sealed interface ChatIntent {
     data class PicturePicked(val file: String) : ChatIntent
     data class RemovePicture(val picture: String) : ChatIntent
     data class Tick(val row: Int) : ChatIntent
+
+    /** The tick of a whole folder in the plan. */
+    data class TickFolder(val folder: String) : ChatIntent
     data object Apply : ChatIntent
     data object NotNow : ChatIntent
     data class Undo(val at: Long) : ChatIntent

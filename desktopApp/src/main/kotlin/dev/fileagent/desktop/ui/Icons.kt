@@ -21,6 +21,7 @@ object Icons {
     val Video by lazy { line("M5 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2zM15 10.5l6-3v9l-6-3") }
     val Archive by lazy { line("M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM3 4h18v4H3zM10 12h4") }
     val Download by lazy { line("M12 3v11M7.5 10L12 14.5 16.5 10M4 17v3h16v-3") }
+    val Bin by lazy { line("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13") }
     val Tick by lazy { line("M5 12.5l4.5 4.5L19 7.5", width = 3f) }
     val Plus by lazy { line("M12 5v14M5 12h14") }
     val Forward by lazy { line("M9 5l7 7-7 7") }

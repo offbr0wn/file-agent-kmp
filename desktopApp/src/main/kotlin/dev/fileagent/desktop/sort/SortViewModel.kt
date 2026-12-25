@@ -32,6 +32,7 @@ class SortViewModel(
         when (intent) {
             is SortIntent.FolderShown -> show(intent.path)
             SortIntent.Preview -> preview()
+            is SortIntent.TickFolder -> if (!current.busy) setState { copy(preview = preview?.tickFolder(intent.folder)) }
             is SortIntent.Tick -> setState {
                 copy(
                     preview = preview?.run {

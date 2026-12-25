@@ -112,6 +112,7 @@ private fun SortPreviewPane(preview: SortPreview, moving: MoveProgress?, onInten
         },
         moving?.let { stringResource(Res.string.moving_n_of_n, it.done, it.total) },
         { onIntent(SortIntent.Tick(it as String)) },
+        { onIntent(SortIntent.TickFolder(it)) },
         modifier,
     )
 }

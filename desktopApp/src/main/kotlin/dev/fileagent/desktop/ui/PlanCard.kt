@@ -9,11 +9,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.fileagent.desktop.res.Res
@@ -26,6 +30,8 @@ import dev.fileagent.desktop.res.folders_count
 import dev.fileagent.desktop.res.headline_first
 import dev.fileagent.desktop.res.headline_second
 import dev.fileagent.desktop.res.moving_n_of_n
+import dev.fileagent.desktop.res.n_of_n
+import dev.fileagent.desktop.res.none_of_n
 import dev.fileagent.desktop.res.not_now
 import dev.fileagent.desktop.res.now_inside
 import dev.fileagent.desktop.res.stayed_put
@@ -43,21 +49,27 @@ import org.jetbrains.compose.resources.stringResource
 /** What Quick sort will do, and the button that makes it happen. */
 @Composable
 fun PlanCard(preview: SortPreview, moving: MoveProgress?, moveKeys: String, onIntent: (SortIntent) -> Unit) {
-    val groups = preview.pickedGroups
+    val folders = preview.groups.count { preview.pickedIn(it) > 0 }
     val picked = preview.picked.size
     PlanFrame(
         stringResource(Res.string.the_plan),
-        pluralStringResource(Res.plurals.files, picked, picked),
-        stringResource(Res.string.headline_second, pluralStringResource(Res.plurals.folders_count, groups.size, groups.size)),
+        pluralStringResource(Res.plurals.files, picked, grouped(picked)),
+        stringResource(Res.string.headline_second, pluralStringResource(Res.plurals.folders_count, folders, folders)),
         listOf(stringResource(Res.string.all_inside, pathLabel(preview.folder + "/Sorted"))),
-        content = { groups.forEach { TallyRow(it.folder, it.files.first().name, it.files.size) } },
+        content = {
+            preview.groups.forEach {
+                TallyRow(it.folder, it.files.first().name, preview.pickedIn(it), it.files.size, moving == null) {
+                    onIntent(SortIntent.TickFolder(it.folder))
+                }
+            }
+        },
     ) {
         PlanButtons(
             label = moving?.let { stringResource(Res.string.moving_n_of_n, it.done, it.total) }
                 ?: pluralStringResource(Res.plurals.do_move, picked),
             keys = moveKeys,
             working = moving != null,
-            enabled = groups.isNotEmpty(),
+            enabled = picked > 0,
             onYes = { onIntent(SortIntent.Move) },
             onNo = { onIntent(SortIntent.Close) },
         )
@@ -138,14 +150,26 @@ private fun BigButton(label: String, enabled: Boolean, hint: String? = null, onC
     hint = hint,
 )
 
-/** How many files go to [folder]. [example] is one of them, for the icon. */
+/** How many files go to [folder], with one tick for all of them. [example] is one of them, for the icon. */
 @Composable
-fun TallyRow(folder: String, example: String, files: Int) {
+fun TallyRow(folder: String, example: String, picked: Int, files: Int, enabled: Boolean, onTick: () -> Unit) {
+    val tick = groupTick(picked, files)
+    val count = when (tick) {
+        ToggleableState.On -> pluralStringResource(Res.plurals.files, files, grouped(files))
+        ToggleableState.Off -> stringResource(Res.string.none_of_n, grouped(files))
+        ToggleableState.Indeterminate -> stringResource(Res.string.n_of_n, grouped(picked), grouped(files))
+    }
     Hairline()
-    Row(Modifier.height(41.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        FileTile(FileKind.of(example), 28.dp)
+    Row(
+        Modifier.fillMaxWidth().height(44.dp).triStateToggleable(tick, enabled, Role.Checkbox, onClick = onTick)
+            .alpha(if (tick == ToggleableState.Off) 0.6f else 1f),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GroupTick(tick, 20.dp)
+        if (isBin(folder)) BinTile(28.dp) else FileTile(FileKind.of(example), 28.dp)
         Line(folder.substringAfterLast('/'), deskText(14, FontWeight.Medium), Modifier.weight(1f))
-        Line(pluralStringResource(Res.plurals.files, files, files), deskText(13), color = Desk.colors.textSub)
+        Line(count, deskText(13), color = Desk.colors.textSub)
     }
 }
 

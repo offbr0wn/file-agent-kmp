@@ -91,6 +91,9 @@ class ChatViewModel(
                     copy(plan = plan?.run { copy(unticked = if (row in unticked) unticked - row else unticked + row) })
                 }
             }
+            is ChatIntent.TickFolder -> if (current.applying == null) {
+                setState { copy(plan = plan?.tickFolder(intent.folder)) }
+            }
             ChatIntent.Apply -> apply()
             ChatIntent.NotNow -> if (current.applying == null && !current.busy) runner.planDone(ChatStatus.Discarded, ChatNotes.NOT_NOW)
             is ChatIntent.Undo -> undo(intent.at)

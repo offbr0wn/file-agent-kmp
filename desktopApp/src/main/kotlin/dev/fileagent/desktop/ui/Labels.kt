@@ -12,6 +12,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** What a file looks like in the list. Follows the folders Quick sort uses. */
 enum class FileKind {
@@ -42,6 +43,9 @@ fun sizeLabel(bytes: Long): String = readableSize(bytes).replace(".0 ", " ").rep
 private val tenthsOfKb = Regex("\\.\\d KB")
 
 fun List<FileEntry>.totalSize(): Long = sumOf { if (it.isDir) 0L else it.sizeBytes }
+
+/** "1,780" */
+fun grouped(count: Int): String = String.format(Locale.UK, "%,d", count)
 
 /** "Downloads › Sorted › Images" */
 fun pathLabel(path: String): String = path.split('/').joinToString(" › ")

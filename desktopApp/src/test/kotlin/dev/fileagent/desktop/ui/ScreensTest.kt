@@ -25,6 +25,7 @@ import dev.fileagent.desktop.account.SignIn
 import dev.fileagent.desktop.ai.AiState
 import dev.fileagent.desktop.ai.LocalModelState
 import dev.fileagent.desktop.ai.LocalProblem
+import dev.fileagent.desktop.chat.ChatIntent
 import dev.fileagent.desktop.chat.ChatPlan
 import dev.fileagent.desktop.chat.ChatState
 import dev.fileagent.desktop.chat.HeldQuestion
@@ -42,6 +43,7 @@ import dev.fileagent.desktop.sort.SortReady
 import dev.fileagent.desktop.sort.SortResult
 import dev.fileagent.desktop.sort.SortState
 import dev.fileagent.fs.FileEntry
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -129,6 +131,11 @@ class ScreensTest {
         ),
     ) { path -> filesState.entries?.firstOrNull { it.path == path } }
 
+    /** A clean-up with 1,780 files for the Bin next to the sorted ones. One picture is unticked. */
+    private val cleanUp = ChatPlan.of(
+        Plan("", "", List(1_780) { PlannedAction.Delete("Downloads/IMG_$it copy.heic", "") } + longPlan.rows.map { it.action }),
+    ) { FileEntry(it, it.substringAfterLast('/'), false, mb, now) }.copy(unticked = setOf(1_783))
+
     private fun draw(
         name: String,
         os: HostOs = HostOs.Mac,
@@ -139,10 +146,13 @@ class ScreensTest {
         ai: AiState = AiState(),
         account: AccountState = AccountState(),
         press: Pair<Float, Float>? = null,
+        onChat: (ChatIntent) -> Unit = {},
     ) {
         val scene = ImageComposeScene(1280, 800, Density(1f)) {
             DeskTheme(dark) {
-                AppScreen(AppUi(places, filesState, sort, chat, ai, account), os) { Box(Modifier.fillMaxWidth().height(52.dp)) }
+                AppScreen(AppUi(places, filesState, sort, chat, ai, account, onChat = onChat), os) {
+                    Box(Modifier.fillMaxWidth().height(52.dp))
+                }
             }
         }
         try {
@@ -193,6 +203,18 @@ class ScreensTest {
         draw("chat-answer-mac", chat = answered)
         draw("chat-answer-windows-dark", HostOs.Windows, dark = true, chat = answered)
         draw("chat-long-plan-mac", chat = answered.copy(plan = longPlan))
+        draw("chat-groups-mac", chat = answered.copy(plan = cleanUp))
+        val noBin = answered.copy(plan = cleanUp.tickFolder("Downloads/FileAgent Bin"))
+        draw("chat-groups-no-bin-mac", chat = noBin)
+        draw("chat-groups-no-bin-windows-dark", HostOs.Windows, dark = true, chat = noBin)
+    }
+
+    @Test fun aClickOnAGroupTicksAllOfIt() {
+        val seen = mutableListOf<ChatIntent>()
+        val chat = answered.copy(plan = cleanUp)
+        draw("chat-groups-press-preview-mac", chat = chat, press = 252f to 116f) { seen += it }
+        draw("chat-groups-press-card-mac", chat = chat, press = 952f to 343f) { seen += it }
+        assertEquals(List(2) { ChatIntent.TickFolder("Downloads/FileAgent Bin") }, seen.filterIsInstance<ChatIntent.TickFolder>())
     }
 
     @Test fun chatReplies() {
