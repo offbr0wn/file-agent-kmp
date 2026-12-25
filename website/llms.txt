@@ -8,6 +8,7 @@
 - AI choices: the built-in File Agent AI, your own API key, or an AI that runs on the phone and works offline.
 - Chat history is stored on the device. The AI only sees the folders you tick.
 - Android 10 or later. Free to install, with an optional paid plan for the built-in AI.
+- Mac and Windows apps are coming soon.
 
 ## Links
 
