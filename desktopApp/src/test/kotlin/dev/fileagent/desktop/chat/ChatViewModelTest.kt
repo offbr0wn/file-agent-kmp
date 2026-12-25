@@ -216,6 +216,27 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun aVeryLongPlanCanBeUntickedAndEmptiedOfBinItems() {
+        repeat(1_900) { File(downloads, "copy $it.jpg").writeText("") }
+        brain.script += listOf("propose_delete_empty" to mapOf("folder" to "Downloads"), moveIt)
+        brain.script += listOf(finish)
+        val vm = model()
+        vm.tell(ChatIntent.Send("tidy"))
+        val plan = vm.waitFor { !it.busy && it.plan != null }.plan!!
+        assertTrue(plan.isLong)
+        val bin = plan.rows.filter { it.kind == PlanKind.Bin }
+        assertTrue(bin.size >= 1_900)
+        bin.take(50).forEach { vm.tell(ChatIntent.Tick(it.index)) }
+        assertEquals(plan.rows.size - 50, vm.state.value.plan!!.picked.size)
+
+        brain.script += listOf("unpropose" to mapOf("kind" to "bin"))
+        brain.script += listOf(finish)
+        vm.tell(ChatIntent.Send("untick the bin items"))
+        val left = vm.waitFor { !it.busy && it.plan?.rows?.size == 1 }.plan!!
+        assertEquals(PlanKind.Move, left.picked.single().kind)
+    }
+
+    @Test
     fun notNowLeavesEverything() {
         brain.script += listOf(moveIt)
         brain.script += listOf(finish)
