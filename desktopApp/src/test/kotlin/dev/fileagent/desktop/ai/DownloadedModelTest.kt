@@ -7,6 +7,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -77,9 +78,12 @@ class DownloadedModelTest {
         call.responseBody.flush()
     }
 
-    /** Sends a third of the file and hangs up. */
+    /** Sends a third of the file and hangs up, once some of it is saved: what was still on its way is lost with the connection. */
     private fun lose(call: HttpExchange) {
         send(call, model.size / 3)
+        val part = File(tmp.root, "ai/model.litertlm.part")
+        val giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (part.length() == 0L && System.nanoTime() < giveUp) Thread.sleep(5)
         runCatching { call.close() }
     }
 
@@ -152,6 +156,22 @@ class DownloadedModelTest {
         assertEquals(LocalProblem.Stopped, coming.waitFor { it.problem != null }.problem)
         synchronized(trouble) { trouble.clear() }
         coming.start()
+        coming.waitFor { it.ready }
+    }
+
+    @Test
+    fun canBeAskedForAgainTheMomentItGivesUp() {
+        repeat(25) { trouble += { call -> call.sendResponseHeaders(503, -1).also { call.close() } } }
+        val coming = download()
+        runBlocking {
+            // Unconfined: asks again from inside the update that says it stopped, while the old try is still ending.
+            val again = async(Dispatchers.Unconfined) {
+                coming.state.first { it.problem != null }
+                coming.start()
+            }
+            coming.start()
+            withTimeout(10_000) { again.await() }
+        }
         coming.waitFor { it.ready }
     }
 

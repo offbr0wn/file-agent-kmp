@@ -91,7 +91,8 @@ class DownloadedModel(
 
     @Synchronized
     override fun start() {
-        if (!fits || state.value.ready || job?.isActive == true) return
+        // Not job.isActive: a try that gave up is still ending when the state says so, and asking again then did nothing.
+        if (!fits || state.value.ready || state.value.downloading) return
         saved.put(WANTED to "yes")
         _state.update { LocalModelState(downloading = true, done = coming.length(), total = maxOf(it.total, coming.length())) }
         job = scope.launch { download() }
