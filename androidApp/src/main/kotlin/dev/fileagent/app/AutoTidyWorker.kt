@@ -31,6 +31,13 @@ class AutoTidyWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
 
     override suspend fun doWork(): Result {
         val graph = AppGraph.get(applicationContext)
+        val result = tidy(graph)
+        // "A day later" counts from when a run ends, so a run held up until 3 AM would make 3 AM the new hour.
+        if (graph.autoTidy.folders.value.isNotEmpty()) scheduleNext(applicationContext)
+        return result
+    }
+
+    private fun tidy(graph: AppGraph): Result {
         val folders = graph.autoTidy.folders.value
         if (folders.isEmpty()) return Result.success()
         if (!hasFilesAccess(applicationContext)) return Result.success()
@@ -66,13 +73,20 @@ class AutoTidyWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                 wm.cancelUniqueWork(NAME)
                 return
             }
-            val req = PeriodicWorkRequestBuilder<AutoTidyWorker>(1, TimeUnit.DAYS)
-                .setInitialDelay(millisUntilHour(HOUR, System.currentTimeMillis()), TimeUnit.MILLISECONDS)
-                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
-                .build()
+            val req = daily().setInitialDelay(millisUntilHour(HOUR, System.currentTimeMillis()), TimeUnit.MILLISECONDS).build()
             // KEEP: turning another folder on doesn't move tonight's run.
             wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, req)
         }
+
+        /** Aims the run after the one now ending at the next [HOUR]. The running one is left to finish. */
+        private fun scheduleNext(context: Context) {
+            val now = System.currentTimeMillis()
+            val req = daily().setNextScheduleTimeOverride(now + millisUntilHour(HOUR, now)).build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
+        }
+
+        private fun daily() = PeriodicWorkRequestBuilder<AutoTidyWorker>(1, TimeUnit.DAYS)
+            .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
 
         /** Time from [now] until the next [hour]:00 on the phone's clock. */
         internal fun millisUntilHour(hour: Int, now: Long): Long {
