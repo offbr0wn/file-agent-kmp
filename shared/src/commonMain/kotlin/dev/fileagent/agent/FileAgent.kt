@@ -183,10 +183,12 @@ class FileAgent(
         appendUser(
             session,
             "New message from the user (the current plan has ${session.actions.size} changes): $question\n" +
+                "${if (session.actions.isEmpty()) "" else "The plan has ${tally(session.actions)}. "}" +
                 "${followUpLength()} If the question is about files (what's in them, their size in pixels, length), " +
                 "use list_dir, file_details or look_at first, never answer from memory. " +
                 "If they want file changes, use the tools (unpropose to remove planned " +
-                "changes, propose_move_matching / propose_moves / propose_move to add them, every file at once), " +
+                "changes, one or every one of a kind such as bin; " +
+                "propose_move_matching / propose_moves / propose_move to add them, every file at once), " +
                 "then call finish with a one-line summary." + noteClues(session, images),
             images,
         )
@@ -829,9 +831,10 @@ class FileAgent(
                     (words.isEmpty() || e.name.lowercase().contains(words))
             }
             if (matches.isEmpty()) {
-                "No loose files in $folder match (files already in the plan are left out)."
+                "No loose files in $folder match (files already in the plan are left out)." + binnedNote(folder, actions)
             } else {
-                planMany(matches.map { it.path to "$target/${it.name}" }, call.str("reason").orEmpty(), actions, onEvent)
+                planMany(matches.map { it.path to "$target/${it.name}" }, call.str("reason").orEmpty(), actions, onEvent) +
+                    binnedNote(folder, actions)
             }
         }
 
@@ -967,24 +970,7 @@ class FileAgent(
             "Planned unzip of $path into new folder $to (the zip stays)"
         }
 
-        "unpropose" -> {
-            val target = call.req("path")
-            val before = actions.size
-            actions.removeAll {
-                when (it) {
-                    is PlannedAction.Move -> it.from == target || it.to == target
-                    is PlannedAction.Mkdir -> it.path == target
-                    is PlannedAction.Delete -> it.path == target
-                    is PlannedAction.Zip -> it.to == target || target in it.paths
-                    is PlannedAction.Unzip -> it.path == target || it.to == target
-                    is PlannedAction.Copy -> it.from == target || it.to == target
-                }
-            }
-            val removed = before - actions.size
-            require(removed > 0) { "No planned change matches $target" }
-            onEvent(AgentEvent.Unproposed(target, removed))
-            "Removed $removed planned change(s) for $target"
-        }
+        "unpropose" -> unpropose(call, actions, onEvent)
 
         "remember" -> {
             val fact = call.req("fact")
@@ -1023,11 +1009,77 @@ class FileAgent(
         else -> error("Unknown tool ${call.name}")
     }
 
+    /**
+     * Takes changes out of the plan: by exact path, or every one of a kind, in a folder, of a file
+     * type or with a word in the name. So "don't bin anything" is one call, however long the plan is.
+     */
+    private fun unpropose(call: ToolCall, actions: MutableList<PlannedAction>, onEvent: (AgentEvent) -> Unit): String {
+        // "Downloads/FileAgent Bin" is where the plan shows its deletes, so that means all of them.
+        val named = (stringList(call, "paths") + listOfNotNull(call.str("path"))).map { it.trim('/') }.filter { it.isNotBlank() }
+        val (bins, paths) = named.partition { it.substringAfterLast('/') == BIN_FOLDER }
+        val word = call.str("kind")?.lowercase()?.takeIf { it.isNotBlank() }
+        val kind = word?.let { requireNotNull(ChangeKind.from(it)) { "Unknown kind $it. Use bin, move, copy, zip, folder or all." } }
+            ?: ChangeKind.Bin.takeIf { bins.isNotEmpty() }
+        val folder = (call.str("folder") ?: bins.singleOrNull()?.let(::parentOf)).orEmpty().trim('/')
+        val exts = stringList(call, "extensions").map { it.trimStart('.').lowercase() }.toSet()
+        val words = call.str("name_contains").orEmpty().lowercase()
+        require(paths.isNotEmpty() || kind != null || folder.isNotEmpty() || exts.isNotEmpty() || words.isNotEmpty()) {
+            "Say what to take out: a path, or a kind (bin, move, copy, zip, folder, all)."
+        }
+        val byName = exts.isNotEmpty() || words.isNotEmpty()
+        val dropped = actions.filter { a ->
+            val from = a.sources()
+            val ends = from + listOfNotNull(a.target())
+            (paths.isEmpty() || ends.any { it in paths }) &&
+                (kind == null || kind.fits(a)) &&
+                (folder.isEmpty() || ends.any { it.startsWith("$folder/") }) &&
+                (!byName || from.any { it.nameFits(exts, words) })
+        }
+        require(dropped.isNotEmpty()) { "No planned change matches. The plan has ${tally(actions)}." }
+        takeOut(dropped, actions)
+        val what = paths.singleOrNull() ?: listOfNotNull(kind?.label, folder.ifEmpty { null }, exts.joinToString().ifEmpty { null })
+            .joinToString(", ").ifEmpty { words.ifEmpty { "${paths.size} paths" } }
+        onEvent(AgentEvent.Unproposed(what, dropped.size))
+        val kept = if (dropped.any { it is PlannedAction.Delete }) {
+            "\nThe files that were going to the bin now stay where they are. If the user wants them sorted too, " +
+                "plan that now: propose_sort_by_type or propose_move_matching picks them up."
+        } else {
+            ""
+        }
+        return "Removed ${dropped.size} planned change(s). The plan now has ${tally(actions)}.$kept"
+    }
+
+    /** What a change starts from: the files or folders it touches. */
+    private fun PlannedAction.sources(): List<String> = when (this) {
+        is PlannedAction.Move -> listOf(from)
+        is PlannedAction.Copy -> listOf(from)
+        is PlannedAction.Delete -> listOf(path)
+        is PlannedAction.Zip -> paths
+        is PlannedAction.Unzip -> listOf(path)
+        is PlannedAction.Mkdir -> emptyList()
+    }
+
+    private fun String.nameFits(exts: Set<String>, words: String): Boolean {
+        val name = substringAfterLast('/').lowercase()
+        return (exts.isEmpty() || name.substringAfterLast('.', "") in exts) && words in name
+    }
+
+    /** For a sort that left out files the plan sends to the bin: how many, and how to get them back. "" for none. */
+    private fun binnedNote(folder: String, actions: List<PlannedAction>): String {
+        val binned = actions.count { it is PlannedAction.Delete && parentOf(it.path) == folder }
+        if (binned == 0) return ""
+        return "\n$binned item(s) in $folder were left out: the plan sends them to the bin. If the user doesn't want " +
+            "anything binned, call unpropose with kind=bin, then plan this again."
+    }
+
     /** Plans one move after checking it is safe. Throws with a reason the AI can act on. */
     private fun planMove(from: String, to: String, reason: String, actions: MutableList<PlannedAction>, onEvent: (AgentEvent) -> Unit) {
         val planned = plannedDestinations(actions)
         require(fs.exists(from)) { "Source not found: $from" }
         require(actions.none { it is PlannedAction.Move && it.from == from }) { "Already moving $from" }
+        require(actions.none { it is PlannedAction.Delete && (it.path == from || from.startsWith("${it.path}/")) }) {
+            "The plan sends $from to the bin. If the user wants to keep it, unpropose that first"
+        }
         // Phone storage and NAS drives ignore case, so a rename that only changes case
         // ("photo.jpg" -> "Photo.jpg") finds the file itself there. That isn't taken.
         val caseOnly = from != to && from.equals(to, ignoreCase = true)
@@ -1169,10 +1221,15 @@ class FileAgent(
         val gone = files.toSet()
         val dropped = actions.filterIsInstance<PlannedAction.Move>()
             .filter { m -> m.from in gone || folders.any { m.from.startsWith("$it/") } }
+        takeOut(dropped, actions)
+    }
+
+    /** Takes [dropped] out of the plan, and the new folders only they needed. */
+    private fun takeOut(dropped: List<PlannedAction>, actions: MutableList<PlannedAction>) {
         if (dropped.isEmpty()) return
         actions.removeAll(dropped.toSet())
         val targets = plannedDestinations(actions)
-        val left = dropped.map { parentOf(it.to) }.toSet()
+        val left = dropped.mapNotNull { (it as? PlannedAction.Move)?.to?.let(::parentOf) }.toSet()
         actions.removeAll { a ->
             a is PlannedAction.Mkdir && a.reason == FOR_MOVES && a.path in left && targets.none { it.startsWith("${a.path}/") }
         }
@@ -1284,7 +1341,9 @@ class FileAgent(
         onEvent(AgentEvent.ToolUsed("list_dir", folder))
         val moving = actions.mapNotNull { (it as? PlannedAction.Move)?.from ?: (it as? PlannedAction.Delete)?.path }.toSet()
         val files = fs.list(folder).filter { !it.isDir && !offLimits(it) && it.path !in moving }
-        if (files.isEmpty()) return "No loose files directly in $folder to sort (files already in the plan are left out)."
+        if (files.isEmpty()) {
+            return "No loose files directly in $folder to sort (files already in the plan are left out)." + binnedNote(folder, actions)
+        }
         val taken = plannedDestinations(actions).toMutableSet()
         val moves = files.map { f ->
             val group = if (byExtension) {
@@ -1298,7 +1357,8 @@ class FileAgent(
         }
         val groups = moves.groupingBy { parentOf(it.second).substringAfterLast('/') }.eachCount()
         val result = planMany(moves, call.str("reason").orEmpty(), actions, onEvent)
-        return "$result\nFolders: " + groups.entries.sortedByDescending { it.value }.joinToString { "${it.key} (${it.value})" }
+        return "$result\nFolders: " + groups.entries.sortedByDescending { it.value }.joinToString { "${it.key} (${it.value})" } +
+            binnedNote(folder, actions)
     }
 
     /**
@@ -1335,16 +1395,17 @@ class FileAgent(
         else -> emptyList()
     }.filter { it.isNotBlank() }
 
-    private fun plannedDestinations(actions: List<PlannedAction>): Set<String> = actions.mapNotNull {
-        when (it) {
-            is PlannedAction.Move -> it.to
-            is PlannedAction.Mkdir -> it.path
-            is PlannedAction.Delete -> null
-            is PlannedAction.Zip -> it.to
-            is PlannedAction.Unzip -> it.to
-            is PlannedAction.Copy -> it.to
-        }
-    }.toSet()
+    private fun plannedDestinations(actions: List<PlannedAction>): Set<String> = actions.mapNotNull { it.target() }.toSet()
+
+    /** The path a change makes, or null for a delete. */
+    private fun PlannedAction.target(): String? = when (this) {
+        is PlannedAction.Move -> to
+        is PlannedAction.Mkdir -> path
+        is PlannedAction.Delete -> null
+        is PlannedAction.Zip -> to
+        is PlannedAction.Unzip -> to
+        is PlannedAction.Copy -> to
+    }
 
     /** Bytes in a file, or in everything inside a folder. */
     private fun sizeOf(path: String): Long {
@@ -1458,6 +1519,11 @@ class FileAgent(
         }
 
         private const val MAX_NOTE_LINES = 60
+
+        /** What is in a plan, by kind: "1780 to the bin, 161 moves". */
+        internal fun tally(actions: List<PlannedAction>): String = ChangeKind.entries
+            .mapNotNull { kind -> actions.count(kind::fits).takeIf { it > 0 && kind != ChangeKind.All }?.let { "$it ${kind.label}" } }
+            .joinToString().ifEmpty { "nothing in it" }
 
         /** Marks the current plan finished (applied or discarded) so the next request starts fresh. */
         fun planDone(session: Session, outcome: String) {
@@ -1591,6 +1657,7 @@ class FileAgent(
             "Nothing moved yet" or "not applied yet": they go stale once the user applies it.
             Say each fact once: don't repeat in a sentence what a ":: " line already shows.
             Work quietly: don't write text between tool calls. Give one reply when you're done.
+            Talk to the user as "you". Never write about "the user", or about what you will tell them.
             Start the reply with the answer itself. Never say what you did, checked or
             will do ("I'll start by...", "Let me check...", "I looked at..."). The app already shows the steps.
             You can only use the "places" the user has allowed. They are listed at the end of these instructions,
@@ -1632,6 +1699,13 @@ class FileAgent(
             everything in one go: extra copies, app installers, unfinished downloads, empty files and folders.
             Never ask which of those they mean. Pass kinds only when the user named some (e.g. just duplicates).
             Use propose_delete only for named files the user asks to delete.
+            The user can change a waiting plan in words. "Untick", "take out", "leave out" or "don't" means: call
+            unpropose now. It takes out one path or a whole group: kind=bin is everything going to the bin. Never say
+            you can't change the plan, and never send the user to untick things themselves.
+            When the user says nothing should go to the bin, or to only sort ("don't bin anything, just sort it into
+            folders"), call unpropose with kind=bin, then plan the sort again, so the files that were going to the
+            bin are sorted into folders too. From then on, plan no deletes in this chat unless they ask for one.
+            Sorting never needs the bin: when the user asks only to sort, don't add a clean-up.
             Deleted files go to a "FileAgent Bin" folder, so the user can undo; say that in one short line.
             You cannot touch the bin itself. To free the space for good, tell the user to tap "Delete for good";
             the bin also clears itself after 7 days.
@@ -1683,6 +1757,8 @@ class FileAgent(
             For a greeting or "what can you do", answer in a short list without tools.
             Don't ask questions you can guess the answer to: with one folder, use it. "yes" or "ok" means do
             what you last offered. For "clean up" or "junk", call propose_clean_junk on the folder.
+            "Untick", "don't bin" or "leave out" means call unpropose (kind=bin takes out everything going to the
+            bin). "Just sort" after that means plan the sort again.
             Reply in one or two short, plain sentences. Use real names and sizes from the tools only.
         """.trimIndent()
 
@@ -2040,8 +2116,18 @@ class FileAgent(
             ),
             ToolSpec(
                 "unpropose",
-                "Remove planned changes for a path (matches a move's from/to or a planned folder).",
-                schema("path" to "Path used in the planned change", required = listOf("path")),
+                "Take changes out of the waiting plan. Give a path for one change, or take out a whole group in one " +
+                    "call with kind, folder, extensions or name_contains (together they narrow it down). " +
+                    "kind=bin takes out everything going to the bin.",
+                schema(
+                    "path" to "Path used in one planned change (where it is now or where it goes)",
+                    "paths" to "Several such paths, one on each line",
+                    "kind" to "Every change of this kind: bin, move, copy, zip, folder or all",
+                    "folder" to "Only changes to things in this folder, or going into it",
+                    "extensions" to "Only these file types, e.g. pdf, jpg",
+                    "name_contains" to "Only names containing this, any case",
+                    required = emptyList(),
+                ),
             ),
             ToolSpec(
                 "remember",
@@ -2132,6 +2218,30 @@ class FileAgent(
                 schema("summary" to "Under 8 simple words, e.g. Photos and PDFs into folders", required = listOf("summary")),
             ),
         )
+    }
+}
+
+/** The kinds of change unpropose can take out of a plan together. */
+internal enum class ChangeKind(val label: String, private vararg val words: String) {
+    Bin("to the bin", "bin", "delete", "trash"),
+    Move("moves", "move", "rename", "sort"),
+    Copy("copies", "copy", "copie"),
+    Zip("zips", "zip", "unzip"),
+    Folder("new folders", "folder", "new folder", "mkdir"),
+    All("everything", "all", "everything"),
+    ;
+
+    fun fits(a: PlannedAction): Boolean = when (this) {
+        Bin -> a is PlannedAction.Delete
+        Move -> a is PlannedAction.Move
+        Copy -> a is PlannedAction.Copy
+        Zip -> a is PlannedAction.Zip || a is PlannedAction.Unzip
+        Folder -> a is PlannedAction.Mkdir
+        All -> true
+    }
+
+    companion object {
+        fun from(word: String): ChangeKind? = entries.firstOrNull { word.trim().removeSuffix("s") in it.words }
     }
 }
 
