@@ -237,6 +237,34 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun oneTickTakesTheWholeBinOutOfAPlan() {
+        repeat(10) { File(downloads, "copy $it.jpg").writeText("") }
+        brain.script += listOf("propose_delete_empty" to mapOf("folder" to "Downloads"), moveIt)
+        brain.script += listOf(finish)
+        val vm = model()
+        vm.tell(ChatIntent.Send("tidy"))
+        val rows = vm.waitFor { !it.busy && it.plan != null }.plan!!.rows
+        val bin = "Downloads/FileAgent Bin"
+        val binned = rows.filter { it.kind == PlanKind.Bin }.map { it.index }.toSet()
+        assertTrue(binned.size >= 10)
+
+        vm.tell(ChatIntent.TickFolder(bin))
+        assertEquals(binned, vm.state.value.plan!!.unticked)
+        vm.tell(ChatIntent.TickFolder(bin))
+        assertEquals(emptySet<Int>(), vm.state.value.plan!!.unticked)
+        // With one file off, the tick puts that file back.
+        vm.tell(ChatIntent.Tick(binned.first()))
+        vm.tell(ChatIntent.TickFolder(bin))
+        assertEquals(emptySet<Int>(), vm.state.value.plan!!.unticked)
+
+        vm.tell(ChatIntent.TickFolder(bin))
+        vm.tell(ChatIntent.Apply)
+        vm.waitFor { it.plan == null && it.applying == null }
+        assertEquals(10, downloads.listFiles()!!.count { it.name.startsWith("copy ") })
+        assertFalse(File(downloads, "contract.pdf").exists())
+    }
+
+    @Test
     fun notNowLeavesEverything() {
         brain.script += listOf(moveIt)
         brain.script += listOf(finish)

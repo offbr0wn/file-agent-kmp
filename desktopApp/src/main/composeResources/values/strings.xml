@@ -52,13 +52,15 @@
     <string name="after_the_move">%1$s, after the move</string>
     <string name="preview">Preview</string>
     <string name="nothing_moved_yet">Nothing has moved yet</string>
+    <string name="n_of_n">%1$d of %2$d</string>
+    <string name="none_of_n">None of %1$d</string>
     <string name="n_of_n_picked">%1$d of %2$d picked</string>
     <string name="moving_n_of_n">Moving %1$d of %2$d</string>
     <string name="new_folder">New folder</string>
     <string name="the_plan">The plan</string>
     <string name="headline_first">%1$s,</string>
     <string name="headline_second">%1$s.</string>
-    <string name="all_inside">All inside %1$s. Tick files off in the preview.</string>
+    <string name="all_inside">All inside %1$s. Untick a group here, or single files in the preview.</string>
     <string name="not_now">Not now</string>
     <string name="undo_any_time">Undo any time</string>
     <string name="done_label">Moved</string>
@@ -109,7 +111,7 @@
     <string name="into_zip">From %1$s</string>
     <string name="unpack_to">Into %1$s</string>
     <string name="brand_new">New folder in %1$s</string>
-    <string name="tick_in_preview">Tick files off in the preview.</string>
+    <string name="tick_in_preview">Untick a group here, or single files in the preview.</string>
     <string name="second_bin">to the bin.</string>
     <string name="second_rename">new names.</string>
     <string name="second_zip">zipped.</string>

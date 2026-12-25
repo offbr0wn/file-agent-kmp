@@ -65,8 +65,11 @@ fun ChatPlanCard(plan: ChatPlan, applying: PlanProgress?, busy: Boolean, moveKey
         if (plan.isLong) listOf(stringResource(Res.string.tick_in_preview)) else emptyList(),
         content = {
             if (plan.isLong) {
-                val folders = picked.groupBy { it.shownIn }.entries.sortedByDescending { it.value.size }
-                folders.take(MOST_FOLDERS).forEach { (folder, rows) -> TallyRow(folder, rows.first().name, rows.size) }
+                val folders = plan.rows.groupBy { it.shownIn }.entries.sortedByDescending { it.value.size }
+                folders.take(MOST_FOLDERS).forEach { (folder, rows) ->
+                    val ticked = rows.count { it.index !in plan.unticked }
+                    TallyRow(folder, rows.first().name, ticked, rows.size, applying == null) { onIntent(ChatIntent.TickFolder(folder)) }
+                }
                 val more = folders.size - MOST_FOLDERS
                 if (more > 0) Small(stringResource(Res.string.files_more, more), Modifier.padding(vertical = 8.dp))
             } else {
@@ -108,14 +111,12 @@ fun ChatPreview(plan: ChatPlan, applying: PlanProgress?, onIntent: (ChatIntent) 
             progress(it)
         },
         { onIntent(ChatIntent.Tick(it as Int)) },
+        { onIntent(ChatIntent.TickFolder(it)) },
         modifier,
     )
 }
 
 private const val MOST_FOLDERS = 6
-
-/** The folder a row is shown under: where it goes, or where it stays. */
-private val PlanRow.shownIn: String get() = folder.ifEmpty { path.substringBeforeLast('/') }
 
 @Composable
 private fun PlanRowLine(row: PlanRow, picked: Boolean, enabled: Boolean, onTick: () -> Unit) {
@@ -160,7 +161,7 @@ private fun howMany(rows: List<PlanRow>, kind: PlanKind): String {
         rows.all { it.isFolder } -> Res.plurals.folders_count
         else -> Res.plurals.items
     }
-    return pluralStringResource(words, count, count)
+    return pluralStringResource(words, count, grouped(count))
 }
 
 @Composable

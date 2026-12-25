@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.fileagent.desktop.res.Res
+import dev.fileagent.desktop.res.n_of_n
 import dev.fileagent.desktop.res.n_of_n_picked
 import dev.fileagent.desktop.res.new_folder
 import dev.fileagent.desktop.res.nothing_moved_yet
@@ -45,22 +47,31 @@ data class PreviewFile(
 )
 
 /** The files that would end up in one folder. */
-data class PreviewGroup(val folder: String, val isNew: Boolean, val files: List<PreviewFile>)
+data class PreviewGroup(val folder: String, val isNew: Boolean, val files: List<PreviewFile>) {
+    val picked: Int = files.count { it.picked }
+}
 
 /** The middle of the window while a plan waits for a yes: the folders as they would look afterwards. [working] is set once it is carried out. */
 @Composable
-fun PreviewPane(title: String, groups: List<PreviewGroup>, working: String?, onTick: (Any) -> Unit, modifier: Modifier = Modifier) {
+fun PreviewPane(
+    title: String,
+    groups: List<PreviewGroup>,
+    working: String?,
+    onTick: (Any) -> Unit,
+    onTickFolder: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val list = rememberLazyListState()
     Column(modifier.fillMaxHeight().background(Desk.colors.card)) {
         Box(Modifier.fillMaxWidth().height(51.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {
             Line(title, deskText(16, FontWeight.Bold))
         }
         Hairline()
-        Banner(groups.sumOf { g -> g.files.count { it.picked } }, groups.sumOf { it.files.size }, working)
+        Banner(groups.sumOf { it.picked }, groups.sumOf { it.files.size }, working)
         Box(Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(8.dp, 4.dp)) {
                 groups.forEach { group ->
-                    item(key = "folder ${group.folder}") { GroupHeader(group) }
+                    item(key = "folder ${group.folder}") { GroupHeader(group, working == null) { onTickFolder(group.folder) } }
                     items(group.files, key = { it.key }) { file -> PreviewRow(file, working == null) { onTick(file.key) } }
                 }
             }
@@ -80,7 +91,11 @@ private fun Banner(picked: Int, files: Int, working: String?) {
         if (working == null) {
             Line(stringResource(Res.string.preview), deskText(13, FontWeight.Bold), color = c.onChip)
             Line(stringResource(Res.string.nothing_moved_yet), deskText(13, FontWeight.Medium), Modifier.weight(1f), c.onChip)
-            Line(stringResource(Res.string.n_of_n_picked, picked, files), deskText(13, FontWeight.SemiBold), color = c.onChip)
+            Line(
+                stringResource(Res.string.n_of_n_picked, grouped(picked), grouped(files)),
+                deskText(13, FontWeight.SemiBold),
+                color = c.onChip,
+            )
         } else {
             Line(working, deskText(13, FontWeight.Bold), color = c.onChip)
         }
@@ -88,20 +103,34 @@ private fun Banner(picked: Int, files: Int, working: String?) {
 }
 
 @Composable
-private fun GroupHeader(group: PreviewGroup) {
+private fun GroupHeader(group: PreviewGroup, enabled: Boolean, onTick: () -> Unit) {
     val c = Desk.colors
+    val tick = groupTick(group.picked, group.files.size)
     Row(
-        Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp))
+            .triStateToggleable(tick, enabled, Role.Checkbox, onClick = onTick)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FolderTile(24.dp)
-        Line(pathLabel(group.folder), deskText(13, FontWeight.Bold), Modifier.weight(1f, fill = false))
-        if (group.isNew) {
-            Box(Modifier.height(20.dp).background(c.chip, CircleShape).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                Line(stringResource(Res.string.new_folder), deskText(11, FontWeight.Bold), color = c.onChip)
+        GroupTick(tick, 18.dp)
+        if (isBin(group.folder)) BinTile(24.dp) else FolderTile(24.dp)
+        Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Line(pathLabel(group.folder), deskText(13, FontWeight.Bold), Modifier.weight(1f, fill = false))
+            if (group.isNew) {
+                Box(
+                    Modifier.height(20.dp).background(c.chip, CircleShape).padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Line(stringResource(Res.string.new_folder), deskText(11, FontWeight.Bold), color = c.onChip)
+                }
             }
         }
+        Line(
+            stringResource(Res.string.n_of_n, grouped(group.picked), grouped(group.files.size)),
+            deskText(12, FontWeight.SemiBold),
+            color = c.textSub,
+        )
     }
 }
 
@@ -110,7 +139,7 @@ private fun PreviewRow(file: PreviewFile, enabled: Boolean, onTick: () -> Unit) 
     Row(
         Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(8.dp))
             .toggleable(file.picked, enabled, Role.Checkbox) { onTick() }
-            .padding(start = 48.dp, end = 12.dp).alpha(if (file.picked) 1f else 0.55f),
+            .padding(start = 42.dp, end = 12.dp).alpha(if (file.picked) 1f else 0.55f),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

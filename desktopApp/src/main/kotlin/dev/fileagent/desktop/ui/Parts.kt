@@ -22,12 +22,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.fileagent.agent.BIN_FOLDER
 
 /** A chat is named after its first [TITLE_LENGTH] letters: the dots say that there was more. */
 fun chatTitle(title: String) = if (title.length < TITLE_LENGTH) title else title.trimEnd() + "…"
@@ -98,6 +100,26 @@ fun Tick(on: Boolean, size: Dp) {
         Box(Modifier.size(size).border(1.5.dp, c.textSub, CircleShape))
     }
 }
+
+/** The tick of a whole group. A dash when only some of it is ticked. */
+@Composable
+fun GroupTick(state: ToggleableState, size: Dp) {
+    if (state != ToggleableState.Indeterminate) return Tick(state == ToggleableState.On, size)
+    Box(Modifier.size(size).background(Desk.colors.primary, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(8.dp, 2.5.dp).background(Desk.colors.onPrimary, CircleShape))
+    }
+}
+
+fun groupTick(picked: Int, files: Int): ToggleableState = when (picked) {
+    0 -> ToggleableState.Off
+    files -> ToggleableState.On
+    else -> ToggleableState.Indeterminate
+}
+
+fun isBin(folder: String): Boolean = folder.substringAfterLast('/') == BIN_FOLDER
+
+@Composable
+fun BinTile(size: Dp) = IconTile(Icons.Bin, Desk.colors.tile, Desk.colors.textSub, size)
 
 /** An icon on a small coloured tile. */
 @Composable

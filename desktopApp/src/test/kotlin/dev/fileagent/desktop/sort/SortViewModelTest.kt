@@ -91,6 +91,21 @@ class SortViewModelTest {
     }
 
     @Test
+    fun oneTickTakesAWholeFolderOutAndPutsItBack() = runTest(io) {
+        val vm = model()
+        val images = SortIntent.TickFolder("Downloads/Sorted/Images")
+        send(vm, SortIntent.Preview)
+        send(vm, images)
+        assertEquals(setOf("Downloads/a.jpg", "Downloads/b.png"), vm.state.value.preview!!.unticked)
+        send(vm, SortIntent.Tick("Downloads/a.jpg"))
+        send(vm, images)
+        assertEquals(emptySet<String>(), vm.state.value.preview!!.unticked)
+        send(vm, images)
+        send(vm, SortIntent.Move)
+        assertEquals(setOf("a.jpg", "b.png", "Sorted/Documents/cv.pdf", "Sorted/Installers/setup.exe"), onDisk())
+    }
+
+    @Test
     fun undoStillWorksAfterTheAppWasClosed() = runTest(io) {
         model().let {
             send(it, SortIntent.Preview)
