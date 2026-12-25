@@ -29,7 +29,7 @@ class RuleSorter(
         }
 
         fs.list(sourceDir)
-            .filter { !it.isDir && !it.name.startsWith(".") }
+            .filter { !it.isDir && !it.name.startsWith(".") && it.extension !in UNFINISHED_TYPES }
             .filter { nowMillis - it.modifiedMillis >= minAgeMillis }
             .forEach { file ->
                 val category = if (byMonth) {
@@ -101,7 +101,7 @@ class RuleSorter(
      */
     fun photosOnly(dir: String, maxFiles: Int = 200): Boolean {
         val files = runCatching { fs.list(dir) }.getOrDefault(emptyList())
-            .filter { !it.isDir && !it.name.startsWith(".") }.take(maxFiles)
+            .filter { !it.isDir && !it.name.startsWith(".") && it.extension !in UNFINISHED_TYPES }.take(maxFiles)
         return files.isNotEmpty() && files.all { categoryOf(it.extension) == "Images" || categoryOf(it.extension) == "Videos" }
     }
 
@@ -118,6 +118,9 @@ class RuleSorter(
     }
 
     companion object {
+        /** Downloads a browser hasn't finished. Moving one breaks the download, so sorting leaves them alone. */
+        val UNFINISHED_TYPES = setOf("crdownload", "part", "partial", "download", "opdownload")
+
         /** "2026-12" for a time in December 2026 (UTC: add the phone's offset first for local time). */
         fun monthOf(millis: Long): String {
             // Days since 1970 to a calendar date (Howard Hinnant's civil_from_days).

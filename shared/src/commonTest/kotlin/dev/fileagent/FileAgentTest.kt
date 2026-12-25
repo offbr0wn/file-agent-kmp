@@ -145,6 +145,14 @@ class FileAgentTest {
     }
 
     @Test
+    fun ruleSorterLeavesDownloadsThatAreStillRunning() {
+        val fs = FakeFs(listOf("Download/film.mp4.crdownload", "Download/song.mp3.part", "Download/a.jpg"))
+        val moves = RuleSorter(fs, minAgeMillis = 0).plan("Download", 1).actions.filterIsInstance<PlannedAction.Move>()
+        assertEquals(listOf("Download/a.jpg"), moves.map { it.from })
+        assertTrue(RuleSorter(fs).photosOnly("Download"))
+    }
+
+    @Test
     fun tidyCheckCountsWhatSitsInFolders() {
         val fs = FakeFs(
             listOf(
