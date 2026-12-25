@@ -81,6 +81,12 @@ data class SavedChat(
 class ChatStore(private val dir: File) {
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * Held while a chat file is read, swapped or deleted. Windows refuses to replace or delete a file
+     * that is being read, so a save during a read of the chat list would be lost.
+     */
+    private val fileInUse = Any()
+
     init {
         dir.mkdirs()
     }
@@ -98,14 +104,14 @@ class ChatStore(private val dir: File) {
             val size = f.length()
             metaCache[f.name]?.takeIf { it.first == changed && it.second == size }?.let { return@mapNotNull it.third }
             runCatching {
-                val o = JSONObject(f.readText())
+                val o = JSONObject(read(f))
                 ChatMeta(o.getString("id"), o.optString("title", "Chat"), o.optLong("updated"))
             }.getOrNull()?.also { metaCache[f.name] = Triple(changed, size, it) }
         }.sortedByDescending { it.updated }
     }
 
     fun load(id: String): SavedChat? = runCatching {
-        val o = JSONObject(File(dir, "$id.json").readText())
+        val o = JSONObject(read(File(dir, "$id.json")))
         val arr = o.getJSONArray("items")
         SavedChat(
             id = o.getString("id"),
@@ -131,6 +137,8 @@ class ChatStore(private val dir: File) {
             aiSeen = o.optInt("aiSeen", -1).takeIf { it >= 0 },
         )
     }.getOrNull()
+
+    private fun read(file: File): String = synchronized(fileInUse) { file.readText() }
 
     fun save(chat: SavedChat) {
         val items = JSONArray()
@@ -165,12 +173,14 @@ class ChatStore(private val dir: File) {
         val tmp = File(dir.parentFile ?: dir, ".${dir.name}-${target.name}.tmp")
         try {
             tmp.writeText(text)
-            java.nio.file.Files.move(
-                tmp.toPath(),
-                target.toPath(),
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-            )
+            synchronized(fileInUse) {
+                java.nio.file.Files.move(
+                    tmp.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+            }
         } finally {
             tmp.delete()
         }
@@ -179,7 +189,7 @@ class ChatStore(private val dir: File) {
     fun delete(id: String) {
         // Pictures sent in this chat go too.
         load(id)?.items?.filter { it.kind == ChatKind.User }?.flatMap { it.images }?.forEach { runCatching { File(it).delete() } }
-        File(dir, "$id.json").delete()
+        synchronized(fileInUse) { File(dir, "$id.json").delete() }
         metaCache.remove("$id.json")
     }
 }
