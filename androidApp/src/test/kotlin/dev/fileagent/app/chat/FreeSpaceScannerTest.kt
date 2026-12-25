@@ -1,5 +1,6 @@
 package dev.fileagent.app.chat
 
+import dev.fileagent.agent.PlannedAction
 import dev.fileagent.fs.FileEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -71,6 +72,28 @@ class FreeSpaceScannerTest {
         val found = scanner(t).scan("D")
         assertEquals(listOf("D/movie.mkv"), found.bigOld.map { it.path })
         assertEquals(listOf("D/app.apk"), found.installers.map { it.path })
+    }
+
+    @Test fun `the copy that stays is never offered as a big old file too`() {
+        val big = FreeSpaceScanner.BIG
+        val film = ByteArray(1) { 7 }
+        val t = Tree(
+            mapOf("D/film.mkv" to film, "D/film (1).mkv" to film.copyOf()),
+            modified = mapOf("D/film.mkv" to 0, "D/film (1).mkv" to day),
+            sizes = mapOf("D/film.mkv" to big, "D/film (1).mkv" to big),
+        )
+        val plan = scanner(t).scan("D").toPlan()
+        assertEquals(listOf("D/film (1).mkv"), plan.actions.map { (it as PlannedAction.Delete).path })
+    }
+
+    @Test fun `copies of an installer are all installers, with none said to stay`() {
+        val app = ByteArray(3) { 1 }
+        val t = Tree(mapOf("D/app.apk" to app, "D/app (1).apk" to app.copyOf()))
+        val both = scanner(t).scan("D")
+        assertTrue(both.copies.isEmpty())
+        assertEquals(setOf("D/app.apk", "D/app (1).apk"), both.installers.map { it.path }.toSet())
+        // Looking for copies only, an installer is a file like any other.
+        assertEquals("D/app.apk", scanner(t).scan("D", setOf(SpaceKind.Copies)).copies.single().keep.path)
     }
 
     @Test fun `a plan carries each file's group, size and the copy that stays`() {

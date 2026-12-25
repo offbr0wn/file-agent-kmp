@@ -414,9 +414,14 @@ class AgentRunner(
         scope.launch { persist() }
     }
 
-    private fun persist() {
+    /**
+     * One save at a time, and the chat is read inside it: changes save from several threads, and an
+     * older one that ended last would bring back a plan already carried out and lose its Undo.
+     */
+    @Synchronized
+    private fun saveNow(): Boolean {
         val st = _state.value
-        val id = st.chatId ?: return
+        val id = st.chatId ?: return false
         runCatching {
             store.save(
                 SavedChat(
@@ -431,6 +436,12 @@ class AgentRunner(
                 ),
             )
         }
+        return true
+    }
+
+    /** Saves the open chat as it is now, then refreshes the list of chats. */
+    private fun persist() {
+        if (!saveNow()) return
         _state.update { it.copy(chats = store.list()) }
         onChatsChanged()
     }

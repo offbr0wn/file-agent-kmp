@@ -120,6 +120,27 @@ class AgentRunnerStopTest {
         assertEquals("Moved 2 files", chat.items.last().text)
     }
 
+    /**
+     * Each change is saved on a thread of its own. Saving a long plan takes longer than saving the
+     * chat once it is carried out, and that older save must not end up on top.
+     */
+    @Test
+    fun aSlowOlderSaveNeverReplacesANewerOne() {
+        val moves = List(5_000) { PlannedAction.Move("Downloads/$it.pdf", "Downloads/Sorted/$it.pdf", "Quick sort") }
+        repeat(10) { round ->
+            val folder = Files.createTempDirectory("chats").toFile()
+            val r = runner(Slow(), ChatStore(folder))
+            r.showQuickPlan("Quick sort", Plan("Quick sort", "Sorted by type", moves))
+            Thread.sleep(2) // the first save has begun, and is still busy with the plan
+            r.planDone(ChatStatus.Applied, "Moved 5000 files")
+            runBlocking { withTimeout(10_000) { r.close() } }
+            val chat = ChatStore(folder).let { it.load(it.list().single().id)!! }
+            assertEquals("Moved 5000 files", chat.items.last().text, "round $round")
+            assertEquals(null, chat.pendingPlan)
+            folder.deleteRecursively()
+        }
+    }
+
     /** Ends every message with finish and this summary, and no other words. */
     private class OnlyFinishes : LlmClient {
         override suspend fun complete(system: String, messages: List<JsonObject>, tools: List<ToolSpec>): AssistantTurn {

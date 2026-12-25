@@ -110,12 +110,18 @@ class FreeSpaceScanner(
 ) {
     fun scan(place: String, kinds: Set<SpaceKind> = SpaceKind.entries.toSet(), onProgress: (SpaceProgress) -> Unit = {}): FreeSpaceFind {
         val files = walk(place, onProgress)
-        val copies = if (SpaceKind.Copies in kinds) copies(files, onProgress) else emptyList()
-        val extras = copies.flatMap { s -> s.extras.map { it.path } }.toSet()
-        val left = files.filter { it.path !in extras }
-        val installers = if (SpaceKind.Installers in kinds) left.filter { it.extension in installerTypes } else emptyList()
+        // Every installer can go, so its copies are not a set where one stays.
+        val (installers, others) = files.partition { SpaceKind.Installers in kinds && it.extension in installerTypes }
+        val copies = if (SpaceKind.Copies in kinds) copies(others, files.size, onProgress) else emptyList()
+        // Neither the extras nor the copy that stays: the card says that one is kept.
+        val inCopies = copies.flatMap { s -> s.extras + s.keep }.map { it.path }.toSet()
         val bigOld = if (SpaceKind.BigOld in kinds) {
-            left.filter { it.extension !in installerTypes && it.sizeBytes >= BIG && now - it.modifiedMillis >= OLD_MILLIS }
+            others.filter {
+                it.path !in inCopies &&
+                    it.extension !in installerTypes &&
+                    it.sizeBytes >= BIG &&
+                    now - it.modifiedMillis >= OLD_MILLIS
+            }
                 .sortedByDescending { it.sizeBytes }
         } else {
             emptyList()
@@ -142,11 +148,12 @@ class FreeSpaceScanner(
         return out.take(maxFiles)
     }
 
-    private fun copies(files: List<FileEntry>, onProgress: (SpaceProgress) -> Unit): List<CopySet> {
+    /** [scanned] is how many files the whole check looked at, for the progress line. */
+    private fun copies(files: List<FileEntry>, scanned: Int, onProgress: (SpaceProgress) -> Unit): List<CopySet> {
         val sameSize = files.filter { it.sizeBytes > 0 }.groupBy { it.sizeBytes }.values.filter { it.size > 1 }
         val total = sameSize.sumOf { it.size }
         var done = 0
-        onProgress(SpaceProgress(files.size, listed = true, lookAlikes = total))
+        onProgress(SpaceProgress(scanned, listed = true, lookAlikes = total))
         val sets = mutableListOf<CopySet>()
         for (group in sameSize) {
             // The start first: most look-alikes differ there, so big files are rarely read in full.
@@ -167,7 +174,7 @@ class FreeSpaceScanner(
                 }
             }
             done += group.size
-            onProgress(SpaceProgress(files.size, listed = true, lookAlikes = total, compared = done))
+            onProgress(SpaceProgress(scanned, listed = true, lookAlikes = total, compared = done))
         }
         return sets.sortedByDescending { s -> s.extras.sumOf { it.sizeBytes } }
     }
