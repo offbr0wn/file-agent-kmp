@@ -1,5 +1,6 @@
 package dev.fileagent.fs
 
+import dev.fileagent.rules.RuleSorter
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -69,7 +70,7 @@ class DesktopFileSystem private constructor(private val rootDir: File, private v
 
     private companion object {
         /** Libraries that are really one app's data, and downloads that haven't finished. */
-        val NEVER_TOUCH = setOf("photoslibrary", "musiclibrary", "tvlibrary", "crdownload", "part", "partial", "download", "opdownload")
+        val NEVER_TOUCH = setOf("photoslibrary", "musiclibrary", "tvlibrary") + RuleSorter.UNFINISHED_TYPES
         val LEFT_BY_THE_SYSTEM = setOf(".DS_Store", "Thumbs.db")
     }
 }

@@ -326,6 +326,7 @@ class ChatViewModelTest {
                 f("other.apk", size = 99),
                 f("movie.mkv", size = HomeStats.BIG_FILE),
                 f(".hidden"),
+                f("film.mp4.crdownload"),
                 f("Sorted", size = 0, dir = true),
                 f("empty.txt", size = 0),
                 f("empty (1).txt", size = 0),

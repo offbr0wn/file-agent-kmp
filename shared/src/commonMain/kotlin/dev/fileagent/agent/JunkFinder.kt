@@ -1,5 +1,7 @@
 package dev.fileagent.agent
 
+import dev.fileagent.rules.RuleSorter
+
 /** What kind of junk a file is, for propose_clean_junk. */
 enum class JunkKind(val key: String) {
     /** An extra copy of another file: same size and the same bytes inside. */
@@ -19,7 +21,7 @@ enum class JunkKind(val key: String) {
         fun from(key: String) = entries.firstOrNull { it.key == key.trim().lowercase() }
 
         /** File types of half-done downloads and temp files. */
-        val LEFTOVER_TYPES = setOf("crdownload", "part", "partial", "tmp", "temp", "download", "opdownload")
+        val LEFTOVER_TYPES = RuleSorter.UNFINISHED_TYPES + setOf("tmp", "temp")
     }
 }
 

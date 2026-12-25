@@ -211,7 +211,7 @@ data class HomeStats(
                 .groupBy { it.sizeBytes to baseName(it.name) }
                 .values.sumOf { it.size - 1 }
             return HomeStats(
-                toSort = files.size,
+                toSort = files.count { it.extension !in RuleSorter.UNFINISHED_TYPES },
                 installers = files.count { it.extension in INSTALLERS },
                 duplicates = duplicates,
                 bigFiles = files.count { it.sizeBytes >= BIG_FILE && now - it.modifiedMillis >= FreeSpaceScanner.OLD_MILLIS },
