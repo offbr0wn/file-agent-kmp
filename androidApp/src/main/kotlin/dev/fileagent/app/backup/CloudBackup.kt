@@ -96,7 +96,7 @@ class CloudBackup internal constructor(
             _state.update { it.copy(task = null, note = BackupNotes.NOT_DELETED, noteGood = false) }
             return@withLock
         }
-        prefs.edit().putBoolean(ON, false).remove(DONE).remove(PAUSED).apply()
+        prefs.edit().putBoolean(ON, false).remove(DONE).remove(PAUSED).remove(LIST_DUE).apply()
         _state.update { it.copy(on = false, paused = false, task = null, note = if (deleteCloud) "Cloud backup deleted." else null, noteGood = deleteCloud) }
     }
 
@@ -226,8 +226,10 @@ class CloudBackup internal constructor(
         // the cloud copy is kept as it is, ready to restore, until Plus comes back.
         val (code, text) = call("GET", "/v1/backup")
         if (code == 401) throw BackupError("Sign in again in Settings, Account.")
+        var inCloud: Set<String>? = null
         if (code == 200) {
             val o = JSONObject(text)
+            inCloud = o.optJSONArray("files")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("name") }.toSet() }
             val canUpload = o.optBoolean("can_upload", true)
             setPaused(!canUpload)
             _state.update { it.copy(used = o.optLong("used"), quota = o.optLong("quota")) }
@@ -240,12 +242,14 @@ class CloudBackup internal constructor(
         // Remove deleted chats first: when the backup is full, that is what makes room. Removing
         // them after the uploads never happened, because the first upload that didn't fit stopped
         // the sync, so deleting chats on the phone never freed space in the cloud.
-        for (path in done.keys - local.keys) {
+        val deleted = done.keys - local.keys
+        for (path in deleted) {
             val gone = runCatching { call("DELETE", "/v1/backup/" + name(key, path)).first }.getOrNull()
             // Forget it only once the server has let it go, so a failed delete is tried again.
             if (gone == null || (gone !in 200..299 && gone != 404)) continue
             done.remove(path)
             changed = true
+            listDue(true)
             saveDone(done)
         }
         try {
@@ -255,6 +259,7 @@ class CloudBackup internal constructor(
                 put(name(key, path), seal(key, f.readBytes(), name(key, path)))
                 done[path] = stamp
                 changed = true
+                listDue(true)
                 sent++
                 saveDone(done) // so a cut-off sync carries on where it stopped
             }
@@ -262,11 +267,12 @@ class CloudBackup internal constructor(
             // Some files went up before this one failed. Without a new list of what's in the
             // cloud, a restore never brings them back: the next sync sees them as done and,
             // with nothing else changed, never writes the list either.
-            if (changed) runCatching { putManifest(key, local, done) }
+            if (changed) runCatching { putManifest(key, local, done, deleted, inCloud) }
             throw e
         }
-        if (changed || prefs.getLong(LAST, 0) == 0L) {
-            putManifest(key, local, done)
+        // Also when an earlier sync sent files but its list didn't get through.
+        if (changed || prefs.getLong(LAST, 0) == 0L || prefs.getBoolean(LIST_DUE, false)) {
+            putManifest(key, local, done, deleted, inCloud)
             saveDone(done)
         }
         runCatching {
@@ -276,11 +282,34 @@ class CloudBackup internal constructor(
         return Uploaded(sent, changed)
     }
 
-    /** The list a restore reads: every chat file that is in the cloud now. */
-    private fun putManifest(key: ByteArray, local: Map<String, File>, done: Map<String, String>) {
+    /**
+     * The list a restore reads: every chat file that is in the cloud now. That includes files this
+     * phone never had, such as chats from an old phone that weren't brought back here yet: left out,
+     * no restore could find them again. [deleted] were removed on this phone, so they do go.
+     * [inCloud] are the stored names, when known, to drop entries whose file is gone.
+     */
+    private fun putManifest(key: ByteArray, local: Map<String, File>, done: Map<String, String>, deleted: Set<String>, inCloud: Set<String>?) {
         val list = JSONArray()
-        local.forEach { (path, f) -> if (path in done) list.put(JSONObject().put("path", path).put("mtime", f.lastModified())) }
+        val here = local.filterKeys { it in done }
+        here.forEach { (path, f) -> list.put(JSONObject().put("path", path).put("mtime", f.lastModified())) }
+        listed(key).forEach { e ->
+            val path = e.optString("path")
+            if (path !in here && path !in deleted && (inCloud == null || name(key, path) in inCloud)) list.put(e)
+        }
         put("manifest", seal(key, JSONObject().put("v", 1).put("files", list).toString().toByteArray(), "manifest"))
+        listDue(false)
+    }
+
+    /** What the list in the cloud holds now. Fails if it can't be fetched, so it is never replaced unseen. */
+    private fun listed(key: ByteArray): List<JSONObject> {
+        val (code, body) = callBytes("GET", "/v1/backup/manifest")
+        if (code == 404) return emptyList()
+        if (code != 200) throw BackupError(SERVER_PROBLEM)
+        // A list that can't be opened is no use to a restore either: a new one takes its place.
+        return runCatching {
+            val files = JSONObject(String(open(key, body, "manifest"))).getJSONArray("files")
+            (0 until files.length()).map { files.getJSONObject(it) }
+        }.getOrDefault(emptyList())
     }
 
     private fun download(key: ByteArray): Int {
@@ -320,7 +349,7 @@ class CloudBackup internal constructor(
             413 -> throw BackupError(if ("quota" in text) "Your cloud backup is full." else "A file was too big to back up.")
             401 -> throw BackupError("Sign in again in Settings, Account.")
             403 -> throw BackupError("Sign in with Google to use cloud backup.")
-            else -> throw BackupError("Backup paused: server problem. It will try again.")
+            else -> throw BackupError(SERVER_PROBLEM)
         }
     }
 
@@ -389,6 +418,9 @@ class CloudBackup internal constructor(
 
     private fun saveDone(m: Map<String, String>) = prefs.edit().putString(DONE, JSONObject(m).toString()).apply()
 
+    /** Files in the cloud changed and the list a restore reads doesn't say so yet. */
+    private fun listDue(due: Boolean) = prefs.edit().putBoolean(LIST_DUE, due).apply()
+
     private fun setPaused(paused: Boolean) {
         prefs.edit().putBoolean(PAUSED, paused).apply()
         _state.update { it.copy(paused = paused) }
@@ -415,6 +447,8 @@ class CloudBackup internal constructor(
         private const val DONE = "done"
         private const val LAST = "last"
         private const val PAUSED = "paused"
+        private const val LIST_DUE = "list_due"
+        private const val SERVER_PROBLEM = "Backup paused: server problem. It will try again."
 
         private fun b64d(s: String) = Base64.decode(s, Base64.NO_WRAP)
 
