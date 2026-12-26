@@ -24,6 +24,10 @@ class CloudBackupSyncTest {
     /** A pretend backup server: a store of files with a size limit counted in files. */
     private inner class FakeServer(var maxFiles: Int = 100, var failPutAfter: Int = Int.MAX_VALUE, var failDeletes: Boolean = false) {
         val stored = linkedMapOf<String, ByteArray>()
+
+        /** A file the server can't give out just now, and whether it refuses the list of files. */
+        var notNow: String? = null
+        var failList = false
         var puts = 0
 
         fun call(method: String, path: String, body: ByteArray?): Pair<Int, ByteArray> {
@@ -39,12 +43,14 @@ class CloudBackupSyncTest {
                     200 to "{\"ok\":true}".toByteArray()
                 }
                 method == "PUT" -> {
+                    if (name == "manifest" && failList) return 503 to "{\"error\":\"unavailable\"}".toByteArray()
                     // A file too big to take: the files before it went up, the list can still go up.
                     if (name != "manifest" && ++puts > failPutAfter) return 413 to "{\"error\":\"too_big\"}".toByteArray()
                     if (name !in stored && stored.size >= maxFiles) return 413 to "{\"error\":\"quota\"}".toByteArray()
                     stored[name] = body!!
                     200 to "{}".toByteArray()
                 }
+                method == "GET" && name == notNow -> 503 to ByteArray(0)
                 method == "GET" -> stored[name]?.let { 200 to it } ?: (404 to ByteArray(0))
                 else -> 400 to ByteArray(0)
             }
@@ -164,5 +170,86 @@ class CloudBackupSyncTest {
         assertEquals(emptySet<String>(), server.stored.keys)
         assertEquals(false, backup.state.value.on)
         assertEquals("Cloud backup deleted.", backup.state.value.note)
+    }
+
+    /** The same account on another phone: nothing on it yet. */
+    private fun newPhone(server: FakeServer): CloudBackup {
+        clean()
+        return CloudBackup(app, { "token" }, server::call)
+    }
+
+    /**
+     * Turning backup on, on a phone the old chats were never brought back to, wrote a list with only
+     * that phone's chats. The old ones were still in the cloud, but no restore could find them again.
+     */
+    @Test
+    fun turningBackupOnOnANewPhoneKeepsTheOldChatsInTheRestoreList() = runBlocking {
+        val server = FakeServer()
+        chat("old")
+        CloudBackup(app, { "token" }, server::call).turnOn()
+
+        val backup = newPhone(server)
+        chat("new")
+        backup.turnOn()
+
+        assertEquals(setOf("chats/old.json", "chats/new.json"), server.manifestPaths())
+        assertEquals(1, backup.restore())
+        assertEquals("{\"id\":\"old\"}", File(app.filesDir, "chats/old.json").readText())
+    }
+
+    /** A chat the server couldn't give out during a restore stays listed, so restoring again brings it. */
+    @Test
+    fun aChatMissedByARestoreCanStillBeRestoredLater() = runBlocking {
+        val server = FakeServer()
+        chat("a")
+        chat("b")
+        CloudBackup(app, { "token" }, server::call).turnOn()
+
+        val backup = newPhone(server)
+        server.notNow = name("chats/b.json")
+        assertEquals(1, backup.restore())
+        chat("c")
+        backup.sync()
+        server.notNow = null
+
+        assertEquals(setOf("chats/a.json", "chats/b.json", "chats/c.json"), server.manifestPaths())
+        assertEquals(1, backup.restore())
+        assertEquals(true, File(app.filesDir, "chats/b.json").exists())
+    }
+
+    /** The files went up but the list didn't: the next sync sends the list, though no chat changed since. */
+    @Test
+    fun aListThatDidNotGoUpIsSentNextTime() = runBlocking {
+        val server = FakeServer()
+        val backup = CloudBackup(app, { "token" }, server::call)
+        chat("a")
+        backup.turnOn()
+
+        chat("b")
+        server.failList = true
+        backup.sync()
+        assertEquals(setOf("chats/a.json"), server.manifestPaths())
+
+        server.failList = false
+        backup.sync()
+        assertEquals(setOf("chats/a.json", "chats/b.json"), server.manifestPaths())
+    }
+
+    /** Chats deleted on this phone leave the list, even when the list itself only goes up on the next try. */
+    @Test
+    fun deletedChatsStayOutOfTheList() = runBlocking {
+        val server = FakeServer()
+        val backup = CloudBackup(app, { "token" }, server::call)
+        val gone = chat("gone")
+        chat("kept")
+        backup.turnOn()
+
+        gone.delete()
+        server.failList = true
+        backup.sync()
+        server.failList = false
+        backup.sync()
+
+        assertEquals(setOf("chats/kept.json"), server.manifestPaths())
     }
 }
