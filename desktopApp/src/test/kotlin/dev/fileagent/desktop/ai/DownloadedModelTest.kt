@@ -133,6 +133,21 @@ class DownloadedModelTest {
         assertEquals(listOf("bytes=1000-"), asked.toList())
     }
 
+    /** It all came in, but it couldn't take its real name yet: a virus scanner had it open, or the app closed. */
+    @Test
+    fun aWholeDownloadIsNeverFetchedAgain() {
+        val part = File(tmp.root, "ai/model.litertlm.part")
+        part.parentFile.mkdirs()
+        part.writeBytes(model)
+        saved.put("local_model_wanted" to "yes", "local_model_tag" to "\"one\"", "local_model_size" to "${model.size}")
+        // What a real server says when asked for more than there is.
+        trouble += { call -> call.sendResponseHeaders(416, -1).also { call.close() } }
+        val coming = download()
+        coming.waitFor { it.ready }
+        assertArrayEquals(model, coming.file.readBytes())
+        assertEquals(emptyList<String>(), asked.toList())
+    }
+
     @Test
     fun stopLeavesNothingBehind() {
         val waiting = CountDownLatch(1)
