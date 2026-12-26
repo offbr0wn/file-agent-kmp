@@ -134,6 +134,8 @@ class DownloadedModel(
 
     private suspend fun fetch() {
         val have = coming.length()
+        // All here, but it couldn't be put in place last time: a virus scanner had it open, or the app closed.
+        if (have > 0 && have == saved.get(SIZE)?.toLongOrNull()) return
         http.prepareGet(address) {
             // The app's usual limit is for a chat answer. This takes as long as it takes, unless it goes quiet.
             timeout {
