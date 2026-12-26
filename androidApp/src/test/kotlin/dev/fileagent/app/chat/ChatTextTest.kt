@@ -19,7 +19,14 @@ class ChatTextTest {
         assertEquals("Moving 3 of 10", t.progress(ApplyProgress(ApplyTask.Move, step = 3, total = 10)))
         assertEquals("Renaming 1 of 2", t.progress(ApplyProgress(ApplyTask.Rename, step = 1, total = 2)))
         assertEquals("Copying 12 files…", t.working(ApplyTask.Copy, 12))
+        assertEquals("Moving…", t.working(ApplyTask.Move, 1))
         assertEquals("Putting files back…", t.undoing())
+    }
+
+    @Test
+    fun bigCountsHaveCommas() {
+        assertEquals("Moving 1,200 of 1,780", t.progress(ApplyProgress(ApplyTask.Move, step = 1200, total = 1780)))
+        assertEquals("Moving 1,780 files…", t.working(ApplyTask.Move, 1780))
     }
 
     @Test

@@ -146,7 +146,7 @@
     <string name="chat_reported">Reported</string>
     <string name="chat_thinking">Thinking</string>
     <string name="chat_working">Working</string>
-    <string name="chat_n_files">%1$s files</string>
+    <string name="chat_n_files">%1$,d files</string>
     <string name="chat_tap_to_open_tick_to">Tap to open. Tick to pick.</string>
     <string name="chat_picked_ask_me_to_move">%1$s picked. Ask me to move them.</string>
     <string name="chat_none">None</string>
@@ -221,21 +221,21 @@
     <string name="plan_updated">Updated</string>
     <string name="plan_noun_folder">folder</string>
     <string name="plan_noun_folders">folders</string>
-    <string name="plan_count_noun">%1$s %2$s,</string>
+    <string name="plan_count_noun">%1$,d %2$s,</string>
     <string name="plan_ready_to_make">ready to make.</string>
     <string name="plan_to_the_bin">to the bin.</string>
-    <string name="plan_folders">%1$s folders.</string>
+    <string name="plan_folders">%1$,d folders.</string>
     <string name="plan_1_folder">1 folder.</string>
-    <string name="plan_of_picked">%1$s of %2$s picked</string>
+    <string name="plan_of_picked">%1$,d of %2$,d picked</string>
     <string name="plan_new">New</string>
     <string name="plan_go_to_the_bin_undo">Go to the bin, undo any time</string>
     <string name="plan_will_move">Will move</string>
     <string name="plan_to_bin">To bin</string>
     <string name="plan_to">To %1$s</string>
     <string name="plan_new_folder_in">New folder in %1$s</string>
-    <string name="plan_show_more">Show %1$s more</string>
+    <string name="plan_show_more">Show %1$,d more</string>
     <string name="plan_keep_the_app_open_until">Keep the app open until it\'s done.</string>
-    <string name="plan_verb_count">%1$s (%2$s)</string>
+    <string name="plan_verb_count">%1$s (%2$,d)</string>
     <string name="plan_not_now">Not now</string>
     <string name="plan_undo_any_time">Undo any time</string>
     <plurals name="plan_zip_files">
@@ -253,7 +253,7 @@
     </plurals>
     <string name="plan_will_copy">Will copy, originals stay</string>
     <string name="plan_copied_to">copied to %1$s.</string>
-    <string name="plan_copied_to_folders">copied to %1$d folders.</string>
+    <string name="plan_copied_to_folders">copied to %1$,d folders.</string>
     <string name="plan_copy_to">Copy to %1$s</string>
     <string name="plan_copy_to_as">Copy to %1$s as %2$s</string>
     <string name="plan_keeps_going">Keeps going if you leave the app.</string>
@@ -328,12 +328,12 @@
         <item quantity="other">%1$s items</item>
     </plurals>
     <plurals name="chat_files_to_sort">
-        <item quantity="one">%d file</item>
-        <item quantity="other">%d files</item>
+        <item quantity="one">%,d file</item>
+        <item quantity="other">%,d files</item>
     </plurals>
     <plurals name="chat_found_count">
-        <item quantity="one">%d found</item>
-        <item quantity="other">%d found</item>
+        <item quantity="one">%,d found</item>
+        <item quantity="other">%,d found</item>
     </plurals>
     <plurals name="chat_stopped_after_steps">
         <item quantity="one">Stopped after %1$d step</item>
@@ -644,7 +644,7 @@
     <string name="files_move_or_copy">Move or copy</string>
     <string name="files_rename">Rename</string>
     <string name="files_moving_with_you">Coming with you</string>
-    <string name="files_moving_more">and %1$d more</string>
+    <string name="files_moving_more">and %1$,d more</string>
     <string name="files_up_to_date">Up to date</string>
     <string name="files_make">Make</string>
 
@@ -695,27 +695,27 @@
     <string name="bin_delete_warning">They can\'t be put back after this.</string>
     <string name="bin_empty_title">The bin is empty</string>
     <string name="bin_empty_body">When you delete files in the chat or in Files, they wait here for 7 days so you can put them back.</string>
-    <string name="bin_failed">%1$d couldn\'t be moved</string>
+    <string name="bin_failed">%1$,d couldn\'t be moved</string>
     <string name="bin_hide_note">Hide</string>
     <plurals name="bin_picked">
-        <item quantity="one">%1$d picked</item>
-        <item quantity="other">%1$d picked</item>
+        <item quantity="one">%1$,d picked</item>
+        <item quantity="other">%1$,d picked</item>
     </plurals>
     <plurals name="bin_delete_title">
-        <item quantity="one">Delete %1$d file for good?</item>
-        <item quantity="other">Delete %1$d files for good?</item>
+        <item quantity="one">Delete %1$,d file for good?</item>
+        <item quantity="other">Delete %1$,d files for good?</item>
     </plurals>
     <plurals name="bin_put_back_in">
-        <item quantity="one">%1$d put back in %2$s</item>
-        <item quantity="other">%1$d put back in %2$s</item>
+        <item quantity="one">%1$,d put back in %2$s</item>
+        <item quantity="other">%1$,d put back in %2$s</item>
     </plurals>
     <plurals name="bin_put_back_done">
-        <item quantity="one">%1$d file put back</item>
-        <item quantity="other">%1$d files put back</item>
+        <item quantity="one">%1$,d file put back</item>
+        <item quantity="other">%1$,d files put back</item>
     </plurals>
     <plurals name="bin_deleted_done">
-        <item quantity="one">%1$d file deleted for good</item>
-        <item quantity="other">%1$d files deleted for good</item>
+        <item quantity="one">%1$,d file deleted for good</item>
+        <item quantity="other">%1$,d files deleted for good</item>
     </plurals>
     <!-- Open with / Share from other apps -->
     <string name="viewer_from_another_app">From another app</string>
@@ -728,12 +728,12 @@
     <string name="viewer_save_failed">Couldn\'t save a copy. Check File Agent can reach your files.</string>
     <string name="viewer_external_note">Ask File Agent about it, or keep a copy in Download\u00A0›\u00A0From\u00A0other\u00A0apps.</string>
     <plurals name="shared_n_photos">
-        <item quantity="one">%1$d photo</item>
-        <item quantity="other">%1$d photos</item>
+        <item quantity="one">%1$,d photo</item>
+        <item quantity="other">%1$,d photos</item>
     </plurals>
     <plurals name="shared_n_files">
-        <item quantity="one">%1$d file</item>
-        <item quantity="other">%1$d files</item>
+        <item quantity="one">%1$,d file</item>
+        <item quantity="other">%1$,d files</item>
     </plurals>
     <string name="shared_from_another_app">%1$s from another app</string>
     <string name="shared_intro_hint">Pick a quick action or say what you want, like \"find the one with the receipt\" or \"move the biggest to Pictures\".</string>
@@ -781,45 +781,45 @@
     <string name="space_checking">Checking %1$s…</string>
     <string name="space_reading_files">Reading files to find true copies</string>
     <string name="space_looking_everywhere">Looking in every folder inside</string>
-    <string name="space_comparing">Comparing look-alike files… %1$d of %2$d</string>
+    <string name="space_comparing">Comparing look-alike files… %1$,d of %2$,d</string>
     <string name="space_copies_by_content">Copies are matched by what\'s inside the file, not by name, so photo.jpg and photo (1).jpg only count if they really are the same.</string>
     <string name="space_bin_keeps">The Bin keeps them for 7 days. Undo or put back any time.</string>
     <string name="space_copies">Copies</string>
     <string name="space_big_old">Big old files</string>
     <string name="space_installers">Old installers</string>
-    <string name="space_ticked_of">%1$d of %2$d ticked</string>
+    <string name="space_ticked_of">%1$,d of %2$,d ticked</string>
     <string name="space_show_files">Show files</string>
     <string name="space_hide_files">Hide files</string>
     <string name="space_same_as">same as %1$s</string>
     <string name="space_same_in">same file, in %1$s</string>
     <string name="space_last_changed">last changed %1$s</string>
-    <string name="space_see_all">See all %1$d</string>
+    <string name="space_see_all">See all %1$,d</string>
     <string name="space_keep">Keep</string>
     <string name="space_kept">oldest copy, stays</string>
     <string name="space_size_and">%1$s · %2$s</string>
     <plurals name="space_looked_at">
-        <item quantity="one">Looked at %1$d file in %2$s</item>
-        <item quantity="other">Looked at %1$d files in %2$s</item>
+        <item quantity="one">Looked at %1$,d file in %2$s</item>
+        <item quantity="other">Looked at %1$,d files in %2$s</item>
     </plurals>
     <plurals name="space_you_can_free">
-        <item quantity="one">you can free in %1$s · %2$d file</item>
-        <item quantity="other">you can free in %1$s · %2$d files</item>
+        <item quantity="one">you can free in %1$s · %2$,d file</item>
+        <item quantity="other">you can free in %1$s · %2$,d files</item>
     </plurals>
     <plurals name="space_move_to_bin">
-        <item quantity="one">Move %d file to Bin</item>
-        <item quantity="other">Move %d files to Bin</item>
+        <item quantity="one">Move %,d file to Bin</item>
+        <item quantity="other">Move %,d files to Bin</item>
     </plurals>
     <plurals name="space_extra_copies">
-        <item quantity="one">%d extra copy · 1 of each kept</item>
-        <item quantity="other">%d extra copies · 1 of each kept</item>
+        <item quantity="one">%,d extra copy · 1 of each kept</item>
+        <item quantity="other">%,d extra copies · 1 of each kept</item>
     </plurals>
     <plurals name="space_untouched">
-        <item quantity="one">%d file, untouched 6+ months</item>
-        <item quantity="other">%d files, untouched 6+ months</item>
+        <item quantity="one">%,d file, untouched 6+ months</item>
+        <item quantity="other">%,d files, untouched 6+ months</item>
     </plurals>
     <plurals name="space_n_installers">
-        <item quantity="one">%d app installer</item>
-        <item quantity="other">%d app installers</item>
+        <item quantity="one">%,d app installer</item>
+        <item quantity="other">%,d app installers</item>
     </plurals>
     <!-- Auto-tidy -->
     <string name="auto_tidy_title">Auto-tidy</string>
@@ -838,25 +838,25 @@
     <string name="auto_tidy_no_folders">Add a phone folder in Folders first.</string>
     <string name="auto_tidy_card_label">Auto-tidy</string>
     <plurals name="auto_tidy_card_title">
-        <item quantity="one">I tidied %d new file</item>
-        <item quantity="other">I tidied %d new files</item>
+        <item quantity="one">I tidied %,d new file</item>
+        <item quantity="other">I tidied %,d new files</item>
     </plurals>
     <plurals name="auto_tidy_group_files">
-        <item quantity="one">%d file</item>
-        <item quantity="other">%d files</item>
+        <item quantity="one">%,d file</item>
+        <item quantity="other">%,d files</item>
     </plurals>
-    <string name="auto_tidy_into">%1$s · %2$d</string>
+    <string name="auto_tidy_into">%1$s · %2$,d</string>
     <string name="auto_tidy_see">See them</string>
     <string name="auto_tidy_hide">Hide</string>
     <plurals name="auto_tidy_undone">
-        <item quantity="one">Put %d file back where it was.</item>
-        <item quantity="other">Put %d files back where they were.</item>
+        <item quantity="one">Put %,d file back where it was.</item>
+        <item quantity="other">Put %,d files back where they were.</item>
     </plurals>
     <string name="auto_tidy_gone">That tidy can\'t be undone any more.</string>
-    <string name="auto_tidy_note_in">%1$d in %2$s</string>
+    <string name="auto_tidy_note_in">%1$,d in %2$s</string>
     <plurals name="auto_tidy_tidied">
-        <item quantity="one">Tidied %d new file</item>
-        <item quantity="other">Tidied %d new files</item>
+        <item quantity="one">Tidied %,d new file</item>
+        <item quantity="other">Tidied %,d new files</item>
     </plurals>
     <string name="auto_tidy_putting_back">Putting files back…</string>
     <string name="auto_tidy_put_back">Files put back where they were</string>
@@ -884,34 +884,34 @@
     <string name="files_task_zipping">Zipping</string>
     <string name="files_task_unzipping">Unzipping</string>
     <string name="files_busy_dots">%1$s…</string>
-    <string name="files_busy_step">%1$s %2$d of %3$d</string>
+    <string name="files_busy_step">%1$s %2$,d of %3$,d</string>
     <string name="files_busy_percent">%1$s · %2$d%%</string>
-    <string name="files_work_many">%1$s %2$d files…</string>
-    <string name="chat_apply_step">%1$s %2$d of %3$d</string>
+    <string name="files_work_many">%1$s %2$,d files…</string>
+    <string name="chat_apply_step">%1$s %2$,d of %3$,d</string>
     <string name="chat_apply_named">%1$s %2$s…</string>
     <string name="chat_apply_named_percent">%1$s %2$s · %3$d%%</string>
-    <string name="chat_apply_files_percent">%1$s %2$d files · %3$d%%</string>
+    <string name="chat_apply_files_percent">%1$s %2$,d files · %3$d%%</string>
     <string name="files_done_bin_one">In bin</string>
-    <string name="files_done_bin">%1$d in bin</string>
+    <string name="files_done_bin">%1$,d in bin</string>
     <string name="files_done_moved_one">Moved</string>
-    <string name="files_done_moved">%1$d moved</string>
+    <string name="files_done_moved">%1$,d moved</string>
     <string name="files_done_renamed_one">Renamed</string>
-    <string name="files_done_renamed">%1$d renamed</string>
+    <string name="files_done_renamed">%1$,d renamed</string>
     <string name="files_done_folder_one">Folder made</string>
     <string name="files_done_folder">%1$d folder made</string>
     <string name="files_done_copied_one">Copied</string>
-    <string name="files_done_copied">%1$d copied</string>
+    <string name="files_done_copied">%1$,d copied</string>
     <string name="files_done_zipped">Zipped</string>
     <string name="files_done_unzipped">Unzipped</string>
     <string name="files_already_here">Already here</string>
-    <string name="files_copied_here">Copied %1$d here, originals kept</string>
-    <string name="files_copied_here_skipped">Copied %1$d here, originals kept, %2$d already here</string>
+    <string name="files_copied_here">Copied %1$,d here, originals kept</string>
+    <string name="files_copied_here_skipped">Copied %1$,d here, originals kept, %2$,d already here</string>
     <string name="files_cant_open">Can\'t open this folder</string>
-    <string name="files_failed">%1$d failed: %2$s</string>
+    <string name="files_failed">%1$,d failed: %2$s</string>
     <string name="files_couldnt_zip">Couldn\'t zip: %1$s</string>
     <string name="files_couldnt_unzip">Couldn\'t unzip: %1$s</string>
     <string name="files_couldnt_copy">Couldn\'t copy: %1$s</string>
-    <string name="files_not_put_back">%1$d could not be put back</string>
+    <string name="files_not_put_back">%1$,d could not be put back</string>
     <string name="files_putting_back">Putting files back…</string>
     <string name="files_undid_it">Undid it</string>
     <string name="files_work_done">Done</string>

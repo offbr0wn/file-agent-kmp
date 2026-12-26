@@ -169,7 +169,12 @@ class CloudBackup internal constructor(
             prefs.edit().putBoolean(ON, true).apply()
             // Restoring is free, but a free account only gets its old copy back: show it as paused, not On.
             if (info != null) setPaused(!info.optBoolean("can_upload", true))
-            _state.update { it.copy(on = true, note = if (n == 0) "Up to date." else "Restored $n files.", noteGood = true) }
+            val note = when (n) {
+                0 -> "Up to date."
+                1 -> "Restored 1 file."
+                else -> "Restored ${"%,d".format(n)} files."
+            }
+            _state.update { it.copy(on = true, note = note, noteGood = true) }
             n
         } catch (e: CancellationException) {
             throw e

@@ -8,7 +8,7 @@ import dev.fileagent.app.R
  * progress line and the ViewModel (through [ChatText]) for the "working" notification.
  */
 interface ChatText {
-    /** The notification line while [task] runs on [count] files ("Moving 12 files…"). */
+    /** The notification line while [task] runs on [count] files ("Moving 12 files…", or "Moving…" for one). */
     fun working(task: ApplyTask, count: Int): String
 
     /** The progress line: "Moving 3 of 10", "Zipping Photos…", "Copying 4 files · 40%". */
@@ -19,7 +19,8 @@ interface ChatText {
 }
 
 class ResourceChatText(private val res: Resources) : ChatText {
-    override fun working(task: ApplyTask, count: Int): String = res.getString(R.string.files_work_many, verb(task), count)
+    override fun working(task: ApplyTask, count: Int): String =
+        if (count > 1) res.getString(R.string.files_work_many, verb(task), count) else res.getString(R.string.files_busy_dots, verb(task))
 
     override fun progress(p: ApplyProgress): String {
         val verb = verb(p.task)

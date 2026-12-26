@@ -364,9 +364,9 @@ class ChatViewModel(
             val gone = result.batch.done.mapNotNull { (it as? PlannedAction.Move)?.from }.toSet()
             val freed = if (SpaceItem.isSpacePlan(plan)) chosen.mapNotNull { SpaceItem.of(it) }.filter { it.path in gone }.sumOf { it.size } else 0L
             val msg = buildString {
-                append(if (moved > 0 || binned == 0) "${if (renaming) "Renamed" else "Moved"} $moved" else "")
-                if (binned > 0) append(if (isEmpty()) "$binned in bin" else ", $binned in bin")
-                if (result.failures.isNotEmpty()) append(", ${result.failures.size} failed: $why")
+                append(if (moved > 0 || binned == 0) "${if (renaming) "Renamed" else "Moved"} ${grouped(moved)}" else "")
+                if (binned > 0) append(if (isEmpty()) "${grouped(binned)} in bin" else ", ${grouped(binned)} in bin")
+                if (result.failures.isNotEmpty()) append(", ${grouped(result.failures.size)} failed: $why")
                 if (freed > 0) insert(0, "Freed ${spaceSize(freed)}, ")
             }
             session.planDone(ChatStatus.Applied, msg, result.batch.appliedAtMillis.takeIf { result.batch.changesFiles })
@@ -429,11 +429,11 @@ class ChatViewModel(
             val stopped = result.failures.any { it.second == "Stopped" }
             val why = result.failures.firstOrNull { it.second != "Stopped" }?.second?.take(90)
             val msg = buildString {
-                if (zipped > 0) append("Zipped $zipped")
-                if (unzipped > 0) append(if (isEmpty()) "Unzipped $unzipped" else ", unzipped $unzipped")
-                if (copied > 0) append(if (isEmpty()) "Copied $copied, originals kept" else ", copied $copied")
-                if (result.skipped > 0) append(if (isEmpty()) "${result.skipped} already there" else ", ${result.skipped} already there")
-                if (moved > 0) append(if (isEmpty()) "Moved $moved" else ", moved $moved")
+                if (zipped > 0) append("Zipped ${grouped(zipped)}")
+                if (unzipped > 0) append(if (isEmpty()) "Unzipped ${grouped(unzipped)}" else ", unzipped ${grouped(unzipped)}")
+                if (copied > 0) append(if (isEmpty()) "Copied ${grouped(copied)}, originals kept" else ", copied ${grouped(copied)}")
+                if (result.skipped > 0) append(if (isEmpty()) "${grouped(result.skipped)} already there" else ", ${grouped(result.skipped)} already there")
+                if (moved > 0) append(if (isEmpty()) "Moved ${grouped(moved)}" else ", moved ${grouped(moved)}")
                 if (stopped) append(if (isEmpty()) "Stopped, nothing made" else ", then stopped")
                 val failed = result.failures.count { it.second != "Stopped" }
                 val doing = when {
@@ -441,7 +441,7 @@ class ChatViewModel(
                     unzips > 0 -> "unzip"
                     else -> "copy"
                 }
-                if (failed > 0) append(if (isEmpty()) "Couldn't $doing: $why" else ", $failed failed: $why")
+                if (failed > 0) append(if (isEmpty()) "Couldn't $doing: $why" else ", ${grouped(failed)} failed: $why")
             }
             val made = result.batch.done.filterIsInstance<PlannedAction.Zip>().map { it.to }
             session.planDone(ChatStatus.Applied, msg, result.batch.appliedAtMillis.takeIf { result.batch.changesFiles }, made)
@@ -619,3 +619,6 @@ class ChatViewModel(
         }
     }
 }
+
+/** "1,780" */
+private fun grouped(count: Int): String = "%,d".format(count)

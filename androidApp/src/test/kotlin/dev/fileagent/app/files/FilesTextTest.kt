@@ -27,6 +27,7 @@ class FilesTextTest {
     @Test
     fun notesAndErrors() {
         assertEquals("3 in bin", t.note(FilesNote.Done(FilesTask.Bin, 3, 3)))
+        assertEquals("1,780 in bin", t.note(FilesNote.Done(FilesTask.Bin, 1780, 1780)))
         assertEquals("Folder made", t.note(FilesNote.Done(FilesTask.NewFolder, 1, 1)))
         assertEquals("Already here", t.note(FilesNote.Copied(0, 2)))
         assertEquals("Copied 2 here, originals kept, 1 already here", t.note(FilesNote.Copied(2, 1)))
