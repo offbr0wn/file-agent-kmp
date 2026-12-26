@@ -30,7 +30,7 @@ class SmallAiPaths(private val ai: LlmClient, private val folder: String?) : Llm
     }
 
     private fun right(input: JsonObject): JsonObject {
-        val inside = JsonObject(input.mapValues { (name, value) -> if (name in PATHS) fix(value) else value })
+        val inside = JsonObject(input.mapValues { (name, value) -> fix(name, value) })
         val file = inside.text("from")?.trimEnd('/')?.substringAfterLast('/') ?: return inside
         val to = inside.text("to")?.trimEnd('/') ?: return inside
         val losesItsEnding = ENDING.containsMatchIn(file) && '.' !in to.substringAfterLast('/')
@@ -38,6 +38,14 @@ class SmallAiPaths(private val ai: LlmClient, private val folder: String?) : Llm
     }
 
     private fun JsonObject.text(name: String) = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    private fun fix(name: String, value: JsonElement): JsonElement = when {
+        name !in PATHS || folder == null -> value
+        // Several paths in one text, split where the tools split it.
+        name == LIST && value is JsonPrimitive && value.isString ->
+            JsonPrimitive(value.content.split(',', '\n').filter { it.isNotBlank() }.joinToString("\n") { fix(it) })
+        else -> fix(value)
+    }
 
     private fun fix(value: JsonElement): JsonElement = when {
         value is JsonArray -> JsonArray(value.map(::fix))
@@ -59,8 +67,10 @@ class SmallAiPaths(private val ai: LlmClient, private val folder: String?) : Llm
     }
 
     private companion object {
+        const val LIST = "paths"
+
         /** What the tools call a file or folder. */
-        val PATHS = setOf("path", "paths", "from", "to", "folder", "to_folder")
+        val PATHS = setOf("path", LIST, "from", "to", "folder", "to_folder")
 
         /** ".pdf" or ".mp4", but not the ".2024" of a folder called Photos.2024. */
         val ENDING = Regex("""\.(?=\w*[A-Za-z])\w{1,5}$""")

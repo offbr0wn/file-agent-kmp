@@ -65,4 +65,13 @@ class SmallAiPathsTest {
             turn(asked).toolCalls.single().input["paths"],
         )
     }
+
+    /** Some tools take several paths as one text. Only the first used to be put inside the folder. */
+    @Test
+    fun everyPathInAListWrittenAsTextIsFixed() {
+        assertEquals("Downloads/a.jpg\nDownloads/Trips/b.jpg", fixed("paths" to "a.jpg\nDownloads/Trips/b.jpg")["paths"])
+        assertEquals("Downloads/a.jpg\nDownloads/b.jpg", fixed("paths" to "a.jpg, b.jpg")["paths"])
+        assertEquals("a.jpg\nb.jpg", fixed("paths" to "a.jpg\nb.jpg", folder = null)["paths"])
+        assertEquals("one path may have a comma", "Downloads/Hi, there.jpg", fixed("path" to "Hi, there.jpg")["path"])
+    }
 }
