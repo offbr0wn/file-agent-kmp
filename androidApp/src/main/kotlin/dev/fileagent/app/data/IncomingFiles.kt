@@ -99,11 +99,15 @@ interface IncomingFiles {
         ): Boolean = when (scheme) {
             "file" -> path != null &&
                 runCatching { canonical(path).startsWith(canonical(storageRoot).trimEnd('/') + "/") }.getOrDefault(false)
-            "content" -> when {
-                authority.isNullOrBlank() -> false
-                authority == ownPackage || authority.startsWith("$ownPackage.") ->
-                    path.orEmpty().trimStart('/').substringBefore('/') == OWN_SHARED_ROOT
-                else -> true
+            "content" -> {
+                // Android drops a user number in front ("0@name"), so the name after it is the one that counts.
+                val provider = authority.orEmpty().substringAfterLast('@')
+                when {
+                    provider.isBlank() -> false
+                    provider == ownPackage || provider.startsWith("$ownPackage.") ->
+                        path.orEmpty().trimStart('/').substringBefore('/') == OWN_SHARED_ROOT
+                    else -> true
+                }
             }
             else -> false
         }
