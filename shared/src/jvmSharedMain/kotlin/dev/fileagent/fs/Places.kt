@@ -301,22 +301,63 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
         }
     }
 
+    /**
+     * Copies everything first and only then removes the originals, so a NAS that fills up or goes
+     * away halfway leaves the original whole and no half-made copy in the way of another try.
+     */
     private fun crossMove(src: RootBackend, from: String, dst: RootBackend, to: String) {
-        val entry = src.info(from) ?: throw IOException("Missing $from")
+        if (src.info(from) == null) throw IOException("Missing $from")
         if (dst.exists(to)) throw IOException("Already exists: $to")
-        if (entry.isDir) {
-            dst.mkdirs(to)
-            src.list(from).forEach { child -> crossMove(src, child.path, dst, join(to, child.name)) }
-            src.delete(from)
-        } else {
+        val copy = CrossCopy(src, dst)
+        try {
+            copy.run(from, to)
+        } catch (e: Throwable) {
+            copy.takeBack()
+            throw e
+        }
+        copy.removeOriginals()
+    }
+
+    /** One copy from [src] to [dst] that remembers what it read and made, so nothing else is ever deleted. */
+    private class CrossCopy(private val src: RootBackend, private val dst: RootBackend) {
+        private val files = mutableListOf<String>()
+        private val folders = mutableListOf<String>()
+        private val madeFiles = mutableListOf<String>()
+        private val madeFolders = mutableListOf<String>()
+
+        fun run(from: String, to: String) {
+            val entry = src.info(from) ?: throw IOException("Missing $from")
+            if (entry.isDir) {
+                dst.mkdirs(to)
+                madeFolders += to
+                folders += from
+                src.list(from).forEach { run(it.path, join(to, it.name)) }
+                return
+            }
             val parent = parentOf(to)
             if (parent.isNotEmpty()) dst.mkdirs(parent)
-            src.openIn(from).use { input -> dst.openOut(to).use { output -> input.copyTo(output, 256 * 1024) } }
+            src.openIn(from).use { input ->
+                dst.openOut(to).use { output ->
+                    madeFiles += to
+                    input.copyTo(output, 256 * 1024)
+                }
+            }
             val copied = dst.info(to)?.sizeBytes
             if (copied != entry.sizeBytes) {
                 throw IOException("Copy check failed for $from ($copied of ${entry.sizeBytes} bytes). Original kept.")
             }
-            src.delete(from)
+            files += from
+        }
+
+        fun takeBack() {
+            madeFiles.forEach { runCatching { dst.delete(it) } }
+            madeFolders.asReversed().forEach { runCatching { dst.removeEmptyFolder(it) } }
+        }
+
+        /** A folder that got something new while it was being copied (a photo just taken) stays, with that in it. */
+        fun removeOriginals() {
+            files.forEach { src.delete(it) }
+            folders.asReversed().forEach { if (src.list(it).isEmpty() && src.hiddenIn(it).isEmpty()) src.delete(it) }
         }
     }
 }

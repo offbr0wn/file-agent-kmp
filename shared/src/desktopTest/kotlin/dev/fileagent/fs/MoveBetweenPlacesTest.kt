@@ -126,8 +126,51 @@ class MoveBetweenPlacesTest {
         assertTrue(File(top, "Nas/Trip/a.jpg").isFile)
     }
 
-    /** A place that isn't on this computer's own disk. */
+    @Test
+    fun aFolderStaysWholeWhenTheNasStopsHalfway() {
+        listOf("Trip/a.jpg", "Trip/Day 2/b.jpg", "Trip/c.jpg").forEach(::put)
+        val nas = NasLike(File(top, "Nas").apply { mkdirs() })
+        val places = PlacesFileSystem(mapOf("Downloads" to AndroidFileSystem(downloads), "NAS" to nas))
+
+        nas.whileWriting = { path -> if (path.endsWith("b.jpg")) throw IOException("NAS is full") }
+        assertFailsWith<IOException> { places.move("Downloads/Trip", "NAS/Trip") }
+        listOf("a.jpg", "Day 2/b.jpg", "c.jpg").forEach { assertEquals("Trip/$it", File(downloads, "Trip/$it").readText()) }
+        assertFalse(File(top, "Nas/Trip").exists())
+
+        // Nothing half-made is in the way, so trying again works.
+        nas.whileWriting = {}
+        places.move("Downloads/Trip", "NAS/Trip")
+        assertFalse(File(downloads, "Trip").exists())
+        assertEquals("Trip/Day 2/b.jpg", File(top, "Nas/Trip/Day 2/b.jpg").readText())
+    }
+
+    @Test
+    fun aHalfWrittenFileIsNotLeftOnTheNas() {
+        put("film.mp4")
+        val nas = NasLike(File(top, "Nas").apply { mkdirs() })
+        val places = PlacesFileSystem(mapOf("Downloads" to AndroidFileSystem(downloads), "NAS" to nas))
+
+        nas.whileWriting = { throw IOException("NAS went away") }
+        assertFailsWith<IOException> { places.move("Downloads/film.mp4", "NAS/film.mp4") }
+        assertTrue(File(downloads, "film.mp4").isFile)
+        assertFalse(File(top, "Nas/film.mp4").exists())
+    }
+
+    @Test
+    fun aPhotoTakenWhileItsFolderMovesToTheNasIsKept() {
+        listOf("Camera/a.jpg", "Camera/b.jpg").forEach(::put)
+        val nas = NasLike(File(top, "Nas").apply { mkdirs() })
+        val places = PlacesFileSystem(mapOf("Downloads" to AndroidFileSystem(downloads), "NAS" to nas))
+
+        nas.whileWriting = { put("Camera/new.jpg") }
+        places.move("Downloads/Camera", "NAS/Camera")
+        assertEquals(listOf("new.jpg"), File(downloads, "Camera").list()!!.toList())
+        assertEquals(listOf("a.jpg", "b.jpg"), File(top, "Nas/Camera").list()!!.sorted())
+    }
+
+    /** A place that isn't on this computer's own disk. [whileWriting] runs once a new file is started. */
     private class NasLike(root: File) : RootBackend {
+        var whileWriting: (String) -> Unit = {}
         private val disk = AndroidFileSystem(root, emptySet())
         override val root = "nas"
         override fun list(path: String) = disk.list(path)
@@ -137,7 +180,14 @@ class MoveBetweenPlacesTest {
         override fun move(from: String, to: String) = disk.move(from, to)
         override fun removeEmptyFolder(path: String) = disk.removeEmptyFolder(path)
         override fun openIn(path: String): InputStream = disk.openIn(path)
-        override fun openOut(path: String): OutputStream = disk.openOut(path)
+        override fun openOut(path: String): OutputStream = disk.openOut(path).also { out ->
+            runCatching { whileWriting(path) }.onFailure { e ->
+                return object : OutputStream() {
+                    override fun write(b: Int) = throw e
+                    override fun close() = out.close()
+                }
+            }
+        }
         override fun delete(path: String) = disk.delete(path)
     }
 
