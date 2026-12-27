@@ -262,7 +262,11 @@ private fun BinGroupCard(g: BinGroup, s: BinState, bin: BinUi, localFileFor: (St
         }
         g.items.forEachIndexed { i, item ->
             BinFileRow(item, item.placePath in s.picked, localFileFor, canLook = !s.busy) { bin.onIntent(BinIntent.Toggle(item)) }
-            if (i < g.items.lastIndex) ListDivider()
+            if (i < g.items.lastIndex) {
+                // The line starts after the icon, so the strip before it takes the rows' own colour: no gap between two picked rows.
+                val bothPicked = item.placePath in s.picked && g.items[i + 1].placePath in s.picked
+                Box(Modifier.background(if (bothPicked) c.brandLighter else c.card)) { ListDivider() }
+            }
         }
     }
 }
