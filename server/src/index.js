@@ -349,8 +349,10 @@ async function applyStripeEvent(event, env) {
       }
     }
   } else if (event.type === "customer.subscription.deleted") {
-    const acc = await byCustomer(o.customer);
-    if (acc) await db.prepare("UPDATE accounts SET plan = 'free', monthly_left = 0, plan_until = ? WHERE id = ?").bind(now(), acc.id).run();
+    // Only the subscription Plus runs on now. An older one that ends after a new one was bought changes nothing.
+    await db.prepare(
+      "UPDATE accounts SET plan = 'free', monthly_left = 0, plan_until = ? WHERE stripe_customer = ? AND (stripe_subscription IS NULL OR stripe_subscription = coalesce(?, stripe_subscription))",
+    ).bind(now(), o.customer || null, o.id || null).run();
   }
 }
 
@@ -385,6 +387,9 @@ async function stripePay(req, acc, env) {
   const customer = await stripeCustomer(acc, env);
   if (b.product === "plus") {
     if (acc.plan === "plus" && acc.plan_until > now()) return fail(409, "invalid_request_error", "You already have Plus.");
+    // Plus ran out, but its subscription may still be there with a renewal that failed, and Stripe keeps
+    // trying it. Stop it first, or both would charge.
+    await stopStripePlus(acc, env);
     // Starts the subscription unpaid; paying the first invoice in the sheet makes it active.
     const sub = await stripeApi(env, "POST", "subscriptions", {
       customer,
@@ -926,8 +931,8 @@ async function backupDelete(acc, env, name) {
 }
 
 /**
- * Stops a Stripe Plus subscription, so deleting the account also stops the payments.
- * Throws if Stripe can't be reached, so nothing is deleted while it would still charge.
+ * Stops a Stripe Plus subscription, so deleting the account or buying Plus again also stops its payments.
+ * Throws if Stripe can't be reached, so nothing goes on while it would still charge.
  */
 async function stopStripePlus(acc, env) {
   if (!acc.stripe_subscription || !env.STRIPE_SECRET_KEY) return;
