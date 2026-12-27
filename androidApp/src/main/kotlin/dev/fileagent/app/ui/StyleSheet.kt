@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -139,6 +140,7 @@ private fun StyleOption(style: AppStyle, on: Boolean, modifier: Modifier, onClic
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             RadioButton(selected = on, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = c.primary, unselectedColor = c.textSoft))
+            Spacer(Modifier.width(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(style.label), style = SuiType.label, color = c.text)
