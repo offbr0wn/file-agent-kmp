@@ -189,9 +189,14 @@ internal sealed interface Incoming {
     data class Share(val uris: List<String>) : Incoming
 }
 
-/** Reads an "Open with" (VIEW) or "Share" (SEND, SEND_MULTIPLE) intent. Null for anything else, like the launcher. */
+/**
+ * Reads an "Open with" (VIEW) or "Share" (SEND, SEND_MULTIPLE) intent. Null for anything else, like the launcher.
+ * Coming back from the recent apps list hands over the old intent again: that file was already dealt with,
+ * and the other app no longer lends it.
+ */
 internal fun incomingFrom(intent: Intent?): Incoming? {
     intent ?: return null
+    if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
     fun ok(u: Uri?) = u != null && (u.scheme == "content" || u.scheme == "file")
     return when (intent.action) {
         Intent.ACTION_VIEW -> intent.data?.takeIf(::ok)?.let { Incoming.View(it.toString()) }

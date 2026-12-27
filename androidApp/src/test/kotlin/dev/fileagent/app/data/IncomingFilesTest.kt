@@ -86,4 +86,13 @@ class IncomingFilesTest {
         assertFalse(IncomingFiles.mayRead("content", null, "/a", own, storage))
         assertFalse(IncomingFiles.mayRead("http", "example.com", "/a", own, storage))
     }
+
+    @Test fun aUserNumberInFrontDoesNotHideTheAppsOwnProvider() {
+        val storage = "/storage/emulated/0"
+        // Android reads "0@name" as "name", for the phone's first user.
+        assertFalse(IncomingFiles.mayRead("content", "0@$own.files", "/app/chats/1.json", own, storage))
+        assertFalse(IncomingFiles.mayRead("content", "0@", "/app/chats/1.json", own, storage))
+        assertTrue(IncomingFiles.mayRead("content", "0@$own.files", "/storage/Download/a.pdf", own, storage))
+        assertTrue(IncomingFiles.mayRead("content", "10@media", "/external/images/media/1", own, storage))
+    }
 }
