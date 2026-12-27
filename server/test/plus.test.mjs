@@ -101,3 +101,24 @@ for (const [status, left] of [[401, 10], [402, 10], [400, 9]]) {
     assert.equal((await (await call(env, "/v1/account")).json()).pack_left, left);
   });
 }
+
+test("an older subscription ending doesn't switch off the Plus bought after it", async () => {
+  const env = await setUp({ stripe_customer: "cus", stripe_subscription: "sub_new", plan: "plus", plan_until: now() + 20 * DAY, monthly_left: 900 });
+  await stripeEvent(env, "customer.subscription.deleted", { id: "sub_old", customer: "cus" });
+  assert.equal(await plan(env), "plus");
+  await stripeEvent(env, "customer.subscription.deleted", { id: "sub_new", customer: "cus" });
+  assert.equal(await plan(env), "free");
+});
+
+test("buying Plus again first stops a subscription whose renewal failed", async (t) => {
+  const env = await setUp({ stripe_customer: "cus", stripe_subscription: "sub_old", plan: "plus", plan_until: now() - DAY });
+  Object.assign(env, { STRIPE_SECRET_KEY: "sk", STRIPE_PUBLISHABLE_KEY: "pk", PLAN_PRICE: "price" });
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls.push(`${init.method} ${new URL(url).pathname}`);
+    return Response.json({ id: "sub_new", latest_invoice: { confirmation_secret: { client_secret: "cs" } } });
+  });
+  const res = await call(env, "/v1/stripe/pay", { method: "POST", body: JSON.stringify({ product: "plus" }) });
+  assert.equal(res.status, 200);
+  assert.deepEqual(calls, ["DELETE /v1/subscriptions/sub_old", "POST /v1/subscriptions"]);
+});
