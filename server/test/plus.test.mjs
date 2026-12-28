@@ -122,3 +122,26 @@ test("buying Plus again first stops a subscription whose renewal failed", async 
   assert.equal(res.status, 200);
   assert.deepEqual(calls, ["DELETE /v1/subscriptions/sub_old", "POST /v1/subscriptions"]);
 });
+
+for (const [refunded, left] of [["sub_old", "plus"], ["sub_new", "free"], [null, "free"]]) {
+  test(`refunding the payment of ${refunded || "an unknown subscription"} leaves the account on ${left}`, async (t) => {
+    const env = await setUp({ stripe_customer: "cus", stripe_subscription: "sub_new", plan: "plus", plan_until: now() + 20 * DAY, monthly_left: 900 });
+    env.STRIPE_SECRET_KEY = "sk";
+    const stopped = [];
+    t.mock.method(globalThis, "fetch", async (url, init) => {
+      const { pathname, searchParams } = new URL(url);
+      if (init.method === "DELETE") stopped.push(pathname.split("/").pop());
+      if (pathname.endsWith("/payment_intents/pi")) return Response.json({ id: "pi", customer: "cus", description: "Subscription creation", amount: 499 });
+      if (pathname.endsWith("/prices/undefined")) return Response.json({ unit_amount: 299 });
+      if (pathname.endsWith("/invoice_payments")) {
+        assert.equal(searchParams.get("payment[payment_intent]"), "pi");
+        return refunded ? Response.json({ data: [{ invoice: "in" }] }) : Response.json({ error: { message: "no" } }, { status: 400 });
+      }
+      if (pathname.endsWith("/invoices/in")) return Response.json({ parent: { subscription_details: { subscription: refunded } } });
+      return Response.json({});
+    });
+    await stripeEvent(env, "charge.refunded", { refunded: true, payment_intent: "pi", customer: "cus" });
+    assert.equal(await plan(env), left);
+    assert.deepEqual(stopped, [refunded || "sub_new"]);
+  });
+}

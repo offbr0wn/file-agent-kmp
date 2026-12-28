@@ -344,6 +344,12 @@ async function applyStripeEvent(event, env) {
         await db.prepare("UPDATE accounts SET pack_left = max(0, pack_left - ?) WHERE id = ?").bind(packMsgs, acc.id).run();
       } else if (isPlan) {
         const row = await db.prepare("SELECT stripe_subscription FROM accounts WHERE id = ?").bind(acc.id).first();
+        const refunded = await subscriptionPaidBy(env, pi);
+        if (refunded && row?.stripe_subscription && refunded !== row.stripe_subscription) {
+          // An older Plus, bought again since: stop that one, and leave the one running now.
+          await stripeApi(env, "DELETE", `subscriptions/${refunded}`).catch(() => {});
+          return;
+        }
         await db.prepare("UPDATE accounts SET plan = 'free', monthly_left = 0, plan_until = ? WHERE id = ?").bind(now(), acc.id).run();
         if (row?.stripe_subscription) await stripeApi(env, "DELETE", `subscriptions/${row.stripe_subscription}`).catch(() => {});
       }
@@ -353,6 +359,20 @@ async function applyStripeEvent(event, env) {
     await db.prepare(
       "UPDATE accounts SET plan = 'free', monthly_left = 0, plan_until = ? WHERE stripe_customer = ? AND (stripe_subscription IS NULL OR stripe_subscription = coalesce(?, stripe_subscription))",
     ).bind(now(), o.customer || null, o.id || null).run();
+  }
+}
+
+/** The subscription a payment was for, or null when Stripe doesn't say. */
+async function subscriptionPaidBy(env, pi) {
+  try {
+    const q = new URLSearchParams({ "payment[type]": "payment_intent", "payment[payment_intent]": pi.id, limit: "1" });
+    const invoice = pi.invoice || (await stripeApi(env, "GET", `invoice_payments?${q}`)).data?.[0]?.invoice;
+    if (!invoice) return null;
+    const i = await stripeApi(env, "GET", `invoices/${invoice}`);
+    return i.parent?.subscription_details?.subscription || i.subscription || null;
+  } catch (e) {
+    console.error("refund: no subscription found", e.message);
+    return null;
   }
 }
 
