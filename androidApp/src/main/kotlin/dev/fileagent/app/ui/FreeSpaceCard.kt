@@ -354,7 +354,7 @@ private fun KeepRow(path: String, size: Long, canLook: Boolean, onLook: () -> Un
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(path.substringAfterLast('/'), style = SuiType.bodySm, color = c.textSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(path.substringAfterLast('/'), style = SuiType.sub, color = c.textSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             SizeAndMeta(size, stringResource(R.string.space_kept))
         }
         LookButton(path.substringAfterLast('/'), onLook, tile = c.card, enabled = canLook)
@@ -378,7 +378,7 @@ private fun FileLine(
         RoundTick(on)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, style = SuiType.bodySm, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, style = SuiType.sub, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             SizeAndMeta(size, meta)
         }
         LookButton(name, onLook, tile = c.card, enabled = canLook)
@@ -390,7 +390,7 @@ private fun FileLine(
 private fun SizeAndMeta(size: Long, meta: String) {
     Text(
         if (meta.isEmpty()) spaceSize(size) else stringResource(R.string.space_size_and, spaceSize(size), meta),
-        style = SuiType.sub,
+        style = SuiType.bodySm,
         color = LocalSui.current.textSoft,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
