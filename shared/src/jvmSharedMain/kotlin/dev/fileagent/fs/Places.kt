@@ -2,6 +2,7 @@ package dev.fileagent.fs
 
 import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.msfscc.FileAttributes
+import com.hierynomus.msfscc.fileinformation.FileIdBothDirectoryInformation
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2CreateOptions
 import com.hierynomus.mssmb2.SMB2ShareAccess
@@ -18,8 +19,10 @@ import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.charset.Charset
 import java.util.EnumSet
 import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
@@ -228,7 +231,28 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
         }
     }
 
-    override fun unzip(from: String, toDir: String, onBytes: (Long) -> Unit): Int {
+    override fun unzip(from: String, toDir: String, onBytes: (Long) -> Unit): Int = try {
+        unzip(from, toDir, Charsets.UTF_8, onBytes)
+    } catch (e: OldZipNames) {
+        // Older Windows tools write names in the DOS letters, and an "é" there isn't valid UTF-8.
+        unzip(from, toDir, dosLetters, onBytes)
+    }
+
+    /** Names in a zip that aren't in the letters it was read with. */
+    private class OldZipNames(cause: Exception) : IOException("This zip has names that can't be read", cause)
+
+    private val dosLetters: Charset by lazy { runCatching { Charset.forName("IBM437") }.getOrDefault(Charsets.ISO_8859_1) }
+
+    private fun ZipInputStream.next(): ZipEntry? = try {
+        nextEntry
+    } catch (e: IllegalArgumentException) {
+        throw OldZipNames(e)
+    } catch (e: ZipException) {
+        // Newer Java and Android say the same thing this way.
+        if ("bad entry name" in e.message.orEmpty()) throw OldZipNames(e) else throw e
+    }
+
+    private fun unzip(from: String, toDir: String, letters: Charset, onBytes: (Long) -> Unit): Int {
         val (toName, toRest) = split(toDir)
         val dst = backend(toName)
         if (toRest.isEmpty()) throw SecurityException("Cannot unzip over a whole place")
@@ -238,10 +262,10 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
         val buffer = ByteArray(256 * 1024)
         dst.mkdirs(toRest)
         try {
-            ZipInputStream(BufferedInputStream(counter, 256 * 1024)).use { zip ->
+            ZipInputStream(BufferedInputStream(counter, 256 * 1024), letters).use { zip ->
                 val made = mutableSetOf<String>()
                 while (true) {
-                    val entry = zip.nextEntry ?: break
+                    val entry = zip.next() ?: break
                     val rel = safeEntryPath(entry.name) ?: continue
                     if (entry.isDirectory) {
                         dst.mkdirs(join(toRest, rel))
@@ -262,7 +286,7 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
                     files++
                 }
             }
-        } catch (e: java.util.zip.ZipException) {
+        } catch (e: ZipException) {
             runCatching { dst.delete(toRest) }
             val msg = e.message.orEmpty()
             throw IOException(
@@ -423,6 +447,18 @@ object Smb {
     }
 }
 
+/** One line of a NAS folder. A file's date is when its contents last changed: a NAS's "change time" also moves on a rename. */
+internal fun nasEntry(base: String, f: FileIdBothDirectoryInformation): FileEntry {
+    val isDir = (f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
+    return FileEntry(
+        path = join(base, f.fileName),
+        name = f.fileName,
+        isDir = isDir,
+        sizeBytes = if (isDir) 0 else f.endOfFile,
+        modifiedMillis = f.lastWriteTime.toEpochMillis(),
+    )
+}
+
 /** A folder on an SMB share (e.g. a UGREEN or Synology NAS). */
 class SmbFileSystem(
     private val host: String,
@@ -474,16 +510,7 @@ class SmbFileSystem(
         val base = path.trim('/')
         return share().list(p(path))
             .filter { it.fileName != "." && it.fileName != ".." && !it.fileName.startsWith(".") }
-            .map { f ->
-                val isDir = (f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
-                FileEntry(
-                    path = join(base, f.fileName),
-                    name = f.fileName,
-                    isDir = isDir,
-                    sizeBytes = if (isDir) 0 else f.endOfFile,
-                    modifiedMillis = f.changeTime.toEpochMillis(),
-                )
-            }
+            .map { nasEntry(base, it) }
     }
 
     override fun hiddenIn(path: String): List<String> = share().list(p(path)).map { it.fileName }
@@ -499,7 +526,7 @@ class SmbFileSystem(
             name = path.trim('/').substringAfterLast('/'),
             isDir = isDir,
             sizeBytes = if (isDir) 0 else fi.standardInformation.endOfFile,
-            modifiedMillis = fi.basicInformation.changeTime.toEpochMillis(),
+            modifiedMillis = fi.basicInformation.lastWriteTime.toEpochMillis(),
         )
     }
 
