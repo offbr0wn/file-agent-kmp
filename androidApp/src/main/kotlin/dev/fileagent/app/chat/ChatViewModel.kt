@@ -107,10 +107,10 @@ class ChatViewModel(
         when (intent) {
             is ChatIntent.Send -> send(intent.text, intent.images)
             is ChatIntent.Choose -> choose(intent.text)
-            ChatIntent.NewChat -> session.newChat()
+            ChatIntent.NewChat -> leaveChat { session.newChat() }
             ChatIntent.Retry -> current.items.lastOrNull { it.kind == ChatKind.User }?.let { send(it.text, emptyList()) }
-            is ChatIntent.OpenChat -> session.openChat(intent.id)
-            is ChatIntent.DeleteChat -> session.deleteChat(intent.id)
+            is ChatIntent.OpenChat -> leaveChat { session.openChat(intent.id) }
+            is ChatIntent.DeleteChat -> if (intent.id == current.chatId) leaveChat { session.deleteChat(intent.id) } else session.deleteChat(intent.id)
             is ChatIntent.RenameChat -> session.renameChat(intent.title)
             ChatIntent.QuickSort -> quickSort()
             ChatIntent.LoadHomeStats -> loadHomeStats()
@@ -131,7 +131,7 @@ class ChatViewModel(
                 copy(selected = if (allOn) selected - intent.indices.toSet() else selected + intent.indices)
             }
             ChatIntent.ApplyPlan -> applyPlan()
-            ChatIntent.DiscardPlan -> session.planDone(ChatStatus.Discarded, "Discarded")
+            ChatIntent.DiscardPlan -> if (!current.working) session.planDone(ChatStatus.Discarded, "Discarded")
             ChatIntent.StopApply -> stopRequested = true
             ChatIntent.UndoLast -> undoLast()
             is ChatIntent.UndoChange -> if (undoHistory.last?.appliedAtMillis == intent.appliedAtMillis) undoLast()
@@ -161,8 +161,19 @@ class ChatViewModel(
     /** For file tiles: the real file on the phone, if the path is a phone path. */
     fun localFileFor(placePath: String) = files.localFileFor(placePath)
 
+    /** Counts the chats left, so a check started in one doesn't show its result in the next. */
+    @Volatile private var chatsLeft = 0
+
+    /** Opens another chat with [go], unless this one still has the AI or a plan at work. */
+    private fun leaveChat(go: () -> Unit) {
+        if (current.working) return
+        chatsLeft++
+        setState { copy(spaceCheck = null) }
+        go()
+    }
+
     private fun send(text: String, images: List<android.net.Uri>) {
-        if ((text.isBlank() && images.isEmpty()) || current.busy || current.sharedLoading || current.sharedAsk != null) return
+        if ((text.isBlank() && images.isEmpty()) || current.working || current.sharedLoading || current.sharedAsk != null) return
         val h = account.hosted.value
         if (current.provider == Provider.Hosted && h.signedUp && h.left <= 0) {
             // Out of File Agent AI messages: check once more (maybe just paid), else show how to get more.
@@ -194,7 +205,7 @@ class ChatViewModel(
     /** Files from another app: a fresh chat, with them waiting in the message box. */
     private fun shareIn(uris: List<String>) {
         if (uris.isEmpty()) return
-        session.newChat()
+        leaveChat { session.newChat() }
         setState {
             copy(
                 showFiles = false,
@@ -266,6 +277,8 @@ class ChatViewModel(
 
     private fun quickSort(path: String? = current.chatPlaces.firstOrNull()) {
         val place = path ?: return
+        if (current.working) return
+        val chat = chatsLeft
         viewModelScope.launch {
             val plan = withContext(io) { files.quickSortPlan(place) } ?: return@launch
             val name = place.substringAfterLast('/')
@@ -274,31 +287,38 @@ class ChatViewModel(
             } else {
                 withContext(io) { files.tidyCheck(place) }?.let { tidyReply(name, it) }
             }
+            // The user went to another chat, or started something else, while the folder was read.
+            if (chat != chatsLeft || current.working) return@launch
             session.showQuickPlan("Quick sort $name", plan.copy(summary = "Sorted by type, no AI"), tidy)
         }
     }
 
     private fun freeUpSpace(kinds: Set<SpaceKind>) {
         val place = current.chatPlaces.firstOrNull() ?: return
-        if (kinds.isEmpty() || current.busy || current.spaceCheck != null || current.applying != null) return
+        if (kinds.isEmpty() || current.working || current.spaceCheck != null) return
+        val chat = chatsLeft
         setState { copy(spaceCheck = SpaceCheck(place, kinds)) }
         viewModelScope.launch {
             val found = withContext(io) {
                 files.freeSpace(place, kinds) { p ->
-                    setState { if (spaceCheck?.place == place) copy(spaceCheck = spaceCheck.copy(progress = p)) else this }
+                    setState { if (chat == chatsLeft && spaceCheck != null) copy(spaceCheck = spaceCheck.copy(progress = p)) else this }
                 }
             }
-            setState { if (spaceCheck?.place == place) copy(spaceCheck = spaceCheck.copy(done = true)) else this }
+            val loose = if (found?.isEmpty == true) withContext(io) { files.homeStats(place) }?.toSort ?: 0 else 0
+            if (chat != chatsLeft) return@launch
+            if (current.applying != null) {
+                // A plan from this chat is being carried out: showing another now would close the wrong card.
+                setState { copy(spaceCheck = null) }
+                return@launch
+            }
+            setState { copy(spaceCheck = spaceCheck?.copy(done = true)) }
             val before = session.state.value.items.size
             val request = spaceRequest(kinds)
             val none = Plan(request, "", emptyList())
             val name = place.substringAfterLast('/')
             when {
                 found == null -> session.showQuickPlan(request, none, "I couldn't read $name. Check it's still there, then try again.")
-                found.isEmpty -> {
-                    val loose = withContext(io) { files.homeStats(place) }?.toSort ?: 0
-                    session.showQuickPlan(request, none, nothingToFree(name, found.scanned, kinds, loose))
-                }
+                found.isEmpty -> session.showQuickPlan(request, none, nothingToFree(name, found.scanned, kinds, loose))
                 else -> session.showQuickPlan(request, found.toPlan().copy(request = request))
             }
             // No result rows came (the chat got busy meanwhile): drop the checking card now.
@@ -314,7 +334,7 @@ class ChatViewModel(
         val place = current.chatPlaces.firstOrNull()
         val kind = SpaceKind.entries.firstOrNull { spaceRequest(setOf(it)) == text }
         when {
-            place != null && text == "Quick sort ${place.substringAfterLast('/')}" -> if (!current.busy) quickSort(place)
+            place != null && text == "Quick sort ${place.substringAfterLast('/')}" -> quickSort(place)
             place != null && kind != null -> freeUpSpace(setOf(kind))
             else -> send(text, emptyList())
         }
@@ -332,7 +352,7 @@ class ChatViewModel(
     private fun applyPlan() {
         val s = current
         val plan = s.plan ?: return
-        if (s.applying != null) return // already running: ignore extra taps
+        if (s.working) return // already running: ignore extra taps
         // Keep a ticked move's folder even if the user unticked the mkdir.
         val chosen = plan.actions.filterIndexed { i, a -> i in s.selected || a is PlannedAction.Mkdir }
         val count = chosen.count { it !is PlannedAction.Mkdir }
@@ -483,7 +503,7 @@ class ChatViewModel(
     }
 
     private fun binPicked(paths: List<String>) {
-        if (paths.isEmpty() || current.busy) return
+        if (paths.isEmpty() || current.working) return
         val n = paths.size
         val plan = Plan(
             "Move $n picked ${if (n == 1) "file" else "files"} to the bin",

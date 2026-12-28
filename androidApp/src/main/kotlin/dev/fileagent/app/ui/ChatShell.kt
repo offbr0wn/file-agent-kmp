@@ -107,8 +107,8 @@ internal fun ChatShell(
 
     BackHandler(drawer.isOpen) { close() }
     // Home is the empty chat screen. Back, the logo in the top bar and the logo in the side menu all
-    // go there. While the AI is still working the chat can't be left, so Back works as usual.
-    val canGoHome = s.items.isNotEmpty() && !s.busy
+    // go there. While the AI or a plan is still at work the chat can't be left, so Back works as usual.
+    val canGoHome = s.items.isNotEmpty() && !s.working
     fun goHome() = chat.onIntent(ChatIntent.NewChat)
     BackHandler(!drawer.isOpen && canGoHome) { goHome() }
     // Files another app shared: Back takes them out of the box first.

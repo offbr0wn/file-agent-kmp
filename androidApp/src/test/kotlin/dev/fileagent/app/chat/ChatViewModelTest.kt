@@ -504,6 +504,49 @@ class ChatViewModelTest {
         assertTrue(ChatViewModel.tidyReply("DCIM", check).contains("::stat 0 loose files | 5,000+ files in 12 of your folders"))
     }
 
+    @Test fun `the chat stays put while its plan is carried out`() {
+        val vm = vm()
+        val plan = Plan("sort", "Sorted", listOf(PlannedAction.Move("Downloads/a", "Downloads/b/a", "")))
+        session.state.update { it.copy(chatId = "one", plan = plan, items = listOf(ChatItem(ChatKind.Plan, "Sorted", ChatStatus.Pending))) }
+        scope.advanceUntilIdle()
+
+        vm.onIntent(ChatIntent.ApplyPlan)
+        // Moving files can take minutes. Leaving, asking or closing the card now put the result in the wrong chat.
+        listOf(
+            ChatIntent.OpenChat("two"),
+            ChatIntent.NewChat,
+            ChatIntent.DeleteChat("one"),
+            ChatIntent.Send("and the photos?"),
+            ChatIntent.QuickSort,
+            ChatIntent.BinPicked(listOf("Downloads/c")),
+            ChatIntent.DiscardPlan,
+        ).forEach(vm::onIntent)
+        assertNull(session.done)
+        scope.advanceUntilIdle()
+
+        assertEquals("one", vm.state.value.chatId)
+        assertEquals(ChatStatus.Applied to "Moved 1", session.done)
+        assertEquals(emptyList<String>(), session.sent)
+        assertEquals(emptyList<Plan>(), session.quickPlans)
+
+        vm.send(ChatIntent.OpenChat("two"))
+        assertEquals("two", vm.state.value.chatId)
+    }
+
+    @Test fun `a check started in one chat doesn't show up in the next`() {
+        val vm = vm()
+        session.state.update { it.copy(chatId = "one") }
+        scope.advanceUntilIdle()
+
+        vm.onIntent(ChatIntent.FreeUpSpace(setOf(SpaceKind.Copies)))
+        vm.onIntent(ChatIntent.QuickSortFolder("Downloads/Old"))
+        vm.onIntent(ChatIntent.OpenChat("two"))
+        scope.advanceUntilIdle()
+
+        assertEquals(emptyList<Plan>(), session.quickPlans)
+        assertNull(vm.state.value.spaceCheck)
+    }
+
     @Test fun `ticks survive and applying runs only the ticked actions`() {
         val vm = vm()
         val plan = Plan(

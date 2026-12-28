@@ -56,7 +56,13 @@ data class ChatState(
     val sharedWorking: SharedChoice? = null,
     /** The last choice didn't work (the folder couldn't be added or the files copied). */
     val sharedFailed: Boolean = false,
-)
+) {
+    /**
+     * The AI is answering, or a plan is being carried out. The open chat stays open until that ends,
+     * so the result lands in the chat it belongs to and Stop stays in reach.
+     */
+    val working: Boolean get() = busy || applying != null
+}
 
 /** A Free up space check that is running: which folder, what it looks for, how far it got. */
 data class SpaceCheck(

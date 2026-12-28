@@ -106,7 +106,7 @@ internal fun Sidebar(s: ChatState, onHome: () -> Unit, onNew: () -> Unit, onOpen
             Spacer(Modifier.width(SuiSpace.inner))
             Text(stringResource(R.string.app_name), style = SuiType.title, color = c.text)
         }
-        SideRow(Icons.Outlined.Add, stringResource(R.string.chat_new_chat), enabled = !s.busy, onClick = onNew)
+        SideRow(Icons.Outlined.Add, stringResource(R.string.chat_new_chat), enabled = !s.working, onClick = onNew)
         Spacer(Modifier.height(SuiSpace.section))
         Text(
             stringResource(R.string.chat_recents),
@@ -131,7 +131,7 @@ internal fun Sidebar(s: ChatState, onHome: () -> Unit, onNew: () -> Unit, onOpen
                 Column(
                     Modifier.fillMaxWidth().clip(SuiShape.row)
                         .background(if (active) c.sidebarItem else Color.Transparent)
-                        .combinedClickable(enabled = !s.busy, onClick = { onOpen(chat.id) }, onLongClick = { confirm = chat.id })
+                        .combinedClickable(enabled = !s.working, onClick = { onOpen(chat.id) }, onLongClick = { confirm = chat.id })
                         .padding(horizontal = SuiSpace.inner, vertical = 10.dp),
                 ) {
                     Text(chat.title, style = SuiType.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
