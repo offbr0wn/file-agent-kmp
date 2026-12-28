@@ -658,7 +658,7 @@
     <string name="viewer_pause">Pause</string>
     <string name="viewer_can_t_open_this_pdf">Can\'t open this PDF</string>
     <string name="viewer_page">Page %1$s</string>
-    <string name="viewer_ticked_for_bin">Ticked for the Bin</string>
+    <string name="viewer_ticked_for_bin">Ticked for the bin</string>
     <string name="viewer_nothing_deleted_yet">Nothing is deleted yet</string>
     <string name="viewer_keep_it">Keep it</string>
     <string name="viewer_keeping_file">Keeping this file</string>
@@ -783,7 +783,7 @@
     <string name="space_looking_everywhere">Looking in every folder inside</string>
     <string name="space_comparing">Comparing look-alike files… %1$,d of %2$,d</string>
     <string name="space_copies_by_content">Copies are matched by what\'s inside the file, not by name, so photo.jpg and photo (1).jpg only count if they really are the same.</string>
-    <string name="space_bin_keeps">The Bin keeps them for 7 days. Undo or put back any time.</string>
+    <string name="space_bin_keeps">The bin keeps them for 7 days. Undo or put back any time.</string>
     <string name="space_copies">Copies</string>
     <string name="space_big_old">Big old files</string>
     <string name="space_installers">Old installers</string>
@@ -806,8 +806,8 @@
         <item quantity="other">you can free in %1$s · %2$,d files</item>
     </plurals>
     <plurals name="space_move_to_bin">
-        <item quantity="one">Move %,d file to Bin</item>
-        <item quantity="other">Move %,d files to Bin</item>
+        <item quantity="one">Move %,d file to bin</item>
+        <item quantity="other">Move %,d files to bin</item>
     </plurals>
     <plurals name="space_extra_copies">
         <item quantity="one">%,d extra copy · 1 of each kept</item>
