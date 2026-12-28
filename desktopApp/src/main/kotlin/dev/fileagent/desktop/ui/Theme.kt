@@ -37,6 +37,8 @@ data class DeskColors(
     val onBubble: Color,
     /** The round icon patch on [bubble]. */
     val bubblePatch: Color,
+    /** The update card in the side list. */
+    val notice: Color,
     val green: Color,
     val onGreen: Color,
     val blue: Color,
@@ -54,7 +56,7 @@ val DeskLight = DeskColors(
     text = Color(0xFF1A1A1A), textSub = Color(0xFF5C5C5C), stroke = Color(0xFFDEDEDC),
     primary = Color(0xFFD9570A), onPrimary = Color(0xFFFFFFFF),
     chip = Color(0xFFFFF0E6), onChip = Color(0xFF8A3207),
-    bubble = Color(0xFFFFE6D5), onBubble = Color(0xFF5C2203), bubblePatch = Color(0xFFFFFFFF),
+    bubble = Color(0xFFFFE6D5), onBubble = Color(0xFF5C2203), bubblePatch = Color(0xFFFFFFFF), notice = Color(0xFFFFE6D5),
     green = Color(0xFFE3F7EC), onGreen = Color(0xFF0B4627), blue = Color(0xFFEBF1FF), onBlue = Color(0xFF182F8B),
     ink = Color(0xFF1A1A1A), onInk = Color(0xFFFFFFFF), onFoot = Color(0xFF161616),
 )
@@ -65,7 +67,7 @@ val DeskDark = DeskColors(
     text = Color(0xFFF2F2F2), textSub = Color(0xFFB3B3B3), stroke = Color(0xFF2E2E2E),
     primary = Color(0xFFFF8A4C), onPrimary = Color(0xFF161616),
     chip = Color(0x24FF8A4C), onChip = Color(0xFFFFB184),
-    bubble = Color(0xFFFF8A4C), onBubble = Color(0xFF161616), bubblePatch = Color(0x29000000),
+    bubble = Color(0xFFFF8A4C), onBubble = Color(0xFF161616), bubblePatch = Color(0x29000000), notice = Color(0xFF33231A),
     green = Color(0x1F1FC16B), onGreen = Color(0xFF3EE089), blue = Color(0x29476CFF), onBlue = Color(0xFF97BAFF),
     ink = Color(0xFF161616), onInk = Color(0xFFF2F2F2), onFoot = Color(0xFF161616),
 )

@@ -39,6 +39,11 @@ import dev.fileagent.desktop.places.DiskPlacesData
 import dev.fileagent.desktop.places.PlacesViewModel
 import dev.fileagent.desktop.sort.DiskSortData
 import dev.fileagent.desktop.sort.SortViewModel
+import dev.fileagent.desktop.update.GitHubReleases
+import dev.fileagent.desktop.update.MacInstaller
+import dev.fileagent.desktop.update.UpdateMemory
+import dev.fileagent.desktop.update.UpdateStep
+import dev.fileagent.desktop.update.UpdateViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -96,6 +101,23 @@ class DesktopGraph(os: HostOs, dataFolder: File = os.dataFolder(), bigFiles: Fil
         account,
         Dispatchers.IO,
     )
+
+    private val updateMemory = UpdateMemory(saved)
+    private val installer = MacInstaller.forThisMac(http, File(bigFiles, "update"), os)
+    val updateViewModel = UpdateViewModel(
+        GitHubReleases(http, GitHubReleases.fileFor(System.getProperty("os.arch").orEmpty())),
+        installer,
+        updateMemory,
+        Dispatchers.IO,
+    )
+
+    /** The very last thing: a new version that is ready takes this one's place, and opens if it was asked to. */
+    fun swapVersion() {
+        val update = updateViewModel.state.value
+        if (update.step != UpdateStep.Ready) return
+        updateMemory.swappingTo = update.found?.build
+        installer.swap(reopen = update.restarting)
+    }
 
     /** Before the app closes: an answer under way is stopped, and the open chat saved. */
     suspend fun close() = runner.close()

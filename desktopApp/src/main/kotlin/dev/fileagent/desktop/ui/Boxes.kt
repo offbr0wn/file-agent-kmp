@@ -115,9 +115,9 @@ fun IconSquare(icon: ImageVector, on: Boolean = false, size: Dp = 36.dp, tint: C
 
 /** The bar for messages left. */
 @Composable
-fun Bar(part: Float) {
+fun Bar(part: Float, track: Color = Desk.colors.tile) {
     val c = Desk.colors
-    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(c.tile)) {
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(track)) {
         Box(Modifier.fillMaxWidth(part.coerceIn(0f, 1f)).fillMaxHeight().background(c.primary, CircleShape))
     }
 }

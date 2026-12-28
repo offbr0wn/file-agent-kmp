@@ -31,6 +31,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.fileagent.desktop.account.AccountEffect
 import dev.fileagent.desktop.ai.AiEffect
+import dev.fileagent.desktop.ai.AiIntent
 import dev.fileagent.desktop.chat.ChatEffect
 import dev.fileagent.desktop.chat.ChatIntent
 import dev.fileagent.desktop.chat.ChatState
@@ -49,6 +50,8 @@ import dev.fileagent.desktop.ui.AppScreen
 import dev.fileagent.desktop.ui.AppUi
 import dev.fileagent.desktop.ui.Desk
 import dev.fileagent.desktop.ui.DeskTheme
+import dev.fileagent.desktop.update.UpdateIntent
+import dev.fileagent.desktop.update.UpdateState
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -68,12 +71,16 @@ fun main() {
         val sort by graph.sortViewModel.state.collectAsState()
         val chat by graph.chatViewModel.state.collectAsState()
         val changing = sort.busy || chat.changingFiles
+        val update by graph.updateViewModel.state.collectAsState()
         var closing by remember { mutableStateOf(false) }
+        // Unlike quitting, a restart for an update keeps the window there until the files are where they belong.
+        LaunchedEffect(update.restarting, changing) { if (update.restarting && !changing) closing = true }
         // Quitting half way through a move would lose its Undo, so the app leaves once the files are where they belong.
         LaunchedEffect(closing, changing) {
             if (closing && !changing) {
                 // Without this a question the AI was still answering would be gone next time. The limit is for an AI that won't stop.
                 withTimeoutOrNull(LONGEST_CLOSE) { graph.close() }
+                graph.swapVersion()
                 lock.release()
                 exitApplication()
             }
@@ -97,10 +104,12 @@ fun main() {
             onPreviewKeyEvent = { moveKeys(it, os, sort, chat, graph) },
         ) {
             LaunchedEffect(Unit) { window.minimumSize = Dimension(1040, 640) }
-            DeskTheme { AppWindow(graph, os, sort, chat) }
+            DeskTheme { AppWindow(graph, os, sort, chat, update) }
         }
     }
 }
+
+private val AI_PAGE = setOf(AiIntent.OpenSettings, AiIntent.UseOwnKey, AiIntent.UseComputer)
 
 private const val LONGEST_CLOSE = 5_000L
 
@@ -122,7 +131,7 @@ private fun onlyCopy(folder: File): FileLock? {
 }
 
 @Composable
-private fun FrameWindowScope.AppWindow(graph: DesktopGraph, os: HostOs, sort: SortState, chat: ChatState) {
+private fun FrameWindowScope.AppWindow(graph: DesktopGraph, os: HostOs, sort: SortState, chat: ChatState, update: UpdateState) {
     val places by graph.placesViewModel.state.collectAsState()
     val files by graph.filesViewModel.state.collectAsState()
     val ai by graph.aiViewModel.state.collectAsState()
@@ -160,12 +169,18 @@ private fun FrameWindowScope.AppWindow(graph: DesktopGraph, os: HostOs, sort: So
         chat,
         ai,
         account,
+        update,
         graph.placesViewModel::onIntent,
         graph.filesViewModel::onIntent,
         graph.sortViewModel::onIntent,
         graph.chatViewModel::onIntent,
-        graph.aiViewModel::onIntent,
+        { intent ->
+            // These open Settings for the AI, so not on its App page.
+            if (intent in AI_PAGE) graph.updateViewModel.onIntent(UpdateIntent.ClosePage)
+            graph.aiViewModel.onIntent(intent)
+        },
         graph.accountViewModel::onIntent,
+        graph.updateViewModel::onIntent,
     )
     AppScreen(ui, os) {
         WindowDraggableArea { Box(Modifier.fillMaxWidth().height(52.dp)) }

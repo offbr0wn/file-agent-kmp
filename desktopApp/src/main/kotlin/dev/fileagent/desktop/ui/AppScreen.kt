@@ -25,6 +25,8 @@ import dev.fileagent.desktop.sort.MoveProgress
 import dev.fileagent.desktop.sort.SortIntent
 import dev.fileagent.desktop.sort.SortPreview
 import dev.fileagent.desktop.sort.SortState
+import dev.fileagent.desktop.update.UpdateIntent
+import dev.fileagent.desktop.update.UpdateState
 import org.jetbrains.compose.resources.stringResource
 
 /** Everything the window draws, and where its clicks go. */
@@ -35,12 +37,14 @@ class AppUi(
     val chat: ChatState,
     val ai: AiState,
     val account: AccountState,
+    val update: UpdateState = UpdateState(),
     val onPlaces: (PlacesIntent) -> Unit = {},
     val onFiles: (FilesIntent) -> Unit = {},
     val onSort: (SortIntent) -> Unit = {},
     val onChat: (ChatIntent) -> Unit = {},
     val onAi: (AiIntent) -> Unit = {},
     val onAccount: (AccountIntent) -> Unit = {},
+    val onUpdate: (UpdateIntent) -> Unit = {},
 )
 
 /** [windowTop] is the strip the Mac's window buttons sit in. It moves the window when dragged. */
@@ -76,6 +80,12 @@ fun AppScreen(ui: AppUi, os: HostOs, windowTop: @Composable () -> Unit) {
                     ui.onAi(AiIntent.OpenSettings)
                     ui.onAccount(AccountIntent.Refresh)
                 },
+                notice = {
+                    UpdateNotice(ui.update, ui.sort.busy || ui.chat.changingFiles, movingNow(ui), ui.onUpdate) {
+                        ui.onAi(AiIntent.OpenSettings)
+                        ui.onUpdate(UpdateIntent.OpenPage)
+                    }
+                },
             ) {
                 if (os == HostOs.Mac) windowTop()
             }
@@ -86,13 +96,16 @@ fun AppScreen(ui: AppUi, os: HostOs, windowTop: @Composable () -> Unit) {
     }
 }
 
+/** How far the files being moved are, when that is known. */
+private fun movingNow(ui: AppUi): MoveProgress? = ui.sort.moving ?: ui.chat.applying?.let { MoveProgress(it.done, it.total) }
+
 /** The file list, or what takes its place: Settings, or a plan too long for the chat. */
 @Composable
 private fun Middle(ui: AppUi, onFolders: () -> Unit, modifier: Modifier) {
     val sort = ui.sort.preview
     val plan = ui.chat.plan?.takeIf { it.isLong }
     when {
-        ui.ai.settingsOpen -> SettingsPane(ui.ai, ui.account, ui.onAi, ui.onAccount, onFolders, modifier)
+        ui.ai.settingsOpen -> SettingsPane(ui, onFolders, modifier)
         sort != null -> SortPreviewPane(sort, ui.sort.moving, ui.onSort, modifier)
         plan != null && ui.sort.result == null -> ChatPreview(plan, ui.chat.applying, ui.onChat, modifier)
         else -> FilesPane(ui.files, ui.onFiles, modifier, ui.chat.about)
