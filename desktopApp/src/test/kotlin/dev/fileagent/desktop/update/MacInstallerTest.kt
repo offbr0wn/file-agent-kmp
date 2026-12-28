@@ -72,6 +72,9 @@ class MacInstallerTest {
 
     private fun buildOf(app: File) = Regex("1\\.0\\.(\\d+)").find(File(app, "Contents/Info.plist").readText())!!.groupValues[1].toInt()
 
+    /** The script and a Mac's folders don't exist on Windows, where this code never runs. Linux has both. */
+    private fun needsAMacsPaths() = assumeTrue(HostOs.current != HostOs.Windows)
+
     @Test
     fun knowsWhereItRunsFrom() {
         assertEquals(
@@ -86,6 +89,7 @@ class MacInstallerTest {
 
     @Test
     fun saysWhenItCannotReplaceItself() {
+        needsAMacsPaths()
         fun at(path: String) = MacInstaller(http, folder, File(path), 52).obstacle()
         assertEquals(UpdateProblem.NotInApplications, at("/Volumes/File Agent/File Agent.app"))
         assertEquals(UpdateProblem.NotInApplications, at("/private/var/folders/x/AppTranslocation/1/d/File Agent.app"))
@@ -105,6 +109,7 @@ class MacInstallerTest {
 
     @Test
     fun theNewAppTakesTheOldOnesPlace() {
+        needsAMacsPaths()
         val new = fakeApp(File(tmp.root, "new/File Agent.app"), 57)
         val waiting = File(tmp.root, "old.app")
         swap(app, new, waiting)
@@ -114,12 +119,14 @@ class MacInstallerTest {
 
     @Test
     fun theOldAppComesBackWhenTheNewOneIsNotThere() {
+        needsAMacsPaths()
         swap(app, File(tmp.root, "missing.app"), File(tmp.root, "old.app"))
         assertEquals(52, buildOf(app))
     }
 
     @Test
     fun waitsUntilTheAppHasClosed() {
+        needsAMacsPaths()
         val new = fakeApp(File(tmp.root, "new/File Agent.app"), 57)
         val running = ProcessBuilder("sleep", "1").start()
         // So that it doesn't stay behind as a process nobody has asked about.
