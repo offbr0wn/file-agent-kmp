@@ -79,6 +79,11 @@ jobs:
           sleep 20
           mkdir -p pictures && screencapture -x pictures/app.png || true
           pgrep -f "File Agent.app/Contents/MacOS" || { echo "::error::The app closed by itself"; exit 1; }
+          # Updating from inside the app needs to know both. Without them the app never offers an update, and nobody would notice.
+          "$JAVA_HOME/bin/jcmd" "$(pgrep -f "File Agent.app/Contents/MacOS" | head -1)" VM.system_properties > /tmp/properties
+          grep '^jpackage' /tmp/properties
+          grep -q "^jpackage.app-version=1.0.$DESKTOP_BUILD$" /tmp/properties && grep -q '^jpackage.app-path=.*File.*Agent' /tmp/properties ||
+            { echo "::error::The app doesn't know its version or where it is, so it can't update itself"; exit 1; }
       - uses: actions/upload-artifact@v5
         with: { name: '${{ matrix.file }}', path: '${{ matrix.file }}.dmg', if-no-files-found: error }
       - uses: actions/upload-artifact@v5

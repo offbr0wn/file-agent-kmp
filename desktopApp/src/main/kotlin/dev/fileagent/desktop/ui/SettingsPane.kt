@@ -32,14 +32,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.fileagent.app.Provider
-import dev.fileagent.desktop.account.AccountIntent
-import dev.fileagent.desktop.account.AccountState
 import dev.fileagent.desktop.ai.AiIntent
 import dev.fileagent.desktop.ai.AiState
 import dev.fileagent.desktop.ai.KeyProblem
 import dev.fileagent.desktop.res.Res
 import dev.fileagent.desktop.res.ai_and_plan
 import dev.fileagent.desktop.res.ai_file_agent_sub
+import dev.fileagent.desktop.res.app_page
 import dev.fileagent.desktop.res.back
 import dev.fileagent.desktop.res.checking_key
 import dev.fileagent.desktop.res.could_not_lock
@@ -64,18 +63,14 @@ import dev.fileagent.desktop.res.web_address_hint
 import dev.fileagent.desktop.res.who_answers
 import dev.fileagent.desktop.res.your_company_key
 import dev.fileagent.desktop.res.your_messages
+import dev.fileagent.desktop.update.UpdateIntent
 import org.jetbrains.compose.resources.stringResource
 
 /** Settings, in the middle of the window, so the chat stays in view. */
 @Composable
-fun SettingsPane(
-    ai: AiState,
-    account: AccountState,
-    onAi: (AiIntent) -> Unit,
-    onAccount: (AccountIntent) -> Unit,
-    onFolders: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun SettingsPane(ui: AppUi, onFolders: () -> Unit, modifier: Modifier = Modifier) {
+    val onAi = ui.onAi
+    val appPage = ui.update.supported && ui.update.pageOpen
     Column(modifier.fillMaxHeight().background(Desk.colors.page)) {
         Row(
             Modifier.fillMaxWidth().height(51.dp).padding(horizontal = 12.dp),
@@ -93,18 +88,23 @@ fun SettingsPane(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Tab(stringResource(Res.string.folders), false, onFolders)
-            Tab(stringResource(Res.string.ai_and_plan), true) {}
+            Tab(stringResource(Res.string.ai_and_plan), !appPage) { ui.onUpdate(UpdateIntent.ClosePage) }
+            if (ui.update.supported) Tab(stringResource(Res.string.app_page), appPage) { ui.onUpdate(UpdateIntent.OpenPage) }
         }
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = 632.dp).padding(28.dp, 8.dp, 28.dp, 24.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Section(stringResource(Res.string.who_answers)) { WhoAnswers(ai, onAi) }
-                    ThisComputerNote(ai)
+                if (appPage) {
+                    AppPage(ui.update, ui.onUpdate)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Section(stringResource(Res.string.who_answers)) { WhoAnswers(ui.ai, onAi) }
+                        ThisComputerNote(ui.ai)
+                    }
+                    Section(stringResource(Res.string.your_messages)) { YourMessages(ui.account, ui.onAccount) }
                 }
-                Section(stringResource(Res.string.your_messages)) { YourMessages(account, onAccount) }
             }
         }
     }
@@ -121,7 +121,7 @@ private fun Tab(label: String, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+fun Section(title: String, content: @Composable ColumnScope.() -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     GroupLabel(title, Modifier.padding(horizontal = 4.dp))
     CardBox(content = content)
 }

@@ -243,4 +243,42 @@
     <string name="no_password">No password. We don’t keep your email.</string>
     <string name="code_not_sent">The code didn’t send. Check the email and your internet, then try again.</string>
     <string name="wrong_code">That code didn’t work. Try again, or send a new one.</string>
+
+    <!-- Updating the app -->
+    <string name="update_new">New version</string>
+    <string name="update_new_plain">Version %1$s is out.</string>
+    <string name="close">Close</string>
+    <string name="update_get">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading</string>
+    <string name="mb">%1$d MB</string>
+    <string name="mb_of_mb">%1$d of %2$d MB</string>
+    <string name="update_ready">Ready to go</string>
+    <string name="update_ready_sub">Restarting takes a few seconds. Your chats stay.</string>
+    <string name="update_restart">Restart now</string>
+    <string name="update_when_i_quit">When I quit</string>
+    <string name="update_waiting">Waiting for your files to finish moving, then it restarts.</string>
+    <string name="update_restarting">Restarting</string>
+    <string name="update_done">Updated to %1$s</string>
+    <string name="update_see_news">See what’s new</string>
+    <string name="update_failed">Couldn’t update</string>
+    <string name="update_broke_off">The download broke off. File Agent works as before.</string>
+    <string name="update_no_room">There isn’t enough free space on this Mac for the update.</string>
+    <string name="update_not_in_applications">Drag File Agent into your Applications folder and open it from there first.</string>
+    <string name="update_not_allowed">This Mac account can’t change your Applications folder.</string>
+    <string name="update_not_swapped">Your Mac didn’t let the new version in. File Agent works as before.</string>
+    <string name="app_page">App</string>
+    <string name="this_app">This app</string>
+    <string name="version_n">Version %1$s</string>
+    <string name="newer_is_out">A newer one is out</string>
+    <string name="checked_today">Checked today at %1$s</string>
+    <string name="checked_on">Checked %1$s</string>
+    <string name="not_checked">Not checked yet</string>
+    <string name="could_not_check">Couldn’t check. Are you online?</string>
+    <string name="up_to_date">Up to date</string>
+    <string name="check_now">Check now</string>
+    <string name="look_by_itself">Look for updates by itself</string>
+    <string name="look_by_itself_sub">When File Agent opens, and once a day after that</string>
+    <string name="news_in_this_version">What’s new in this version</string>
+    <string name="keep_working">You can keep working while it downloads.</string>
 </resources>

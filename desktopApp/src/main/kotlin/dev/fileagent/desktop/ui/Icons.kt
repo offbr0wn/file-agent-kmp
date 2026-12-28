@@ -32,6 +32,9 @@ object Icons {
     val Drive by lazy { line("M5 7h14a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2zM17 12h.01M7 12h5") }
     val Undo by lazy { line("M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2") }
 
+    val Info by lazy { line("M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0zM12 11v5M12 8h.01") }
+    val Clock by lazy { line("M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0zM12 7.5V12l3 2") }
+
     val Up by lazy { line("M12 19V5M6 11l6-6 6 6", width = 2.2f) }
     val Down by lazy { line("M5 9l7 7 7-7", width = 2.4f) }
     val Close by lazy { line("M6 6l12 12M18 6L6 18", width = 2.2f) }

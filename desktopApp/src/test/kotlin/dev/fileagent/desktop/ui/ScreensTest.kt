@@ -36,12 +36,17 @@ import dev.fileagent.desktop.places.FolderAccess
 import dev.fileagent.desktop.places.PlaceOption
 import dev.fileagent.desktop.places.PlacesState
 import dev.fileagent.desktop.sort.LastMove
+import dev.fileagent.desktop.sort.MoveProgress
 import dev.fileagent.desktop.sort.SortFile
 import dev.fileagent.desktop.sort.SortGroup
 import dev.fileagent.desktop.sort.SortPreview
 import dev.fileagent.desktop.sort.SortReady
 import dev.fileagent.desktop.sort.SortResult
 import dev.fileagent.desktop.sort.SortState
+import dev.fileagent.desktop.update.NewVersion
+import dev.fileagent.desktop.update.UpdateProblem
+import dev.fileagent.desktop.update.UpdateState
+import dev.fileagent.desktop.update.UpdateStep
 import dev.fileagent.fs.FileEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -146,11 +151,12 @@ class ScreensTest {
         ai: AiState = AiState(),
         account: AccountState = AccountState(),
         press: Pair<Float, Float>? = null,
+        update: UpdateState = UpdateState(),
         onChat: (ChatIntent) -> Unit = {},
     ) {
         val scene = ImageComposeScene(1280, 800, Density(1f)) {
             DeskTheme(dark) {
-                AppScreen(AppUi(places, filesState, sort, chat, ai, account, onChat = onChat), os) {
+                AppScreen(AppUi(places, filesState, sort, chat, ai, account, update, onChat = onChat), os) {
                     Box(Modifier.fillMaxWidth().height(52.dp))
                 }
             }
@@ -259,5 +265,27 @@ class ScreensTest {
         draw("paying-mac", chat = left, ai = open, account = pay)
         val signIn = account.copy(signIn = SignIn("sam@example.com", "sam@example.com", "407"))
         draw("sign-in-windows-dark", HostOs.Windows, dark = true, chat = left, ai = open, account = signIn)
+    }
+
+    @Test fun update() {
+        val news = listOf(
+            "Moves to and from a NAS keep everything if they break off",
+            "The chat stays open until its plan is done",
+            "File names stand out more in Free up space",
+        )
+        val new = UpdateState(supported = true, build = 52, found = NewVersion(57, news, "", 107 * 1_000_000L, ""), checkedAt = now)
+        val ready = new.copy(step = UpdateStep.Ready)
+        draw("update-new-mac", update = new)
+        draw("update-downloading-mac", update = new.copy(step = UpdateStep.Downloading(45_000_000, 107_000_000)))
+        draw("update-ready-dark-mac", dark = true, update = ready)
+        val moving = plan.copy(moving = MoveProgress(3, 11))
+        draw("update-waiting-mac", sort = moving, update = ready.copy(restarting = true))
+        draw("update-failed-mac", update = new.copy(step = UpdateStep.Failed(UpdateProblem.BrokeOff)))
+        val done = UpdateState(supported = true, build = 57, news = news, checkedAt = now, justUpdated = true)
+        draw("update-done-mac", update = done)
+        val open = AiState(settingsOpen = true)
+        draw("settings-app-mac", ai = open, update = done.copy(justUpdated = false, pageOpen = true))
+        draw("settings-app-new-mac", ai = open, update = new.copy(pageOpen = true, hidden = true))
+        draw("settings-app-new-dark-mac", dark = true, ai = open, update = new.copy(pageOpen = true, hidden = true, byItself = false))
     }
 }

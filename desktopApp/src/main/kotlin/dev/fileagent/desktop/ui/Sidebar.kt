@@ -48,6 +48,7 @@ fun Sidebar(
     onIntent: (FilesIntent) -> Unit,
     onChat: (String) -> Unit,
     onSettings: () -> Unit,
+    notice: @Composable () -> Unit = {},
     top: @Composable () -> Unit,
 ) {
     val open = state.path.substringBefore('/').takeUnless { inSettings }
@@ -66,6 +67,7 @@ fun Sidebar(
             chats.forEach { chat -> ChatRow(chat, chat.id == openChat) { onChat(chat.id) } }
         }
         Column(Modifier.padding(10.dp, 8.dp, 10.dp, 12.dp)) {
+            notice()
             NavRow(Icons.Settings, stringResource(Res.string.settings), on = inSettings, onClick = onSettings)
         }
     }
