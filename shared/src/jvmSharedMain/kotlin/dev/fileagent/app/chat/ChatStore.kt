@@ -78,7 +78,7 @@ data class SavedChat(
 )
 
 /** Saves every chat as a small JSON file in the app's private storage. */
-class ChatStore(private val dir: File) {
+class ChatStore(private val dir: File, private val swap: (from: File, to: File) -> Unit = ::swapIn) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /**
@@ -173,13 +173,17 @@ class ChatStore(private val dir: File) {
         val tmp = File(dir.parentFile ?: dir, ".${dir.name}-${target.name}.tmp")
         try {
             tmp.writeText(text)
-            synchronized(fileInUse) {
-                java.nio.file.Files.move(
-                    tmp.toPath(),
-                    target.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                )
+            var tries = 0
+            while (true) {
+                try {
+                    synchronized(fileInUse) { swap(tmp, target) }
+                    break
+                } catch (e: java.nio.file.FileSystemException) {
+                    // On Windows a virus scanner or the search index can hold a file for a moment after
+                    // it is written. Giving up at once lost the save, and the chat went back in time.
+                    if (++tries == SWAP_TRIES) throw e
+                    Thread.sleep(SWAP_WAIT_MS * tries)
+                }
             }
         } finally {
             tmp.delete()
@@ -192,6 +196,21 @@ class ChatStore(private val dir: File) {
         synchronized(fileInUse) { File(dir, "$id.json").delete() }
         metaCache.remove("$id.json")
     }
+
+    private companion object {
+        /** About a second in all. */
+        const val SWAP_TRIES = 8
+        const val SWAP_WAIT_MS = 40L
+    }
+}
+
+private fun swapIn(from: File, to: File) {
+    java.nio.file.Files.move(
+        from.toPath(),
+        to.toPath(),
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+    )
 }
 
 /** Older builds (and this one) save a result note's undo link in "status" as "undo:<time>". */
