@@ -126,7 +126,7 @@ internal fun Thread(
                     Box(Modifier.liftIn(index >= liftFrom)) { UserBubble(item.text, item.images) }
                 }
                 ChatKind.Assistant -> replyAt[index]?.let { text ->
-                    val canChoose = index == lastReply && index > lastUser && !s.busy
+                    val canChoose = index == lastReply && index > lastUser && !s.working
                     softItem(key = key, contentType = item.kind) {
                         val planItem = planFor[index]?.let { s.items[it] }
                         val planOpen = planFor[index] == pendingIndex && openPlan != null
@@ -160,7 +160,7 @@ internal fun Thread(
                     )
                 }
                 ChatKind.Files -> softItem(key = key, contentType = item.kind) {
-                    FilesGrid(chat, item.text, item.images, item.picked.toSet(), enabled = !s.busy) {
+                    FilesGrid(chat, item.text, item.images, item.picked.toSet(), enabled = !s.working) {
                         chat.onIntent(ChatIntent.SetPicked(index, it.toList()))
                     }
                 }

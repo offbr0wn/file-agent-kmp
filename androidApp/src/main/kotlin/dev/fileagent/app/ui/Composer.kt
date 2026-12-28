@@ -79,7 +79,8 @@ internal fun Composer(
     val enabled = !s.busy
     // Only block when we know for sure the model can't see pictures.
     val blind = images.isNotEmpty() && s.modelVision == false
-    val ready = enabled && (text.isNotBlank() || images.isNotEmpty()) && !blind
+    // A plan being carried out holds the message back, but it can be typed meanwhile.
+    val ready = !s.working && (text.isNotBlank() || images.isNotEmpty()) && !blind
     fun send() {
         if (!ready) return
         onSend(text, images)
@@ -99,7 +100,7 @@ internal fun Composer(
     Column(Modifier.fillMaxWidth().padding(start = SuiSpace.inner, end = SuiSpace.inner, bottom = SuiSpace.pad, top = 8.dp)) {
         if (sharing) {
             SharedQuickActions(
-                enabled = enabled && !s.sharedLoading,
+                enabled = !s.working && !s.sharedLoading,
                 onSend = { onSend(it, emptyList()) },
                 onDraft = { text = it },
             )
