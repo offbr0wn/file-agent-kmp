@@ -175,7 +175,7 @@
     <string name="get_plus_price">Get Plus, £4.99 a month</string>
     <string name="plus_gives">1,000 messages a month and cloud backup. Pay by card in your browser.</string>
     <string name="top_up_once">Top up once</string>
-    <string name="top_up_gives">500 messages for £2.99. Never run out.</string>
+    <string name="top_up_gives">500 messages for £2.99. They never expire.</string>
     <string name="use_own_key">Use your own key</string>
     <string name="use_this_computer">Use the AI on this computer</string>
     <string name="free_and_private">Free and private.</string>
@@ -197,7 +197,7 @@
     <string name="top_up_price">£2.99</string>
     <string name="one_time">one time</string>
     <string name="top_up_messages">500 messages</string>
-    <string name="never_run_out">Never run out</string>
+    <string name="never_expire">Never expire</string>
     <string name="get_plus">Get Plus</string>
     <string name="manage_plus">Manage Plus</string>
     <string name="opens_card_page">Opens a card payment page in your browser. Cancel any time.</string>

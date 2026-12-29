@@ -100,7 +100,7 @@ internal fun PlanPanel(
                 stringResource(R.string.ai_one_time),
                 listOf(
                     stringResource(R.string.ai_count_messages, count.format(h.packMessages)),
-                    stringResource(R.string.ai_never_run_out),
+                    stringResource(R.string.ai_never_expire),
                 ),
                 on = picked == Product.TopUp,
                 tag = null,
