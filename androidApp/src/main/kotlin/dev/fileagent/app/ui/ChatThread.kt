@@ -50,7 +50,7 @@ import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
 import dev.fileagent.app.chat.ResourceChatText
-import dev.fileagent.app.chat.ChatViewModel
+import dev.fileagent.app.chat.ChatReplies
 import dev.fileagent.app.chat.SpaceItem
 import dev.fileagent.app.chat.undoableChange
 import dev.fileagent.app.settings.SettingsIntent
@@ -201,7 +201,7 @@ internal fun Thread(
         s.spaceCheck?.let { check ->
             // No fade out: the result takes their place while the list scrolls to it, and a fading
             // card there could stay half drawn over the reply.
-            softItem(key = "spaceAsk", contentType = ChatKind.User, fadeOut = false) { UserBubble(ChatViewModel.spaceRequest(check.kinds)) }
+            softItem(key = "spaceAsk", contentType = ChatKind.User, fadeOut = false) { UserBubble(ChatReplies.spaceRequest(check.kinds)) }
             softItem(key = "spaceCheck", contentType = "spaceCheck", fadeOut = false) { SpaceChecking(check) }
         }
         if (s.busy && s.items.lastOrNull()?.kind != ChatKind.Assistant) softItem(key = "thinking", contentType = "thinking") { Thinking() }

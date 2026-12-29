@@ -329,7 +329,7 @@ class ComponentSnapshotTest {
     ) {
         UserBubble("Quick sort Download")
         AssistantText(
-            dev.fileagent.app.chat.ChatViewModel.tidyReply(
+            dev.fileagent.app.chat.ChatReplies.tidyReply(
                 "Download",
                 dev.fileagent.rules.TidyCheck(
                     filesInFolders = 148,

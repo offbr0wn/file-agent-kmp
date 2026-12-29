@@ -22,7 +22,6 @@ import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.app.data.IncomingFile
 import dev.fileagent.app.data.IncomingFiles
 import dev.fileagent.app.mvi.MviViewModel
-import dev.fileagent.rules.TidyCheck
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -285,7 +284,7 @@ class ChatViewModel(
             val tidy = if (plan.actions.any { it !is PlannedAction.Mkdir }) {
                 null
             } else {
-                withContext(io) { files.tidyCheck(place) }?.let { tidyReply(name, it) }
+                withContext(io) { files.tidyCheck(place) }?.let { ChatReplies.tidyReply(name, it) }
             }
             // The user went to another chat, or started something else, while the folder was read.
             if (chat != chatsLeft || current.working) return@launch
@@ -313,12 +312,12 @@ class ChatViewModel(
             }
             setState { copy(spaceCheck = spaceCheck?.copy(done = true)) }
             val before = session.state.value.items.size
-            val request = spaceRequest(kinds)
+            val request = ChatReplies.spaceRequest(kinds)
             val none = Plan(request, "", emptyList())
             val name = place.substringAfterLast('/')
             when {
                 found == null -> session.showQuickPlan(request, none, "I couldn't read $name. Check it's still there, then try again.")
-                found.isEmpty -> session.showQuickPlan(request, none, nothingToFree(name, found.scanned, kinds, loose))
+                found.isEmpty -> session.showQuickPlan(request, none, ChatReplies.nothingToFree(name, found.scanned, kinds, loose))
                 else -> session.showQuickPlan(request, found.toPlan().copy(request = request))
             }
             // No result rows came (the chat got busy meanwhile): drop the checking card now.
@@ -332,7 +331,7 @@ class ChatViewModel(
      */
     private fun choose(text: String) {
         val place = current.chatPlaces.firstOrNull()
-        val kind = SpaceKind.entries.firstOrNull { spaceRequest(setOf(it)) == text }
+        val kind = SpaceKind.entries.firstOrNull { ChatReplies.spaceRequest(setOf(it)) == text }
         when {
             place != null && text == "Quick sort ${place.substringAfterLast('/')}" -> quickSort(place)
             place != null && kind != null -> freeUpSpace(setOf(kind))
@@ -538,85 +537,11 @@ class ChatViewModel(
         /** Whether [name] can be a place name. Names start every path, so no "/" and not blank. */
         fun placeNameOk(name: String): Boolean = name.trim().let { it.isNotEmpty() && !it.contains('/') }
 
-        /** What the chat shows the user asked, for a Free up space check of [kinds]. */
-        internal fun spaceRequest(kinds: Set<SpaceKind>) = when (kinds) {
-            setOf(SpaceKind.Copies) -> "Find copies"
-            setOf(SpaceKind.BigOld) -> "Find big old files"
-            setOf(SpaceKind.Installers) -> "Find old installers"
-            else -> FreeSpaceFind.REQUEST
-        }
-
-        /**
-         * The reply when a check of [name] finds nothing to free: what it checked, and, when
-         * [loose] files still sit at the top, that Quick sort can put them away. Its buttons run
-         * Quick sort and the checks not done yet.
-         */
-        internal fun nothingToFree(name: String, scanned: Int, kinds: Set<SpaceKind>, loose: Int = 0): String {
-            val checked = "Checked %,d %s".format(scanned, if (scanned == 1) "file" else "files")
-            val (head, tags) = when (kinds) {
-                setOf(SpaceKind.Copies) -> "No copies in $name." to listOf(checked, "No two files are the same")
-                setOf(SpaceKind.BigOld) -> "No big old files in $name." to listOf(checked, "Nothing 100 MB+ untouched 6+ months")
-                setOf(SpaceKind.Installers) -> "No old installers in $name." to listOf(checked, "No .apk files")
-                else -> "Nothing to free up in $name." to listOfNotNull(
-                    checked,
-                    "No copies".takeIf { SpaceKind.Copies in kinds },
-                    "No big old files".takeIf { SpaceKind.BigOld in kinds },
-                    "No old installers".takeIf { SpaceKind.Installers in kinds },
-                )
-            }
-            val lines = mutableListOf(head, "::tags " + tags.joinToString(" | "))
-            if (loose > 0) {
-                val files = if (loose == 1) "1 file is" else "%,d files are".format(loose)
-                lines += "$files still loose at the top of $name. Quick sort can put them in folders, free."
-            }
-            val choices = listOfNotNull("Quick sort $name".takeIf { loose > 0 }) +
-                SpaceKind.entries.filter { it !in kinds }.map { spaceRequest(setOf(it)) }
-            if (choices.isNotEmpty()) lines += "::choices " + choices.take(3).joinToString(" | ")
-            return lines.joinToString("\n")
-        }
-
         /** After a follow-up edits the plan, keep the user's unticks; tick anything new. */
         internal fun keepTicks(old: Plan?, selected: Set<Int>, new: Plan): Set<Int> {
             if (old == null) return new.actions.indices.toSet()
             val unticked = old.actions.filterIndexed { i, _ -> i !in selected }.toSet()
             return new.actions.indices.filter { new.actions[it] !in unticked }.toSet()
-        }
-
-        /**
-         * The reply when Quick sort finds nothing to move in [name]: why it's already tidy, with
-         * real counts, and next steps to tap. Quick sort only moves loose files at the top.
-         */
-        internal fun tidyReply(name: String, check: TidyCheck): String {
-            fun count(n: Int, one: String, many: String = one + "s") = "%,d %s".format(n, if (n == 1) one else many)
-            val hidden = if (check.hidden > 0) "${count(check.hidden, "hidden file")} left alone" else null
-            if (check.folders == 0 && check.filesInFolders == 0) {
-                return listOfNotNull(
-                    "$name is empty, so there's nothing to sort.",
-                    hidden?.let { "::tags $it" },
-                    "::choices Find big files | Show folder sizes",
-                ).joinToString("\n")
-            }
-            val files = if (check.moreThan) "%,d+ files".format(check.filesInFolders) else count(check.filesInFolders, "file")
-            val folders = count(check.folders, "folder")
-            val lines = mutableListOf<String>()
-            if (check.sortedBefore) {
-                lines += "$name is already tidy, so nothing needs to move."
-                lines += "::stat 0 loose files | $files already sit in $folders"
-                val kinds = check.kinds.take(3) + listOfNotNull(
-                    check.kinds.drop(3).sumOf { it.second }.takeIf { it > 0 }?.let { "Other" to it },
-                )
-                val merged = kinds.groupBy({ it.first }, { it.second }).map { (k, v) -> "$k ${v.sum()}" }
-                if (merged.size > 1) lines += "::bar " + merged.joinToString(" | ")
-                lines += "::tags " + listOfNotNull("Checked all of $name", "Nothing moved", hidden).joinToString(" | ")
-                lines += "::choices Tidy inside the folders | Find big files | Show folder sizes"
-            } else {
-                lines += "$name is already tidy. Every file is inside a folder."
-                val your = if (check.folders == 1) "your folder" else "${"%,d".format(check.folders)} of your folders"
-                lines += "::stat 0 loose files | $files in $your"
-                lines += "::tags " + listOfNotNull("Your folders stay as they are", hidden).joinToString(" | ")
-                lines += "::choices Tidy inside the folders | Show folder sizes"
-            }
-            return lines.joinToString("\n")
         }
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
