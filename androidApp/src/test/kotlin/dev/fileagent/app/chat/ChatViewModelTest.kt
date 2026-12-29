@@ -400,7 +400,7 @@ class ChatViewModelTest {
     @Test fun `all three checks with nothing loose offer no buttons`() {
         assertEquals(
             "Nothing to free up in Downloads.\n::tags Checked 1 file | No copies | No big old files | No old installers",
-            ChatViewModel.nothingToFree("Downloads", 1, SpaceKind.entries.toSet(), loose = 0),
+            ChatReplies.nothingToFree("Downloads", 1, SpaceKind.entries.toSet(), loose = 0),
         )
     }
 
@@ -487,7 +487,7 @@ class ChatViewModelTest {
                 "::bar Images 92 | Documents 31 | Videos 17 | Other 8\n" +
                 "::tags Checked all of Download | Nothing moved | 2 hidden files left alone\n" +
                 "::choices Tidy inside the folders | Find big files | Show folder sizes",
-            ChatViewModel.tidyReply("Download", check),
+            ChatReplies.tidyReply("Download", check),
         )
     }
 
@@ -495,13 +495,13 @@ class ChatViewModelTest {
         val check = TidyCheck(0, moreThan = false, folders = 0, hidden = 1, sortedBefore = false, kinds = emptyList())
         assertEquals(
             "Telegram is empty, so there's nothing to sort.\n::tags 1 hidden file left alone\n::choices Find big files | Show folder sizes",
-            ChatViewModel.tidyReply("Telegram", check),
+            ChatReplies.tidyReply("Telegram", check),
         )
     }
 
     @Test fun `tidy reply for a huge folder says more than`() {
         val check = TidyCheck(5000, moreThan = true, folders = 12, hidden = 0, sortedBefore = false, kinds = emptyList())
-        assertTrue(ChatViewModel.tidyReply("DCIM", check).contains("::stat 0 loose files | 5,000+ files in 12 of your folders"))
+        assertTrue(ChatReplies.tidyReply("DCIM", check).contains("::stat 0 loose files | 5,000+ files in 12 of your folders"))
     }
 
     @Test fun `the chat stays put while its plan is carried out`() {
