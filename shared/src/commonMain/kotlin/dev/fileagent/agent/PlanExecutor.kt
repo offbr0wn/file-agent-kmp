@@ -43,10 +43,10 @@ class PlanExecutor(private val fs: FileSystemGateway) {
         val failures = mutableListOf<Pair<PlannedAction, String>>()
         val created = mutableListOf<String>()
         val copies = plan.actions.filterIsInstance<PlannedAction.Copy>()
-        val copyTotal = copies.sumOf { sizeOf(it.from) }
+        val copyTotal = copies.sumOf { fs.sizeOf(it.from) }
         // Room is checked for all the copies at once, so a copy that won't fit copies nothing.
         val noRoom = copies.groupBy { it.to.trim('/').substringBefore('/') }.firstNotNullOfOrNull { (_, list) ->
-            runCatching { checkRoom(list.first().to, list.sumOf { sizeOf(it.from) }) }.exceptionOrNull()?.message
+            runCatching { checkRoom(list.first().to, list.sumOf { fs.bytesToCopy(it.from, it.to) }) }.exceptionOrNull()?.message
         }
         var copied = 0L
         var skipped = 0
@@ -79,7 +79,7 @@ class PlanExecutor(private val fs: FileSystemGateway) {
                         PlannedAction.Move(action.path, bin, "deleted")
                     }
                     is PlannedAction.Zip -> {
-                        val total = action.paths.sumOf { sizeOf(it) }
+                        val total = action.paths.sumOf { fs.sizeOf(it) }
                         checkRoom(action.to, total)
                         onBytes(0, total)
                         fs.zip(action.paths, action.to) { onBytes(it.coerceAtMost(total), total) }
@@ -174,12 +174,6 @@ class PlanExecutor(private val fs: FileSystemGateway) {
         return skipped
     }
 
-    /** Bytes in a file, or in everything inside a folder. */
-    private fun sizeOf(path: String): Long {
-        val e = fs.info(path) ?: return 0
-        return if (e.isDir) fs.list(path).sumOf { sizeOf(it.path) } else e.sizeBytes
-    }
-
     private fun checkRoom(path: String, needed: Long) {
         val free = fs.freeBytes(path) ?: return
         if (needed > free) throw IllegalStateException("Not enough space: needs ${readableSize(needed)}, ${readableSize(free)} free")
@@ -199,8 +193,10 @@ class PlanExecutor(private val fs: FileSystemGateway) {
     /**
      * Reverses moves newest first, then removes the folders the change made, if they are empty.
      * Folders that already existed, or that hold anything now, are always left alone.
+     * What a copy or zip made goes to the bin as binned at [nowMillis], the time of the Undo: the bin
+     * clears itself by that date, so the time of the change would have it gone at once.
      */
-    fun undo(batch: UndoBatch, nowMillis: Long = batch.appliedAtMillis): List<String> {
+    fun undo(batch: UndoBatch, nowMillis: Long): List<String> {
         val problems = mutableListOf<String>()
         batch.done.asReversed().forEach { action ->
             runCatching {

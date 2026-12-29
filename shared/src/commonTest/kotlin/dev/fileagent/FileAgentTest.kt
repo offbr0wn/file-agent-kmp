@@ -82,7 +82,7 @@ class FileAgentTest {
         val exec = PlanExecutor(fs)
         val result = exec.apply(plan, 0)
         assertTrue(fs.exists("Download/Docs/cv.pdf"))
-        exec.undo(result.batch)
+        exec.undo(result.batch, 9)
         assertTrue(fs.exists("Download/cv.pdf"))
     }
 
@@ -250,7 +250,7 @@ class FileAgentTest {
         assertTrue("Download/FileAgent Bin/42/old.apk" in fs.fileSet)
         assertTrue("Download/old.apk" !in fs.fileSet)
 
-        exec.undo(result.batch)
+        exec.undo(result.batch, 9)
         assertTrue("Download/old.apk" in fs.fileSet)
         assertTrue(!fs.exists("Download/FileAgent Bin"), "the bin folder Undo emptied is taken away")
     }
@@ -272,7 +272,7 @@ class FileAgentTest {
         val result = exec.apply(plan, 0)
         assertEquals(listOf("Download/Docs/Letters", "Download/Docs"), result.batch.createdDirs)
 
-        assertTrue(exec.undo(result.batch).isEmpty())
+        assertTrue(exec.undo(result.batch, 9).isEmpty())
         assertTrue("Download/cv.pdf" in fs.fileSet && "Download/bill.pdf" in fs.fileSet)
         assertTrue(!fs.exists("Download/Docs/Letters") && !fs.exists("Download/Docs"))
         assertTrue(fs.exists("Download/Old"), "a folder that was already there stays")
@@ -289,7 +289,7 @@ class FileAgentTest {
         val exec = PlanExecutor(fs)
         val result = exec.apply(plan, 0)
         fs.fileSet += "Download/Docs/new.txt" // the user saved something there since
-        exec.undo(result.batch)
+        exec.undo(result.batch, 9)
         assertTrue("Download/cv.pdf" in fs.fileSet)
         assertTrue("Download/Docs/new.txt" in fs.fileSet)
     }
