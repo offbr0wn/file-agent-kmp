@@ -1,0 +1,41 @@
+# Releases the version testers have to everyone on Google Play, once they have had it for 12 hours
+# and Google isn't reviewing anything else. The rules are in release_to_everyone.py.
+# To stop it, set the repository variable PUBLIC_RELEASES to "off" or disable this workflow.
+name: Release to everyone
+on:
+  schedule:
+    - cron: '43 * * * *' # GitHub fires it only every few hours on this repo, which is often enough
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check with Google Play but send nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  pull-requests: read # PR descriptions, for their "What's new:" lines
+
+concurrency:
+  group: release-to-everyone
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the build-<n> tags, for the changelog
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet google-auth requests
+      - name: Release the testers' version
+        env:
+          GOOGLE_PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLIC_RELEASES: ${{ vars.PUBLIC_RELEASES }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+        run: python .github/scripts/release_to_everyone.py
