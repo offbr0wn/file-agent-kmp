@@ -42,7 +42,7 @@ import dev.fileagent.desktop.res.have_plus
 import dev.fileagent.desktop.res.manage_plus
 import dev.fileagent.desktop.res.messages_left
 import dev.fileagent.desktop.res.n_of_n_free_left
-import dev.fileagent.desktop.res.never_run_out
+import dev.fileagent.desktop.res.never_expire
 import dev.fileagent.desktop.res.one_time
 import dev.fileagent.desktop.res.opens_card_page
 import dev.fileagent.desktop.res.opens_top_up_page
@@ -83,7 +83,7 @@ fun YourMessages(state: AccountState, onIntent: (AccountIntent) -> Unit) {
         Bar(left.toFloat() / state.full)
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val plusLines = listOf(stringResource(Res.string.plus_messages), stringResource(Res.string.plus_backup))
-            val topUpLines = listOf(stringResource(Res.string.top_up_messages), stringResource(Res.string.never_run_out))
+            val topUpLines = listOf(stringResource(Res.string.top_up_messages), stringResource(Res.string.never_expire))
             if (!state.plus) {
                 Offer(Res.string.plus, Res.string.plus_price, Res.string.a_month, plusLines, !buyingTopUp, tag = true) { topUp = false }
             }

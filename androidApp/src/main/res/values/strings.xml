@@ -600,7 +600,7 @@
     <string name="ai_count_a_month">%1$s a month</string>
     <string name="ai_count_messages">%1$s messages</string>
     <string name="ai_cloud_backup">Cloud backup</string>
-    <string name="ai_never_run_out">Never run out</string>
+    <string name="ai_never_expire">Never expire</string>
     <string name="ai_already_paid_restore">Already paid? Restore</string>
     <string name="ai_sign_in_to_restore">Sign in to bring back your plan and messages.</string>
     <string name="ai_signed_in_plan_here">You\'re signed in, so your plan is already here.</string>
