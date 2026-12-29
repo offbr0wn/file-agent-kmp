@@ -210,7 +210,7 @@
     <string name="your_company_key">Your %1$s key</string>
     <string name="other">Other</string>
     <string name="other_company">Another AI</string>
-    <string name="paste_key">Paste account key</string>
+    <string name="paste_key">Paste your key</string>
     <string name="key_is_saved">Saved. Paste a new one to change it.</string>
     <string name="web_address">Web address</string>
     <string name="web_address_hint">https://</string>

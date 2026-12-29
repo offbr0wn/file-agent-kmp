@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -122,10 +121,12 @@ fun Composer(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(Icons.AddPicture, stringResource(Res.string.add_picture), { onIntent(ChatIntent.AddPicture) })
-            FoldersChip(state, onIntent)
-            AiChip(state, menuOpen, onMenu)
-            Spacer(Modifier.weight(1f))
+            // When it gets tight the folder's name is cut short, never the round button at the end.
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(Icons.AddPicture, stringResource(Res.string.add_picture), { onIntent(ChatIntent.AddPicture) })
+                FoldersChip(state, Modifier.weight(1f, fill = false), onIntent)
+                AiChip(state, menuOpen, onMenu)
+            }
             if (state.busy) StopButton { onIntent(ChatIntent.Stop) } else SendButton(canSend, ::send)
         }
     }
@@ -162,18 +163,18 @@ private fun Chip(icon: ImageVector, label: String, description: String, on: Bool
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(15.dp), tint = if (own) c.primary else c.textSub)
-        Line(label, deskText(13, FontWeight.Medium), Modifier.widthIn(max = 82.dp), if (on) c.onChip else c.text)
+        Line(label, deskText(13, FontWeight.Medium), Modifier.weight(1f, fill = false).widthIn(max = 82.dp), if (on) c.onChip else c.text)
         Icon(Icons.Down, null, Modifier.size(12.dp), tint = c.textSub)
     }
 }
 
 /** The folders the AI may use in this chat. */
 @Composable
-private fun FoldersChip(state: ChatState, onIntent: (ChatIntent) -> Unit) {
+private fun FoldersChip(state: ChatState, modifier: Modifier, onIntent: (ChatIntent) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val first = state.chatPlaces.firstOrNull().orEmpty()
     val label = if (state.chatPlaces.size > 1) "$first +${state.chatPlaces.size - 1}" else first
-    Box {
+    Box(modifier) {
         Chip(Icons.Folder, label, stringResource(Res.string.folders_for_chat), on = false, own = false) { open = !state.busy }
         DropdownMenu(open, { open = false }, containerColor = Desk.colors.card) {
             GroupLabel(stringResource(Res.string.folders_for_chat), Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
