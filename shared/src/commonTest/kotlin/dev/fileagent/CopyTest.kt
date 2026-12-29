@@ -155,6 +155,47 @@ class CopyTest {
         assertFalse(result.batch.changesFiles)
     }
 
+    /** A copy to the NAS that was stopped: most of it is there, and there is room for the rest but not for all of it. */
+    private fun halfCopied() = SizedFs(
+        mapOf(
+            "Camera/Trip/1.mp4" to 60L,
+            "Camera/Trip/Day 2/2.mp4" to 50L,
+            "Camera/Trip/3.mp4" to 20L,
+            "NAS/Trip/1.mp4" to 60L,
+            "NAS/Trip/Day 2/2.mp4" to 50L,
+        ),
+        free = 25,
+    )
+
+    @Test
+    fun aStoppedCopyCanBeFinishedWithRoomForTheRestOnly() {
+        val fs = halfCopied()
+        val result = apply(fs, PlannedAction.Copy("Camera/Trip", "NAS/Trip", ""))
+        assertEquals(emptyList(), result.failures)
+        assertEquals(2, result.skipped)
+        assertEquals(20L, fs.sizes["NAS/Trip/3.mp4"])
+    }
+
+    @Test
+    fun aDifferentFileWithTheSameNameStillNeedsRoom() {
+        val fs = SizedFs(mapOf("Camera/Trip/1.mp4" to 60L, "NAS/Trip/1.mp4" to 10L), free = 25)
+        val result = apply(fs, PlannedAction.Copy("Camera/Trip", "NAS/Trip", ""))
+        assertTrue(result.failures.single().second.startsWith("Not enough space"))
+        assertEquals(0, fs.copiedFiles)
+    }
+
+    @Test
+    fun agentPlansTheRestOfAStoppedCopy() = runTest {
+        val llm = ScriptedLlm(
+            listOf(
+                listOf("propose_copy" to mapOf("paths" to "Camera/Trip", "to_folder" to "NAS")),
+                listOf("finish" to mapOf("summary" to "Copy the rest")),
+            ),
+        )
+        val plan = FileAgent(llm, halfCopied()).plan("carry on copying Trip to the nas")
+        assertEquals(listOf(PlannedAction.Copy("Camera/Trip", "NAS/Trip", "")), plan.actions)
+    }
+
     @Test
     fun stopKeepsWhatWasCopiedAndUndoCanTakeIt() {
         val fs = SizedFs(mapOf("Camera/a.jpg" to 10L, "Camera/b.jpg" to 10L))

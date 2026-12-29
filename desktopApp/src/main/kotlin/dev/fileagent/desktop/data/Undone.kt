@@ -13,6 +13,7 @@ data class Undone(val back: Int, val left: UndoBatch?)
 fun undoFiles(places: PlacesRepository, batch: UndoBatch): Undone {
     val fs = places.fileSystem()
     val executor = PlanExecutor(fs)
+    val now = System.currentTimeMillis()
 
     fun there(path: String) = runCatching { fs.exists(path) }.getOrDefault(true)
 
@@ -34,7 +35,7 @@ fun undoFiles(places: PlacesRepository, batch: UndoBatch): Undone {
             is PlannedAction.Unzip -> listOf(step.to)
             is PlannedAction.Mkdir, is PlannedAction.Delete -> return@forEach
         }
-        val worked = executor.undo(batch.copy(done = listOf(step), createdDirs = emptyList())).isEmpty() && made.all(::reachable)
+        val worked = executor.undo(batch.copy(done = listOf(step), createdDirs = emptyList()), now).isEmpty() && made.all(::reachable)
         when {
             worked -> back++
             made.any(::stuck) -> left += step
@@ -44,7 +45,7 @@ fun undoFiles(places: PlacesRepository, batch: UndoBatch): Undone {
         }
     }
     // Then the folders the change made, where they are empty now.
-    executor.undo(batch.copy(done = emptyList()))
+    executor.undo(batch.copy(done = emptyList()), now)
     return Undone(back, batch.copy(done = left.asReversed().toList()).takeIf { left.isNotEmpty() })
 }
 

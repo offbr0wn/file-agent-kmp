@@ -935,7 +935,7 @@ class FileAgent(
                 }
             }
             if (adding.isNotEmpty()) {
-                val needed = adding.sumOf { sizeOf(it.from) }
+                val needed = adding.sumOf { fs.bytesToCopy(it.from, it.to) }
                 val free = fs.freeBytes(folder)
                 require(free == null || needed <= free) {
                     "Not enough room in $place: the copy needs ${readableSize(needed)}, only ${readableSize(free ?: 0)} free. " +
@@ -1405,12 +1405,6 @@ class FileAgent(
         is PlannedAction.Zip -> to
         is PlannedAction.Unzip -> to
         is PlannedAction.Copy -> to
-    }
-
-    /** Bytes in a file, or in everything inside a folder. */
-    private fun sizeOf(path: String): Long {
-        val e = fs.info(path) ?: return 0
-        return if (e.isDir) fs.list(path).sumOf { sizeOf(it.path) } else e.sizeBytes
     }
 
     private fun ToolCall.str(key: String) = input[key]?.jsonPrimitive?.contentOrNull?.let(::cleanArg)

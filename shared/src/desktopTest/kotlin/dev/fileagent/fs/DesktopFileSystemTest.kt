@@ -50,7 +50,7 @@ class DesktopFileSystemTest {
         assertTrue(File(dir, "Sorted/Installers/app.dmg").isFile)
 
         File(dir, "Sorted/Installers/.DS_Store").writeText("Finder looked in here")
-        assertTrue(PlanExecutor(fs).undo(done.batch).isEmpty())
+        assertTrue(PlanExecutor(fs).undo(done.batch, 9).isEmpty())
         assertEquals(setOf("setup.exe", "app.dmg", "cv.pdf"), dir.list()!!.toSet())
     }
 

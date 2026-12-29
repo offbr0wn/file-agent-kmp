@@ -157,7 +157,7 @@ class AppGraph(context: Context) {
                 },
                 modelName = { if (provider == Provider.Hosted) "File Agent AI, powered by Claude Haiku" else modelFor(provider) },
                 // All places, not just this chat's: the last change may be from Files or another chat.
-                undo = HistoryUndo(undoHistory) { PlanExecutor(placesFs()).undo(it) },
+                undo = HistoryUndo(undoHistory) { PlanExecutor(placesFs()).undo(it, System.currentTimeMillis()) },
                 placeWhere = { name -> loadPlaces().firstOrNull { it.name == name }?.let(::whereForAi) },
                 slowPlace = { name -> loadPlaces().firstOrNull { it.name == name }?.type == PlaceType.Smb },
                 pictures = mediaLook,
