@@ -69,6 +69,46 @@ class TightContextTest {
     }
 
     @Test
+    fun cleanJunkKeepsOneCopyWhenThePlanBinsTheFolderOfTheOther() = runTest {
+        // "Delete the Old folder and clean up": the copy that would stay is inside Old, so it goes too.
+        val fs = FakeFs(listOf("Download/Old/photo.jpg", "Download/photo.jpg", "Download/photo (1).jpg", "Download/Old/photo (2).jpg"))
+        val same = object : JunkFinder {
+            override suspend fun find(folder: String, kinds: Set<JunkKind>) =
+                listOf("Download/Old/photo (2).jpg", "Download/photo.jpg", "Download/photo (1).jpg")
+                    .map { JunkFile(it, JunkKind.Copy, 2_000_000, keep = "Download/Old/photo.jpg") }
+        }
+        val llm = ScriptedLlm(
+            listOf(
+                listOf("propose_delete" to mapOf("path" to "Download/Old")),
+                listOf("propose_clean_junk" to mapOf("folder" to "Download", "kinds" to "copies")),
+                listOf("finish" to mapOf("summary" to "Cleaned")),
+            ),
+        )
+        val plan = FileAgent(llm, fs, junk = same).plan("delete Old and clean up")
+        assertEquals(listOf("Download/Old", "Download/photo (1).jpg"), plan.actions.map { (it as PlannedAction.Delete).path })
+    }
+
+    @Test
+    fun cleanJunkOnASlowPlaceSaysCopiesWereNotChecked() = runTest {
+        // The app never reads a NAS for copies, so its finder comes back empty there.
+        val none = object : JunkFinder {
+            override suspend fun find(folder: String, kinds: Set<JunkKind>) = emptyList<JunkFile>()
+        }
+        suspend fun answer(args: Map<String, String>): String {
+            val llm = ScriptedLlm(listOf(listOf("propose_clean_junk" to args), listOf("finish" to mapOf("summary" to "Done"))))
+            val agent = FileAgent(llm, FakeFs(listOf("NAS/cv.pdf")), junk = none, slowPlace = { it == "NAS" })
+            return agent.newSession("clean up").also { agent.run(it) }.messages.toString()
+        }
+        val all = answer(mapOf("folder" to "NAS"))
+        assertTrue("Extra copies could not be checked" in all, all)
+        assertFalse("0 extra copies" in all, all)
+        assertTrue("0 app installers" in all, all)
+        val onlyCopies = answer(mapOf("folder" to "NAS", "kinds" to "copies"))
+        assertTrue("Extra copies could not be checked" in onlyCopies, onlyCopies)
+        assertFalse("Nothing to clean up" in onlyCopies, onlyCopies)
+    }
+
+    @Test
     fun cleanJunkSaysSoWhenTheFolderIsClean() = runTest {
         val fs = FakeFs(listOf("Download/cv.pdf"))
         val llm = ScriptedLlm(

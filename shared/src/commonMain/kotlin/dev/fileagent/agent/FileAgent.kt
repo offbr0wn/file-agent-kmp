@@ -1250,6 +1250,9 @@ class FileAgent(
         if (read.isNotEmpty()) {
             if (junk != null) {
                 found += junk.find(folder, read)
+                // Telling copies apart means reading the files, which a NAS is too slow for. Say so, or
+                // "0 extra copies" would sound like there are none.
+                if (JunkKind.Copy in read && slowPlace(folder.substringBefore('/'))) notes += COPIES_NOT_CHECKED
             } else {
                 if (JunkKind.Installer in
                     read
@@ -1257,17 +1260,18 @@ class FileAgent(
                     found +=
                         walkFiles(folder) { it.extension in device.installers }.map { JunkFile(it.path, JunkKind.Installer, it.sizeBytes) }
                 }
-                if (JunkKind.Copy in read) notes += "Extra copies could not be checked here."
+                if (JunkKind.Copy in read) notes += COPIES_NOT_CHECKED
             }
         }
         if (JunkKind.Leftover in kinds) {
             found +=
                 walkFiles(folder) { it.extension in JunkKind.LEFTOVER_TYPES }.map { JunkFile(it.path, JunkKind.Leftover, it.sizeBytes) }
         }
-        // When the plan already sends the copy that was going to stay to the bin, one of its
-        // extras stays instead, so a clean-up never leaves the user with no copy at all.
-        val binned = actions.mapNotNull { (it as? PlannedAction.Delete)?.path }.toSet()
-        val spared = found.filter { it.kind == JunkKind.Copy && it.keep in binned && it.path !in binned }
+        // When the plan already sends the copy that was going to stay to the bin, by itself or with the
+        // folder it is in, one of its extras stays instead, so a clean-up never leaves the user with no copy at all.
+        val binned = actions.mapNotNull { (it as? PlannedAction.Delete)?.path }
+        fun goes(path: String?) = path != null && binned.any { path == it || path.startsWith("$it/") }
+        val spared = found.filter { it.kind == JunkKind.Copy && goes(it.keep) && !goes(it.path) }
             .groupBy { it.keep }.values.map { it.first().path }.toSet()
         val counts = mutableMapOf<JunkKind, Int>()
         var bytes = 0L
@@ -1286,19 +1290,21 @@ class FileAgent(
                 // Already planned or gone: nothing to add.
             }
         }
+        // A kind that wasn't checked has no count to report.
+        val labels = listOfNotNull(
+            (JunkKind.Copy to "extra copies").takeIf { COPIES_NOT_CHECKED !in notes },
+            JunkKind.Installer to "app installers",
+            JunkKind.Leftover to "unfinished downloads",
+        ).filter { it.first in kinds }
         var emptyText = ""
         if (JunkKind.Empty in kinds) {
             val empty = planEmpty(folder, null, actions, onEvent)
-            emptyText = ", ${empty.files} empty file(s), ${empty.folders} empty folder(s)"
+            emptyText = "${if (labels.isEmpty()) "" else ", "}${empty.files} empty file(s), ${empty.folders} empty folder(s)"
             counts[JunkKind.Empty] = (counts[JunkKind.Empty] ?: 0) + empty.files + empty.folders
             if (empty.cutShort) notes += "$folder is very big: only part of it was checked for empty items."
         }
-        val labels = listOf(
-            JunkKind.Copy to "extra copies",
-            JunkKind.Installer to "app installers",
-            JunkKind.Leftover to "unfinished downloads",
-        )
-        val parts = labels.filter { it.first in kinds }.joinToString { "${counts[it.first] ?: 0} ${it.second}" }
+        val parts = labels.joinToString { "${counts[it.first] ?: 0} ${it.second}" }
+        if (parts.isEmpty() && emptyText.isEmpty()) return "Nothing in $folder was looked at. " + notes.joinToString("\n")
         val total = counts.values.sum()
         val extra = if (notes.isEmpty()) "" else "\n" + notes.joinToString("\n")
         if (total == 0) {
@@ -1808,6 +1814,9 @@ class FileAgent(
             }
             putJsonArray("required") { required.forEach { add(JsonPrimitive(it)) } }
         }
+
+        /** For the AI, when propose_clean_junk could not look for copies. */
+        private const val COPIES_NOT_CHECKED = "Extra copies could not be checked here. Tell the user that part was not done."
 
         /** Why a folder is made when the AI only asked for the moves into it. */
         private const val FOR_MOVES = "Folder for moved files"
