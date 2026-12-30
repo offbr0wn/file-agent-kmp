@@ -54,10 +54,12 @@ class AutoTidyViewModel(
         if (current.undoing) return
         setState { copy(undoing = true, undoGone = false, undone = null) }
         viewModelScope.launch {
-            val ok = withContext(io) { runCatching { files.undo(report.at) }.getOrDefault(false) }
+            val back = withContext(io) { runCatching { files.undo(report.at) } }
+            // It broke before anything moved, and can still be undone: the card stays for another try.
+            if (back.isFailure) return@launch setState { copy(undoing = false) }
             // Either way the card's run is over: undone now, or no longer undoable.
             withContext(io) { repo.setReport(null) }
-            setState { copy(undoing = false, undoGone = !ok, undone = if (ok) report.total else null) }
+            setState { copy(undoing = false, undoGone = back.getOrNull() == null, undone = back.getOrNull()) }
         }
     }
 

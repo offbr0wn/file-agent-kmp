@@ -150,9 +150,13 @@ class AutoTidyUndoReceiver : BroadcastReceiver() {
         val graph = AppGraph.get(context)
         val label = context.getString(R.string.auto_tidy_putting_back)
         graph.fileWork.run(label, onFailure = {}) {
-            val ok = GraphAutoTidyFiles(graph).undo(at)
+            val back = GraphAutoTidyFiles(graph).undo(at)
             if (graph.autoTidy.report.value?.at == at) graph.autoTidy.setReport(null)
-            context.getString(if (ok) R.string.auto_tidy_put_back else R.string.auto_tidy_nothing_to_undo)
+            if (back == null) {
+                context.getString(R.string.auto_tidy_gone)
+            } else {
+                context.resources.getQuantityString(R.plurals.auto_tidy_undone, back, back)
+            }
         }
     }
 

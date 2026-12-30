@@ -860,8 +860,6 @@
         <item quantity="other">Tidied %,d new files</item>
     </plurals>
     <string name="auto_tidy_putting_back">Putting files back…</string>
-    <string name="auto_tidy_put_back">Files put back where they were</string>
-    <string name="auto_tidy_nothing_to_undo">Nothing to undo: already put back</string>
     <string name="auto_tidy_menu_kind">New files sort by kind each evening</string>
     <string name="auto_tidy_menu_month">New files sort by month each evening</string>
     <string name="auto_tidy_menu_off">Sorts new files each evening</string>
