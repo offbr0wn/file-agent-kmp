@@ -237,7 +237,7 @@ internal fun PlanCard(
                     allPacking && zips == 0 -> stringResource(R.string.plan_will_unzip)
                     allCopies -> stringResource(R.string.plan_will_copy)
                     foldersOnly -> stringResource(R.string.plan_new)
-                    deletes > 0 && moves == 0 -> stringResource(R.string.plan_go_to_the_bin_undo)
+                    deletes > 0 && moves == 0 -> stringResource(R.string.plan_go_to_the_bin)
                     allRenames -> stringResource(R.string.plan_will_rename)
                     else -> stringResource(R.string.plan_will_move)
                 },
@@ -412,7 +412,9 @@ internal fun PlanCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InkTextButton(stringResource(R.string.plan_not_now), { chat.onIntent(ChatIntent.DiscardPlan) })
                     Spacer(Modifier.weight(1f))
-                    Text(stringResource(R.string.plan_undo_any_time), style = SuiType.bodySm, color = Ink)
+                    // The bin clears itself after 7 days, so a delete can't be undone for ever.
+                    val undo = if (deletes > 0) R.string.plan_undo_for_7_days else R.string.plan_undo_any_time
+                    Text(stringResource(undo), style = SuiType.bodySm, color = Ink)
                 }
             }
         }

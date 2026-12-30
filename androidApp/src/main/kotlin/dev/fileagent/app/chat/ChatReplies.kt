@@ -63,7 +63,7 @@ object ChatReplies {
         val lines = mutableListOf<String>()
         if (check.sortedBefore) {
             lines += "$name is already tidy, so nothing needs to move."
-            lines += "::stat 0 loose files | $files already sit in $folders"
+            lines += "::stat 0 loose files | $files already ${if (check.filesInFolders == 1) "sits" else "sit"} in $folders"
             val kinds = check.kinds.take(3) + listOfNotNull(
                 check.kinds.drop(3).sumOf { it.second }.takeIf { it > 0 }?.let { "Other" to it },
             )

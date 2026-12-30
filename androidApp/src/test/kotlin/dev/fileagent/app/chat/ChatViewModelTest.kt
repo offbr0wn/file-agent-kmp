@@ -491,6 +491,11 @@ class ChatViewModelTest {
         )
     }
 
+    @Test fun `tidy reply for one file reads as one`() {
+        val check = TidyCheck(1, moreThan = false, folders = 1, hidden = 0, sortedBefore = true, kinds = listOf("Images" to 1))
+        assertTrue(ChatReplies.tidyReply("Download", check).contains("::stat 0 loose files | 1 file already sits in 1 folder\n"))
+    }
+
     @Test fun `tidy reply for an empty folder`() {
         val check = TidyCheck(0, moreThan = false, folders = 0, hidden = 1, sortedBefore = false, kinds = emptyList())
         assertEquals(
