@@ -217,6 +217,65 @@ class CloudBackupSyncTest {
         assertEquals(true, File(app.filesDir, "chats/b.json").exists())
     }
 
+    /** Every chat failed to come down, and the card said "Up to date." as if there was nothing to bring back. */
+    @Test
+    fun aRestoreThatMissedChatsSaysSo() = runBlocking {
+        val server = FakeServer()
+        chat("a")
+        CloudBackup(app, { "token" }, server::call).turnOn()
+
+        val backup = newPhone(server)
+        server.notNow = name("chats/a.json")
+        assertEquals(0, backup.restore())
+        assertEquals(BackupNotes.restored(0, missed = 1), backup.state.value.note)
+        assertEquals(false, backup.state.value.noteGood)
+
+        server.notNow = null
+        assertEquals(1, backup.restore())
+        assertEquals("Restored 1 file.", backup.state.value.note)
+        assertEquals(true, backup.state.value.noteGood)
+    }
+
+    /** One chat that can't be opened stopped the restore there, and the chats after it never came back. */
+    @Test
+    fun oneBrokenChatDoesNotHoldBackTheOthers() = runBlocking {
+        val server = FakeServer()
+        listOf("a", "b", "c").forEach(::chat)
+        CloudBackup(app, { "token" }, server::call).turnOn()
+
+        listOf("a", "b", "c").forEach { broken ->
+            val backup = newPhone(server)
+            val whole = server.stored.getValue(name("chats/$broken.json"))
+            server.stored[name("chats/$broken.json")] = whole.copyOf(whole.size - 1)
+            assertEquals(2, backup.restore())
+            assertEquals(false, backup.state.value.noteGood)
+            server.stored[name("chats/$broken.json")] = whole
+        }
+    }
+
+    /** The connection drops part way: the chats that did come back are shown, and the rest can follow. */
+    @Test
+    fun aRestoreCutOffPartWayKeepsWhatCameBack() = runBlocking {
+        val server = FakeServer()
+        listOf("a", "b", "c").forEach(::chat)
+        CloudBackup(app, { "token" }, server::call).turnOn()
+
+        clean()
+        var left = 1
+        var online = false
+        val backup = CloudBackup(app, { "token" }, { method, path, body ->
+            val file = method == "GET" && path.length > 60
+            if (file && !online && left-- <= 0) throw java.io.IOException("offline")
+            server.call(method, path, body)
+        })
+        assertEquals(1, backup.restore())
+        assertEquals(BackupNotes.restored(1, missed = 2), backup.state.value.note)
+
+        online = true
+        assertEquals(2, backup.restore())
+        assertEquals("Restored 2 files.", backup.state.value.note)
+    }
+
     /** The files went up but the list didn't: the next sync sends the list, though no chat changed since. */
     @Test
     fun aListThatDidNotGoUpIsSentNextTime() = runBlocking {
