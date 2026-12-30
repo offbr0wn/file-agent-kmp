@@ -228,7 +228,7 @@
     <string name="plan_1_folder">1 folder.</string>
     <string name="plan_of_picked">%1$,d of %2$,d picked</string>
     <string name="plan_new">New</string>
-    <string name="plan_go_to_the_bin_undo">Go to the bin, undo any time</string>
+    <string name="plan_go_to_the_bin">Go to the bin for 7 days</string>
     <string name="plan_will_move">Will move</string>
     <string name="plan_to_bin">To bin</string>
     <string name="plan_to">To %1$s</string>
@@ -238,6 +238,7 @@
     <string name="plan_verb_count">%1$s (%2$,d)</string>
     <string name="plan_not_now">Not now</string>
     <string name="plan_undo_any_time">Undo any time</string>
+    <string name="plan_undo_for_7_days">Undo for 7 days</string>
     <plurals name="plan_zip_files">
         <item quantity="one">Zip file</item>
         <item quantity="other">Zip files</item>
@@ -783,7 +784,7 @@
     <string name="space_looking_everywhere">Looking in every folder inside</string>
     <string name="space_comparing">Comparing look-alike files… %1$,d of %2$,d</string>
     <string name="space_copies_by_content">Copies are matched by what\'s inside the file, not by name, so photo.jpg and photo (1).jpg only count if they really are the same.</string>
-    <string name="space_bin_keeps">The bin keeps them for 7 days. Undo or put back any time.</string>
+    <string name="space_bin_keeps">The bin keeps them for 7 days. Undo or put back before then.</string>
     <string name="space_copies">Copies</string>
     <string name="space_big_old">Big old files</string>
     <string name="space_installers">Old installers</string>
