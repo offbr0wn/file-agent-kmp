@@ -1,7 +1,9 @@
 package dev.fileagent.app.autotidy
 
 import dev.fileagent.agent.Plan
+import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.PlannedAction
+import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.fs.FileSystemGateway
 import dev.fileagent.rules.RuleSorter
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -164,8 +166,21 @@ interface AutoTidyFiles {
     fun photosOnly(path: String): Boolean
 
     /**
-     * Puts the run made at [at] back. False when that change can't be undone any more
-     * (already undone, or too old to be in the undo history).
+     * Puts the run made at [at] back, and returns how many files went back. Null when that change can't be
+     * undone any more (already undone, too old to be in the undo history, or every file has gone since).
      */
-    fun undo(at: Long): Boolean
+    fun undo(at: Long): Int?
+}
+
+/** Undoes the run made at [at] from the shared [history]. See [AutoTidyFiles.undo]. */
+fun undoTidy(history: UndoHistory, fs: () -> FileSystemGateway, at: Long, nowMillis: Long): Int? {
+    val batch = history.take(at) ?: return null
+    val stuck = try {
+        PlanExecutor(fs()).undo(batch, nowMillis).size
+    } catch (e: Exception) {
+        history.add(batch) // nothing was put back: keep it for another try
+        throw e
+    }
+    // Files deleted or moved by hand since the run have nothing to put back.
+    return (batch.done.count { it is PlannedAction.Move } - stuck).takeIf { it > 0 }
 }

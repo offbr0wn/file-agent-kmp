@@ -1,6 +1,8 @@
 package dev.fileagent.app.autotidy
 
+import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.PlannedAction
+import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.fs.FileSystemGateway
 import dev.fileagent.fs.parentOf
@@ -43,14 +45,17 @@ class AutoTidyViewModelTest {
         val photos = setOf("Screenshots")
         val undone = mutableListOf<Long>()
         var canUndo = true
+        var stuck = 0
+        var breaks = false
 
         override fun candidates() = places
 
         override fun photosOnly(path: String) = path in photos
 
-        override fun undo(at: Long): Boolean {
+        override fun undo(at: Long): Int? {
+            if (breaks) error("storage is busy")
             if (canUndo) undone += at
-            return canUndo
+            return if (canUndo) 3 - stuck else null
         }
     }
 
@@ -119,6 +124,38 @@ class AutoTidyViewModelTest {
         assertNull(state.undone)
     }
 
+    /** Files deleted or moved by hand since the evening can't go back, and must not be counted as if they did. */
+    @Test
+    fun undoCountsOnlyTheFilesThatWentBack() {
+        files.stuck = 2
+        send(AutoTidyIntent.Undo)
+        assertEquals(1, state.undone)
+    }
+
+    @Test
+    fun anUndoThatBreaksKeepsTheCardForAnotherTry() {
+        files.breaks = true
+        send(AutoTidyIntent.Undo)
+        assertEquals(report, state.report)
+        assertFalse(state.undoing || state.undoGone)
+
+        files.breaks = false
+        send(AutoTidyIntent.Undo)
+        assertEquals(3, state.undone)
+    }
+
+    @Test
+    fun undoTidyLeavesOutFilesThatAreGone() {
+        val fs = MemFs(listOf("Download/a.pdf", "Download/b.jpg", "Download/c.mp3"))
+        val batch = PlanExecutor(fs).apply(planAutoTidy(fs, listOf(TidyFolder("Download")), nowMillis = 10_000, minAgeMillis = 0).plan, 42).batch
+        val history = UndoHistory({ listOf(batch) }, {})
+        fs.move("Download/Sorted/Images/b.jpg", "Download/Sorted/kept.jpg") // the person moved it by hand
+
+        assertEquals(2, undoTidy(history, { fs }, at = 42, nowMillis = 50))
+        assertTrue(fs.exists("Download/a.pdf") && fs.exists("Download/c.mp3"))
+        assertNull(undoTidy(history, { fs }, at = 42, nowMillis = 60)) // already undone
+    }
+
     @Test
     fun undoOfAGoneChangeSaysSo() {
         files.canUndo = false
@@ -171,6 +208,7 @@ class AutoTidyViewModelTest {
         }
 
         override fun move(from: String, to: String) {
+            require(from in fileSet) { "Not found: $from" }
             fileSet -= from
             fileSet += to
         }

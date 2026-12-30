@@ -1,7 +1,6 @@
 package dev.fileagent.app.autotidy
 
 import android.content.SharedPreferences
-import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.PlaceType
 import dev.fileagent.rules.RuleSorter
@@ -38,14 +37,5 @@ class GraphAutoTidyFiles(private val graph: AppGraph) : AutoTidyFiles {
 
     override fun photosOnly(path: String): Boolean = runCatching { RuleSorter(graph.placesFs()).photosOnly(path) }.getOrDefault(false)
 
-    override fun undo(at: Long): Boolean {
-        val batch = graph.undoHistory.take(at) ?: return false
-        try {
-            PlanExecutor(graph.placesFs()).undo(batch, System.currentTimeMillis())
-        } catch (e: Exception) {
-            graph.undoHistory.add(batch) // nothing was put back: keep it for another try
-            throw e
-        }
-        return true
-    }
+    override fun undo(at: Long): Int? = undoTidy(graph.undoHistory, { graph.placesFs() }, at, System.currentTimeMillis())
 }
