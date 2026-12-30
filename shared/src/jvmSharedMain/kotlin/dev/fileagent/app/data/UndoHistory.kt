@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The changes that can be undone, newest last. Shared by the chat (plans) and the file manager,
- * so Undo in either one sees both. Every change is saved straight away.
+ * so Undo in either one sees both. Every change is saved straight away. A save that fails (no room left)
+ * is let go: the files did move, so the change must still show, and can be undone until the app closes.
  */
 class UndoHistory(load: () -> List<UndoBatch>, private val save: (List<UndoBatch>) -> Unit) {
     private val _batches = MutableStateFlow(load())
@@ -42,8 +43,8 @@ class UndoHistory(load: () -> List<UndoBatch>, private val save: (List<UndoBatch
 
     @Synchronized
     fun set(batches: List<UndoBatch>) {
-        save(batches)
         _batches.value = batches
+        runCatching { save(batches) }
     }
 }
 

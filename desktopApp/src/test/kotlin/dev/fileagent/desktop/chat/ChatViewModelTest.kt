@@ -56,6 +56,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.awt.image.BufferedImage
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import javax.imageio.ImageIO
@@ -112,7 +113,8 @@ class ChatViewModelTest {
     private val brain = ScriptedAi()
     private val server = FakeAccount()
     private val account = AccountRepository(server)
-    private val history = UndoHistory({ emptyList() }, {})
+    private var diskFull = false
+    private val history = UndoHistory({ emptyList() }, { if (diskFull) throw IOException("No space left on device") })
 
     @Before
     fun setUp() {
@@ -196,6 +198,24 @@ class ChatViewModelTest {
 
         vm.tell(ChatIntent.Undo(moved.items.last().undoAt!!))
         vm.waitFor { !it.changingFiles && it.items.last().text == ChatNotes.putBack(1, 0) && it.newestChange == null }
+        assertTrue(File(downloads, "contract.pdf").isFile)
+    }
+
+    /** A copy can fill the disk. The files did change, so the chat must not say that nothing did. */
+    @Test
+    fun aFullDiskStillLeavesTheChangeToUndo() {
+        brain.script += listOf(moveIt)
+        brain.script += listOf(finish)
+        val vm = model()
+        vm.tell(ChatIntent.Send("put my contract with the invoices"))
+        vm.waitFor { !it.busy && it.plan != null }
+        diskFull = true
+        vm.tell(ChatIntent.Apply)
+        val moved = vm.waitFor { !it.changingFiles && it.items.last().kind == ChatKind.Note }
+        assertEquals("Moved 1 file", moved.items.last().text)
+
+        vm.tell(ChatIntent.Undo(moved.items.last().undoAt!!))
+        vm.waitFor { !it.changingFiles && it.items.last().text == ChatNotes.putBack(1, 0) }
         assertTrue(File(downloads, "contract.pdf").isFile)
     }
 

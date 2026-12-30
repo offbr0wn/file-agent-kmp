@@ -41,6 +41,14 @@ class HistoryUndoTest {
         assertTrue(undo.undoLast().startsWith("Nothing to undo"))
     }
 
+    @Test fun `a full phone can not stop a change from being undone`() {
+        val history = UndoHistory({ listOf(older) }, { throw java.io.IOException("No space left on device") })
+        history.add(sort)
+        assertEquals(listOf(older, sort), history.batches.value)
+        assertEquals(sort, history.take(sort.appliedAtMillis))
+        assertEquals(listOf(older), history.batches.value)
+    }
+
     @Test fun `reports files that could not be put back`() = runTest {
         val undo = HistoryUndo(UndoHistory({ listOf(sort) }, {})) { listOf("Download/a.pdf: already exists") }
         assertTrue(undo.undoLast().contains("1 could not be put back"))

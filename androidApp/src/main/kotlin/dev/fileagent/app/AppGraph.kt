@@ -31,6 +31,7 @@ import dev.fileagent.app.data.ForegroundFileWork
 import dev.fileagent.app.data.HistoryUndo
 import dev.fileagent.app.data.PlacesRepository
 import dev.fileagent.app.data.UndoHistory
+import dev.fileagent.app.data.writeWhole
 import dev.fileagent.app.files.FilesRepository
 import dev.fileagent.app.files.PlacesFilesRepository
 import dev.fileagent.fs.AndroidFileSystem
@@ -477,7 +478,7 @@ class AppGraph(context: Context) {
 
     fun loadUndo(): List<UndoBatch> = runCatching { json.decodeFromString<List<UndoBatch>>(undoFile.readText()) }.getOrDefault(emptyList())
 
-    fun saveUndo(batches: List<UndoBatch>) = undoFile.writeText(json.encodeToString(batches.takeLast(20)))
+    fun saveUndo(batches: List<UndoBatch>) = undoFile.writeWhole(json.encodeToString(batches.takeLast(20)))
 
     companion object {
         @Volatile private var instance: AppGraph? = null
