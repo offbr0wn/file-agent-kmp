@@ -165,17 +165,12 @@ class CloudBackup internal constructor(
             if (quiet && (info?.optLong("used") ?: 0L) == 0L) return null
             val key = fetchKey() ?: return null
             _state.update { it.copy(task = BackupTask.Restore) }
-            val n = withContext(Dispatchers.IO) { download(key) }
+            val back = withContext(Dispatchers.IO) { download(key) }
             prefs.edit().putBoolean(ON, true).apply()
             // Restoring is free, but a free account only gets its old copy back: show it as paused, not On.
             if (info != null) setPaused(!info.optBoolean("can_upload", true))
-            val note = when (n) {
-                0 -> "Up to date."
-                1 -> "Restored 1 file."
-                else -> "Restored ${"%,d".format(n)} files."
-            }
-            _state.update { it.copy(on = true, note = note, noteGood = true) }
-            n
+            _state.update { it.copy(on = true, note = BackupNotes.restored(back.files, back.missed), noteGood = back.missed == 0) }
+            back.files
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -312,7 +307,10 @@ class CloudBackup internal constructor(
         }.getOrDefault(emptyList())
     }
 
-    private fun download(key: ByteArray): Int {
+    /** How a restore went: files brought back, and files still in the cloud that could not be this time. */
+    private class Restored(val files: Int, val missed: Int)
+
+    private fun download(key: ByteArray): Restored {
         val (code, body) = callBytes("GET", "/v1/backup/manifest")
         if (code == 404) throw BackupError("There's no cloud backup for this account yet.")
         if (code != 200) throw BackupError("Couldn't reach your backup.")
@@ -320,22 +318,42 @@ class CloudBackup internal constructor(
         val list = manifest.getJSONArray("files")
         val done = doneMap()
         var n = 0
+        var missed = 0
+        var offline: java.io.IOException? = null
         for (i in 0 until list.length()) {
             val e = list.getJSONObject(i)
             val path = e.getString("path")
             if (!(path.startsWith("chats/") || path.startsWith("chat-images/")) || ".." in path) continue
             val target = File(files, path)
             if (target.exists() && target.lastModified() >= e.optLong("mtime")) continue
-            val (c, enc) = callBytes("GET", "/v1/backup/" + name(key, path))
-            if (c != 200) continue
+            // The connection went: count the rest without waiting for each one to time out.
+            if (offline != null) {
+                missed++
+                continue
+            }
+            val (c, enc) = try {
+                callBytes("GET", "/v1/backup/" + name(key, path))
+            } catch (e: java.io.IOException) {
+                offline = e
+                missed++
+                continue
+            }
+            if (c == 404) continue // no longer in the cloud, so trying again won't bring it
+            // One file that can't be opened must not keep the ones after it from coming back.
+            val plain = if (c == 200) runCatching { open(key, enc, name(key, path)) }.getOrNull() else null
+            if (plain == null) {
+                missed++
+                continue
+            }
             target.parentFile?.mkdirs()
-            target.writeBytes(open(key, enc, name(key, path)))
+            target.writeBytes(plain)
             target.setLastModified(e.optLong("mtime"))
             done[path] = "${target.length()}:${target.lastModified()}"
             n++
         }
         saveDone(done)
-        return n
+        if (n == 0) offline?.let { throw it }
+        return Restored(n, missed)
     }
 
     private fun put(name: String, bytes: ByteArray) {
@@ -486,6 +504,17 @@ object BackupNotes {
         0 -> "All backed up. Nothing new to send."
         1 -> "Backed up 1 new file."
         else -> "Backed up $sent new files."
+    }
+
+    /** How a restore went. [missed] files are still in the cloud, but could not be brought back this time. */
+    fun restored(files: Int, missed: Int): String {
+        fun count(n: Int) = if (n == 1) "1 file" else "${"%,d".format(n)} files"
+        return when {
+            missed == 0 && files == 0 -> "Up to date."
+            missed == 0 -> "Restored ${count(files)}."
+            files == 0 -> "Couldn't restore ${count(missed)}. Try again."
+            else -> "Restored ${count(files)}. ${count(missed)} didn't come back, so try again."
+        }
     }
 
     /** The new "Last backup" time after a sync: moves only when the cloud copy changed, or on the first one. */
