@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -66,7 +64,6 @@ internal fun FilesGrid(
 ) {
     val c = LocalSui.current
     val viewFile = LocalFileViewer.current
-    val ctx = LocalContext.current
     // Ticks live in the chat (saved, and sent to the AI), not just on screen.
     val picked = picks
     fun pick(v: Set<String>) = onPicked(paths.filter { it in v }.toSet())
@@ -158,14 +155,11 @@ internal fun FilesGrid(
 @Composable
 internal fun FileCell(chat: ChatUi, path: String, on: Boolean, modifier: Modifier, onOpen: () -> Unit, onTick: () -> Unit) {
     val c = LocalSui.current
-    val ctx = LocalContext.current
     val name = path.substringAfterLast('/')
     val ext = name.substringAfterLast('.', "").lowercase()
     val file = remember(path) { chat.localFileFor(path) }
     val px = with(LocalDensity.current) { 160.dp.roundToPx() }
-    val bmp by produceState(peekFileThumb(file, px), path) {
-        value = file?.let { loadFileThumb(ctx, it, px) }
-    }
+    val bmp = rememberFileThumb(file, path, px)
     val video = ext in setOf("mp4", "mkv", "mov", "webm", "3gp", "avi", "m4v")
     val pickLabel = stringResource(R.string.a11y_pick_name, name)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -175,9 +169,8 @@ internal fun FileCell(chat: ChatUi, path: String, on: Boolean, modifier: Modifie
                 .clickable(onClickLabel = stringResource(R.string.chat_open, name), onClick = onOpen),
             contentAlignment = Alignment.Center,
         ) {
-            val img = bmp
-            if (img != null) {
-                Image(img, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (bmp != null) {
+                Image(bmp, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 Icon(iconForExtension(ext), null, tint = c.textSoft, modifier = Modifier.size(32.dp))
             }

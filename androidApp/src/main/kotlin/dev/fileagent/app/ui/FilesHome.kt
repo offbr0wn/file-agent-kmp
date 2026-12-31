@@ -371,7 +371,7 @@ private fun FileCard(files: List<FileEntry>, onView: (String) -> Unit, localFile
             ListRow(
                 f.name,
                 stringResource(R.string.files_in_place, f.path.substringBeforeLast('/').replace("/", " › "), sizeAndAge(f)),
-                leading = { FileTile(f.name, localFile(f.path)) },
+                leading = { FileTile(f.name, localFile(f.path), f.path) },
                 onClick = { onView(f.path) },
             )
         }
@@ -390,7 +390,7 @@ private fun LazyListScope.fileCardRows(files: List<FileEntry>, onView: (String) 
             ListRow(
                 f.name,
                 stringResource(R.string.files_in_place, f.path.substringBeforeLast('/').replace("/", " › "), sizeAndAge(f)),
-                leading = { FileTile(f.name, localFile(f.path)) },
+                leading = { FileTile(f.name, localFile(f.path), f.path) },
                 onClick = { onView(f.path) },
             )
         }

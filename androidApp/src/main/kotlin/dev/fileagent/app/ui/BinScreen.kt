@@ -283,7 +283,7 @@ private fun BinFileRow(item: BinItem, picked: Boolean, localFileFor: (String) ->
             .heightIn(min = SuiSpace.row).padding(horizontal = SuiSpace.pad, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FileTile(item.name, file, size = 44.dp)
+        FileTile(item.name, file, item.placePath, size = 44.dp)
         Spacer(Modifier.width(SuiSpace.inner))
         Column(Modifier.weight(1f)) {
             Text(item.name, style = SuiType.label, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
