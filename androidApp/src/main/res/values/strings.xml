@@ -146,9 +146,15 @@
     <string name="chat_reported">Reported</string>
     <string name="chat_thinking">Thinking</string>
     <string name="chat_working">Working</string>
-    <string name="chat_n_files">%1$,d files</string>
+    <plurals name="chat_n_files">
+        <item quantity="one">%1$,d file</item>
+        <item quantity="other">%1$,d files</item>
+    </plurals>
     <string name="chat_tap_to_open_tick_to">Tap to open. Tick to pick.</string>
-    <string name="chat_picked_ask_me_to_move">%1$s picked. Ask me to move them.</string>
+    <plurals name="chat_picked_ask_me_to_move">
+        <item quantity="one">%1$s picked. Ask me to move it.</item>
+        <item quantity="other">%1$s picked. Ask me to move them.</item>
+    </plurals>
     <string name="chat_none">None</string>
     <string name="chat_all">All</string>
     <string name="chat_show_fewer">Show fewer</string>
@@ -385,7 +391,10 @@
     <string name="settings_folders">Folders</string>
     <string name="settings_bin">Bin</string>
     <string name="settings_empty">Empty</string>
-    <string name="settings_files">%1$s files · %2$s</string>
+    <plurals name="settings_files">
+        <item quantity="one">%1$s file · %2$s</item>
+        <item quantity="other">%1$s files · %2$s</item>
+    </plurals>
     <string name="settings_signed_in">Signed in</string>
     <string name="settings_email">Email</string>
     <string name="settings_google">Google</string>
@@ -693,7 +702,10 @@
     <string name="bin_deleting">Deleting…</string>
     <string name="bin_delete_for_good">Delete for good</string>
     <string name="bin_delete_all">Delete all for good</string>
-    <string name="bin_delete_warning">They can\'t be put back after this.</string>
+    <plurals name="bin_delete_warning">
+        <item quantity="one">It can\'t be put back after this.</item>
+        <item quantity="other">They can\'t be put back after this.</item>
+    </plurals>
     <string name="bin_empty_title">The bin is empty</string>
     <string name="bin_empty_body">When you delete files in the chat or in Files, they wait here for 7 days so you can put them back.</string>
     <string name="bin_failed">%1$,d couldn\'t be moved</string>
@@ -736,21 +748,59 @@
         <item quantity="one">%1$,d file</item>
         <item quantity="other">%1$,d files</item>
     </plurals>
+    <string name="shared_photo">photo</string>
+    <string name="shared_file">file</string>
     <string name="shared_from_another_app">%1$s from another app</string>
-    <string name="shared_intro_hint">Pick a quick action or say what you want, like \"find the one with the receipt\" or \"move the biggest to Pictures\".</string>
-    <string name="shared_ask_about">Ask about these %1$s</string>
-    <string name="shared_tidy_these">Tidy these</string>
-    <string name="shared_zip_these">Zip these</string>
-    <string name="shared_rename_these">Rename these</string>
+    <plurals name="shared_intro_hint">
+        <item quantity="one">Pick a quick action or say what you want, like \"what is this?\" or \"move it to Pictures\".</item>
+        <item quantity="other">Pick a quick action or say what you want, like \"find the one with the receipt\" or \"move the biggest to Pictures\".</item>
+    </plurals>
+    <plurals name="shared_ask_about">
+        <item quantity="one">Ask about this %1$s</item>
+        <item quantity="other">Ask about these %1$s</item>
+    </plurals>
+    <plurals name="shared_tidy_these">
+        <item quantity="one">Tidy this</item>
+        <item quantity="other">Tidy these</item>
+    </plurals>
+    <plurals name="shared_zip_these">
+        <item quantity="one">Zip this</item>
+        <item quantity="other">Zip these</item>
+    </plurals>
+    <plurals name="shared_rename_these">
+        <item quantity="one">Rename this</item>
+        <item quantity="other">Rename these</item>
+    </plurals>
     <string name="shared_move_to">Move to…</string>
-    <string name="shared_move_draft">Move these to </string>
-    <string name="shared_remove_all">Remove shared files</string>
-    <string name="shared_outside_in">These %1$s are in %2$s, which isn\'t one of your places yet, so I can see them but can\'t change them.</string>
-    <string name="shared_outside_unknown">These %1$s came from another app and aren\'t in your places, so I can see them but can\'t change them.</string>
+    <plurals name="shared_move_draft">
+        <item quantity="one">Move this to </item>
+        <item quantity="other">Move these to </item>
+    </plurals>
+    <plurals name="shared_remove_all">
+        <item quantity="one">Remove shared file</item>
+        <item quantity="other">Remove shared files</item>
+    </plurals>
+    <plurals name="shared_outside_in">
+        <item quantity="one">This %1$s is in %2$s, which isn\'t one of your places yet, so I can see it but can\'t change it.</item>
+        <item quantity="other">These %1$s are in %2$s, which isn\'t one of your places yet, so I can see them but can\'t change them.</item>
+    </plurals>
+    <plurals name="shared_outside_unknown">
+        <item quantity="one">This %1$s came from another app and isn\'t in your places, so I can see it but can\'t change it.</item>
+        <item quantity="other">These %1$s came from another app and aren\'t in your places, so I can see them but can\'t change them.</item>
+    </plurals>
     <string name="shared_add_folder_title">Add the folder</string>
-    <string name="shared_add_folder_detail">It becomes one of your places, and I work on the originals right where they are.</string>
-    <string name="shared_use_copies_title">Use copies</string>
-    <string name="shared_use_copies_detail">Copies go in Download\u00A0›\u00A0From\u00A0other\u00A0apps. Your originals aren\'t touched.</string>
+    <plurals name="shared_add_folder_detail">
+        <item quantity="one">It becomes one of your places, and I work on the original right where it is.</item>
+        <item quantity="other">It becomes one of your places, and I work on the originals right where they are.</item>
+    </plurals>
+    <plurals name="shared_use_copies_title">
+        <item quantity="one">Use a copy</item>
+        <item quantity="other">Use copies</item>
+    </plurals>
+    <plurals name="shared_use_copies_detail">
+        <item quantity="one">The copy goes in Download\u00A0›\u00A0From\u00A0other\u00A0apps. Your original isn\'t touched.</item>
+        <item quantity="other">Copies go in Download\u00A0›\u00A0From\u00A0other\u00A0apps. Your originals aren\'t touched.</item>
+    </plurals>
     <string name="shared_adding_folder">Adding…</string>
     <string name="shared_copying">Copying…</string>
     <string name="shared_choice_failed">That didn\'t work. Try again, or pick the other way.</string>

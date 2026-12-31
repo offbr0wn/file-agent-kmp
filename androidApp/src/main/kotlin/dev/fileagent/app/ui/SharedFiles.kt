@@ -79,6 +79,14 @@ internal fun sharedNoun(files: List<IncomingFile>): String {
     }
 }
 
+/** The word after "this" or "these": "photo" for one, "3 photos" for more. */
+@Composable
+internal fun sharedNounAfterThese(files: List<IncomingFile>): String = when {
+    files.size != 1 -> sharedNoun(files)
+    fileKind(files.single().name) == MediaKind.Image -> stringResource(R.string.shared_photo)
+    else -> stringResource(R.string.shared_file)
+}
+
 /** The empty chat after another app shared files: what came in and what to try. */
 @Composable
 internal fun SharedIntro(s: ChatState, bottom: Dp, top: Dp = 0.dp) {
@@ -99,7 +107,7 @@ internal fun SharedIntro(s: ChatState, bottom: Dp, top: Dp = 0.dp) {
             textAlign = TextAlign.Center,
         )
         Text(
-            stringResource(R.string.shared_intro_hint),
+            pluralStringResource(R.plurals.shared_intro_hint, s.shared.size),
             style = SuiType.bodySm,
             color = c.textSub,
             textAlign = TextAlign.Center,
@@ -110,11 +118,11 @@ internal fun SharedIntro(s: ChatState, bottom: Dp, top: Dp = 0.dp) {
 /** Above the message box: one-tap things to do with the shared files. [onDraft] puts words in the box instead of sending. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SharedQuickActions(enabled: Boolean, onSend: (String) -> Unit, onDraft: (String) -> Unit) {
-    val tidy = stringResource(R.string.shared_tidy_these)
-    val zip = stringResource(R.string.shared_zip_these)
-    val rename = stringResource(R.string.shared_rename_these)
-    val moveDraft = stringResource(R.string.shared_move_draft)
+internal fun SharedQuickActions(count: Int, enabled: Boolean, onSend: (String) -> Unit, onDraft: (String) -> Unit) {
+    val tidy = pluralStringResource(R.plurals.shared_tidy_these, count)
+    val zip = pluralStringResource(R.plurals.shared_zip_these, count)
+    val rename = pluralStringResource(R.plurals.shared_rename_these, count)
+    val moveDraft = pluralStringResource(R.plurals.shared_move_draft, count)
     FlowRow(
         Modifier.fillMaxWidth().padding(bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -153,11 +161,16 @@ internal fun SharedTray(files: List<IncomingFile>, onClear: () -> Unit) {
             files.forEach { f -> SharedThumb(f) }
         }
         Spacer(Modifier.width(8.dp))
+        // The x looks small, but the whole corner (48dp) is the button, so it's easy to hit.
+        val remove = pluralStringResource(R.plurals.shared_remove_all, files.size)
         Box(
-            Modifier.size(32.dp).clip(CircleShape).background(c.tile)
-                .clickable(onClickLabel = stringResource(R.string.shared_remove_all), onClick = onClear),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Outlined.Close, stringResource(R.string.shared_remove_all), tint = c.textSub, modifier = Modifier.size(16.dp)) }
+            Modifier.size(SuiSpace.tap).clip(SuiShape.control).clickable(onClickLabel = remove, role = Role.Button, onClick = onClear),
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(c.tile), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Close, remove, tint = c.textSub, modifier = Modifier.size(16.dp))
+            }
+        }
     }
 }
 
@@ -206,9 +219,9 @@ internal fun SharedAsk(chat: ChatUi, s: ChatState, bottom: Dp, top: Dp = 0.dp) {
         ) {
             Text(
                 if (folder != null) {
-                    stringResource(R.string.shared_outside_in, sharedNoun(outside), folder.replace("/", " › "))
+                    pluralStringResource(R.plurals.shared_outside_in, outside.size, sharedNounAfterThese(outside), folder.replace("/", " › "))
                 } else {
-                    stringResource(R.string.shared_outside_unknown, sharedNoun(outside))
+                    pluralStringResource(R.plurals.shared_outside_unknown, outside.size, sharedNounAfterThese(outside))
                 },
                 style = SuiType.body,
                 color = c.text,
@@ -219,7 +232,7 @@ internal fun SharedAsk(chat: ChatUi, s: ChatState, bottom: Dp, top: Dp = 0.dp) {
                 ChoiceRow(
                     Icons.Outlined.Folder,
                     if (working == SharedChoice.AddFolder) stringResource(R.string.shared_adding_folder) else stringResource(R.string.shared_add_folder_title),
-                    stringResource(R.string.shared_add_folder_detail),
+                    pluralStringResource(R.plurals.shared_add_folder_detail, outside.size),
                     highlight = true,
                     enabled = working == null,
                     loading = working == SharedChoice.AddFolder,
@@ -228,8 +241,8 @@ internal fun SharedAsk(chat: ChatUi, s: ChatState, bottom: Dp, top: Dp = 0.dp) {
             }
             ChoiceRow(
                 Icons.Outlined.ContentCopy,
-                if (working == SharedChoice.UseCopies) stringResource(R.string.shared_copying) else stringResource(R.string.shared_use_copies_title),
-                stringResource(R.string.shared_use_copies_detail),
+                if (working == SharedChoice.UseCopies) stringResource(R.string.shared_copying) else pluralStringResource(R.plurals.shared_use_copies_title, outside.size),
+                pluralStringResource(R.plurals.shared_use_copies_detail, outside.size),
                 highlight = !canAdd,
                 enabled = working == null,
                 loading = working == SharedChoice.UseCopies,

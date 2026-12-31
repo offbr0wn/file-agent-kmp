@@ -197,7 +197,7 @@ internal fun BinScreen(bin: BinUi, localFileFor: (String) -> File?, onClose: () 
             onDismissRequest = { confirm = null },
             containerColor = c.card,
             title = { Text(pluralStringResource(R.plurals.bin_delete_title, n, n), style = SuiType.title, color = c.text) },
-            text = { Text(stringResource(R.string.bin_delete_warning), style = SuiType.body, color = c.textSub) },
+            text = { Text(pluralStringResource(R.plurals.bin_delete_warning, n), style = SuiType.body, color = c.textSub) },
             confirmButton = {
                 PillButton(stringResource(R.string.bin_delete_for_good), {
                     val keys = if (intent == BinIntent.DeleteAll) s.groups.orEmpty().flatMap { g -> g.items.map { it.placePath } } else s.picked

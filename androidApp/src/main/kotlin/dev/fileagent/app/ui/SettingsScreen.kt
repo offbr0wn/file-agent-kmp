@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -227,7 +228,7 @@ internal fun SettingsScreen(
                             when {
                                 settings.state.bin == null -> ""
                                 files == 0 -> stringResource(R.string.settings_empty)
-                                else -> stringResource(R.string.settings_files, files, sizeLabel(bytes))
+                                else -> pluralStringResource(R.plurals.settings_files, files, files, sizeLabel(bytes))
                             },
                             icon = Icons.Outlined.DeleteOutline,
                             sub = stringResource(R.string.settings_bin_clears_after),

@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -96,10 +97,11 @@ internal fun Composer(
     }
     val shape = RoundedCornerShape(28.dp)
     val sharing = s.shared.isNotEmpty() && s.sharedAsk == null
-    val sharedHint = if (sharing) stringResource(R.string.shared_ask_about, sharedNoun(s.shared)) else null
+    val sharedHint = if (sharing) pluralStringResource(R.plurals.shared_ask_about, s.shared.size, sharedNounAfterThese(s.shared)) else null
     Column(Modifier.fillMaxWidth().padding(start = SuiSpace.inner, end = SuiSpace.inner, bottom = SuiSpace.pad, top = 8.dp)) {
         if (sharing) {
             SharedQuickActions(
+                count = s.shared.size,
                 enabled = !s.working && !s.sharedLoading,
                 onSend = { onSend(it, emptyList()) },
                 onDraft = { text = it },

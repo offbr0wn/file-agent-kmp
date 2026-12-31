@@ -786,6 +786,25 @@ class ComponentSnapshotTest {
     @Test
     fun sharedChatDark() = sharedChat(dark = true)
 
+    /** One shared photo reads "this photo", never "these 1 photo". */
+    @Test
+    fun sharedChatOne() = snap("shared_chat_one") {
+        val s = ChatState(hasApiKey = true, shared = sharedPhotos.take(1))
+        Box(Modifier.height(700.dp)) {
+            SharedIntro(s, bottom = 0.dp)
+            Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
+                Composer(s, "Ask File Agent", onSend = { _, _ -> }, onFolders = {}, onSwitchModel = {})
+            }
+        }
+    }
+
+    @Test
+    fun sharedAskOneDark() = snap("shared_ask_one_dark", dark = true) {
+        Box(Modifier.height(640.dp)) {
+            SharedAsk(ChatUi({}, { emptyList() }, { null }), ChatState(shared = sharedPhotos.take(1), sharedAsk = "Zip this"), bottom = 0.dp)
+        }
+    }
+
     private fun sharedAsk(dark: Boolean = false) = snap(if (dark) "shared_ask_dark" else "shared_ask", dark) {
         Box(Modifier.height(640.dp)) {
             SharedAsk(ChatUi({}, { emptyList() }, { null }), ChatState(shared = sharedPhotos, sharedAsk = "Zip these"), bottom = 0.dp)
