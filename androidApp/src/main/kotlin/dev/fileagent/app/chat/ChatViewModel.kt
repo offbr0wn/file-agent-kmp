@@ -161,6 +161,9 @@ class ChatViewModel(
     /** For file tiles: the real file on the phone, if the path is a phone path. */
     fun localFileFor(placePath: String) = files.localFileFor(placePath)
 
+    /** For file tiles: a small picture of a photo or video on a NAS. */
+    suspend fun nasThumb(placePath: String) = files.nasThumb(placePath)
+
     /** Counts the chats left, so a check started in one doesn't show its result in the next. */
     @Volatile private var chatsLeft = 0
 

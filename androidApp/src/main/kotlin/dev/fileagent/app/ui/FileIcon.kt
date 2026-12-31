@@ -2,6 +2,7 @@ package dev.fileagent.app.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -27,8 +28,12 @@ import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,7 +95,7 @@ fun iconForExtension(ext: String): ImageVector = when (ext.lowercase()) {
 
 /**
  * The real picture for a file on the phone: the app logo inside an APK,
- * or a thumbnail of a photo or video. Null when there is none (NAS files, documents).
+ * or a thumbnail of a photo or video. Null when there is none (documents).
  */
 suspend fun loadFileThumb(context: Context, file: File, px: Int): ImageBitmap? = withContext(Dispatchers.IO) {
     val key = "${file.path}:$px"
@@ -122,6 +127,48 @@ suspend fun loadFileThumb(context: Context, file: File, px: Int): ImageBitmap? =
     img
 }
 
+/** Finds the small picture of a photo or video on a NAS, given its place path. Null when there is none. */
+val LocalNasThumbs = staticCompositionLocalOf<suspend (String) -> File?> { { null } }
+
+/**
+ * The small picture [find] gives for the NAS file at [placePath], shrunk to about [px].
+ * Keeps showing the last one while the NAS can't be reached.
+ */
+private suspend fun loadNasThumb(placePath: String, px: Int, find: suspend (String) -> File?): ImageBitmap? {
+    val key = nasKey(placePath, px)
+    val file = find(placePath) ?: return thumbCache.get(key)?.image
+    return withContext(Dispatchers.IO) {
+        val modified = file.name.hashCode().toLong() // named after the version of the file it shows
+        thumbCache.get(key)?.takeIf { it.modified == modified }?.let { return@withContext it.image }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        var sample = 1
+        while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= px) sample *= 2
+        val img = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+        img?.also { thumbCache.put(key, Thumb(it, modified)) }
+    }
+}
+
+private fun nasKey(placePath: String, px: Int) = "nas:$placePath:$px"
+
+/** The picture for a file at about [px]: from the phone when [localPath] is set, else from the NAS at [placePath]. */
+@Composable
+internal fun rememberFileThumb(localPath: File?, placePath: String?, px: Int): ImageBitmap? {
+    val ctx = LocalContext.current
+    val nas = LocalNasThumbs.current
+    var thumb by remember(localPath, placePath, px) {
+        mutableStateOf(peekFileThumb(localPath, px) ?: placePath?.let { thumbCache.get(nasKey(it, px))?.image })
+    }
+    LaunchedEffect(localPath, placePath, px) {
+        thumb = when {
+            localPath != null -> loadFileThumb(ctx, localPath, px)
+            placePath != null -> loadNasThumb(placePath, px, nas)
+            else -> null
+        }
+    }
+    return thumb
+}
+
 private fun toBitmap(d: Drawable, px: Int): Bitmap {
     if (d is BitmapDrawable && d.bitmap != null) return Bitmap.createScaledBitmap(d.bitmap, px, px, true)
     val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
@@ -132,23 +179,19 @@ private fun toBitmap(d: Drawable, px: Int): Bitmap {
 }
 
 /**
- * A 40dp tile showing the file's real logo or thumbnail when the phone has one,
- * otherwise a type icon on a soft tile. [localPath] is null for NAS files.
+ * A 40dp tile showing the file's real logo or thumbnail when there is one, otherwise a type icon
+ * on a soft tile. [localPath] is null for NAS files: their picture is found by [placePath].
  */
 @Composable
-fun FileTile(name: String, localPath: File?, size: Dp = 40.dp) {
+fun FileTile(name: String, localPath: File?, placePath: String? = null, size: Dp = 40.dp) {
     val c = LocalSui.current
-    val ctx = LocalContext.current
     val ext = name.substringAfterLast('.', "")
     val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
-    val thumb by produceState(peekFileThumb(localPath, px), localPath?.path) {
-        value = localPath?.let { loadFileThumb(ctx, it, px) }
-    }
+    val t = rememberFileThumb(localPath, placePath, px)
     Box(
         Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(c.tile),
         contentAlignment = Alignment.Center,
     ) {
-        val t = thumb
         if (t != null) {
             Image(t, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {

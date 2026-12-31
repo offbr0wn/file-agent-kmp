@@ -491,7 +491,7 @@ fun FilesScreen(
                                     size = 44.dp,
                                 )
                                 e.isDir -> IconTile(Icons.Outlined.Folder, c.brandDark, c.brandLighter, size = 44.dp)
-                                else -> FileTile(e.name, localFile(e.path), size = 44.dp)
+                                else -> FileTile(e.name, localFile(e.path), e.path, size = 44.dp)
                             }
                             Spacer(Modifier.width(SuiSpace.inner))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SuiSpace.lineGap)) {

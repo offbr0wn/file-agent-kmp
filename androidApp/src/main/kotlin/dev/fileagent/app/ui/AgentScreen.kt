@@ -141,6 +141,7 @@ fun AgentScreen(
     CompositionLocalProvider(
         LocalFileViewer provides { path -> viewer.onIntent(ViewerIntent.Open(path)) },
         LocalPlanFileViewer provides { path -> viewer.onIntent(ViewerIntent.Open(path, fromPlan = true)) },
+        LocalNasThumbs provides chatVm::nasThumb,
         LocalFolderOpener provides { path -> chat.onIntent(ChatIntent.ShowFiles(true, path)) },
     ) {
         // Shared bounds let the chat's round Files button grow into the pill, and shrink back.

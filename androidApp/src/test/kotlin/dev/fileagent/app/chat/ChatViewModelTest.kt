@@ -119,6 +119,8 @@ class ChatViewModelTest {
 
         override fun localFileFor(placePath: String): File? = null
 
+        override suspend fun nasThumb(placePath: String): File? = null
+
         var sortPlan: (String) -> Plan = { place ->
             Plan("sort", "Sorted", listOf(PlannedAction.Move("$place/a.jpg", "$place/Sorted/image/a.jpg", "image")))
         }

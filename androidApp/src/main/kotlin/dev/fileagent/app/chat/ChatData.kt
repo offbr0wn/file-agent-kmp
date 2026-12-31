@@ -85,6 +85,9 @@ interface ChatFiles {
     /** For file tiles: the real file on the phone, if the path is a phone path. */
     fun localFileFor(placePath: String): File?
 
+    /** For file tiles: a small picture of a photo or video on a NAS. Null for anything else. */
+    suspend fun nasThumb(placePath: String): File?
+
     /** A sort-by-type plan for [place], or null when it can't be read. */
 
     /** [place] is a place name or a folder inside one ("Downloads/Old"). */
@@ -113,6 +116,8 @@ class GraphChatFiles(private val app: Application, private val graph: AppGraph) 
     override fun phoneFolders() = graph.phoneFolders()
 
     override fun localFileFor(placePath: String) = graph.localFileFor(placePath)
+
+    override suspend fun nasThumb(placePath: String) = graph.nasThumbs.fileFor(placePath)
 
     override fun quickSortPlan(place: String) = runCatching {
         RuleSorter(graph.placesFs(listOf(place.substringBefore('/'))), minAgeMillis = 0).plan(place, System.currentTimeMillis())

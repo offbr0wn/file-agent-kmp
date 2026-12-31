@@ -299,7 +299,7 @@ internal fun FileGrid(
                     if (e.isDir) {
                         IconTile(Icons.Outlined.Folder, c.brandDark, c.brandLighter, size = maxWidth)
                     } else {
-                        FileTile(e.name, localFile(e.path), size = maxWidth)
+                        FileTile(e.name, localFile(e.path), e.path, size = maxWidth)
                     }
                     if (on) Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) { RoundTick(true) }
                 }

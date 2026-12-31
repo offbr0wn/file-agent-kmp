@@ -379,6 +379,21 @@ class AppGraph(context: Context) {
         return PlacesFileSystem(chosen.associate { it.name to backendFor(it) }).also { cached = chosen to it }
     }
 
+    private var thumbFs: Pair<List<PlaceConfig>, PlacesFileSystem>? = null
+
+    /** Small pictures of NAS files. Has its own line to the NAS, so it never holds up a folder being opened. */
+    val nasThumbs = dev.fileagent.app.data.NasThumbs(
+        fs = {
+            synchronized(this) {
+                val places = loadPlaces()
+                thumbFs?.takeIf { it.first == places }?.second
+                    ?: PlacesFileSystem(places.associate { it.name to backendFor(it) }).also { thumbFs = places to it }
+            }
+        },
+        isNas = { path -> loadPlaces().any { it.type == PlaceType.Smb && it.name == path.substringBefore('/') } },
+        dir = File(context.cacheDir, "nas-thumbs"),
+    )
+
     var provider: Provider
         get() = runCatching { Provider.valueOf(prefs.getString("provider", null) ?: "") }
             // New installs start on File Agent AI; anyone who already saved a Claude key keeps Claude.
