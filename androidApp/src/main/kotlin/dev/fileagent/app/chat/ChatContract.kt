@@ -16,6 +16,10 @@ data class ChatState(
     val modelName: String = "",
     val modelVision: Boolean? = null,
     val busy: Boolean = false,
+    /** A message is on its way to the AI: its pictures or shared files are being copied, or messages left are being checked. */
+    val sending: Boolean = false,
+    /** A typed message that couldn't go (no messages left), on its way back to the message box. */
+    val unsent: UnsentMessage? = null,
     // ---- open chat
     val chatId: String? = null,
     val title: String = "New chat",
@@ -58,11 +62,14 @@ data class ChatState(
     val sharedFailed: Boolean = false,
 ) {
     /**
-     * The AI is answering, or a plan is being carried out. The open chat stays open until that ends,
-     * so the result lands in the chat it belongs to and Stop stays in reach.
+     * A message is on its way, the AI is answering, or a plan is being carried out. The open chat
+     * stays open until that ends, so the result lands in the chat it belongs to and Stop stays in reach.
      */
-    val working: Boolean get() = busy || applying != null
+    val working: Boolean get() = busy || sending || applying != null
 }
+
+/** What was in the message box when Send was tapped. */
+data class UnsentMessage(val text: String, val images: List<android.net.Uri> = emptyList())
 
 /** A Free up space check that is running: which folder, what it looks for, how far it got. */
 data class SpaceCheck(
@@ -86,12 +93,15 @@ sealed interface ChatIntent {
     /** Sends a message with any pictures. Runs in a foreground service so it keeps going in the background. */
     data class Send(val text: String, val images: List<android.net.Uri> = emptyList()) : ChatIntent
 
+    /** The message box took [ChatState.unsent] back. */
+    data object UnsentBack : ChatIntent
+
     /** A reply button tapped: free checks run at once, the rest goes to the AI. */
     data class Choose(val text: String) : ChatIntent
 
     data object NewChat : ChatIntent
 
-    /** Send the last message again, after it failed. */
+    /** Send the last message again, with its pictures, after it failed. */
     data object Retry : ChatIntent
 
     data class OpenChat(val id: String) : ChatIntent

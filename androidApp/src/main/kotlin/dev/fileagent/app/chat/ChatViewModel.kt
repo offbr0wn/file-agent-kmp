@@ -104,10 +104,11 @@ class ChatViewModel(
 
     override fun onIntent(intent: ChatIntent) {
         when (intent) {
-            is ChatIntent.Send -> send(intent.text, intent.images)
+            is ChatIntent.Send -> send(intent.text, intent.images, typed = true)
+            ChatIntent.UnsentBack -> setState { copy(unsent = null) }
             is ChatIntent.Choose -> choose(intent.text)
             ChatIntent.NewChat -> leaveChat { session.newChat() }
-            ChatIntent.Retry -> current.items.lastOrNull { it.kind == ChatKind.User }?.let { send(it.text, emptyList()) }
+            ChatIntent.Retry -> retry()
             is ChatIntent.OpenChat -> leaveChat { session.openChat(intent.id) }
             is ChatIntent.DeleteChat -> if (intent.id == current.chatId) leaveChat { session.deleteChat(intent.id) } else session.deleteChat(intent.id)
             is ChatIntent.RenameChat -> session.renameChat(intent.title)
@@ -171,34 +172,45 @@ class ChatViewModel(
         go()
     }
 
-    private fun send(text: String, images: List<android.net.Uri>) {
+    /** [typed]: it came from the message box, so it goes back there if it can't be sent. */
+    private fun send(text: String, images: List<android.net.Uri> = emptyList(), typed: Boolean = false) {
         if ((text.isBlank() && images.isEmpty()) || current.working || current.sharedLoading || current.sharedAsk != null) return
-        val h = account.hosted.value
-        if (current.provider == Provider.Hosted && h.signedUp && h.left <= 0) {
-            // Out of File Agent AI messages: check once more (maybe just paid), else show how to get more.
-            viewModelScope.launch {
-                val fresh = account.fresh()
-                if (fresh != null && fresh.left > 0) {
-                    sendNow(text, images)
-                } else {
-                    account.openUsage("You've used all your messages. Get Plus or a top-up to keep chatting.")
-                }
+        whileSending {
+            when {
+                !messagesLeft() -> if (typed) setState { copy(unsent = UnsentMessage(text, images)) }
+                current.shared.isNotEmpty() -> sendShared(text)
+                else -> session.send(text, withContext(io) { images.mapNotNull { files.savePicture(it) } })
             }
-            return
         }
-        sendNow(text, images)
     }
 
-    private fun sendNow(text: String, images: List<android.net.Uri>) {
-        if (current.shared.isNotEmpty()) return sendShared(text)
-        if (images.isEmpty()) {
-            session.send(text, emptyList())
-            return
-        }
+    /** The last message once more, with the pictures it had. */
+    private fun retry() {
+        val last = current.items.lastOrNull { it.kind == ChatKind.User } ?: return
+        if ((last.text.isBlank() && last.images.isEmpty()) || current.working) return
+        whileSending { if (messagesLeft()) session.send(last.text, last.images) }
+    }
+
+    /** Holds the chat open while [block] gets a message ready, so it can't land in another chat or go twice. */
+    private fun whileSending(block: suspend () -> Unit) {
+        setState { copy(sending = true) }
         viewModelScope.launch {
-            val paths = withContext(io) { images.mapNotNull { files.savePicture(it) } }
-            session.send(text, paths)
+            try {
+                block()
+            } finally {
+                setState { copy(sending = false) }
+            }
         }
+    }
+
+    /** False when File Agent AI has no messages left: checks once more (maybe just paid), then shows how to get more. */
+    private suspend fun messagesLeft(): Boolean {
+        val h = account.hosted.value
+        if (current.provider != Provider.Hosted || !h.signedUp || h.left > 0) return true
+        val fresh = account.fresh()
+        if (fresh != null && fresh.left > 0) return true
+        account.openUsage("You've used all your messages. Get Plus or a top-up to keep chatting.")
+        return false
     }
 
     /** Files from another app: a fresh chat, with them waiting in the message box. */
@@ -234,10 +246,10 @@ class ChatViewModel(
 
     private fun chooseShared(choice: SharedChoice) {
         val text = current.sharedAsk ?: return
-        if (current.sharedWorking != null) return
+        if (current.sharedWorking != null || current.working) return
         val files = current.shared
         setState { copy(sharedWorking = choice, sharedFailed = false) }
-        viewModelScope.launch {
+        whileSending {
             val ready = withContext(io) {
                 runCatching {
                     val added = if (choice == SharedChoice.AddFolder) incoming.addFolders(files) else files
@@ -249,20 +261,23 @@ class ChatViewModel(
                 }.getOrNull()
             }
             if (ready == null || ready.any { it.placePath == null }) {
-                setState { copy(sharedWorking = null, sharedFailed = true) }
+                setState { if (shared == files) copy(sharedWorking = null, sharedFailed = true) else this }
             } else {
-                deliverShared(text, ready)
+                deliverShared(text, ready, files)
             }
         }
     }
 
-    /** Ticks the shared files' places for this chat and sends the message with them. */
-    private fun deliverShared(text: String, files: List<IncomingFile>) {
+    /**
+     * Ticks the shared files' places for this chat and sends the message with them. [from] is how they
+     * were in the message box: files another app shared since then stay there for the next message.
+     */
+    private fun deliverShared(text: String, files: List<IncomingFile>, from: List<IncomingFile> = files) {
         val paths = files.mapNotNull { it.placePath }
         val needed = paths.map { it.substringBefore('/') }
         val chatPlaces = (current.chatPlaces + needed).distinct()
         if (chatPlaces != current.chatPlaces) session.setPlaces(chatPlaces)
-        setState { copy(shared = emptyList(), sharedAsk = null, sharedWorking = null, sharedFailed = false) }
+        setState { if (shared == from) copy(shared = emptyList(), sharedAsk = null, sharedWorking = null, sharedFailed = false) else this }
         session.send(text, emptyList(), paths)
     }
 
@@ -335,7 +350,7 @@ class ChatViewModel(
         when {
             place != null && text == "Quick sort ${place.substringAfterLast('/')}" -> quickSort(place)
             place != null && kind != null -> freeUpSpace(setOf(kind))
-            else -> send(text, emptyList())
+            else -> send(text)
         }
     }
 
