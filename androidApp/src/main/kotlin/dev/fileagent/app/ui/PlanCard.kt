@@ -159,7 +159,9 @@ internal fun PlanCard(
         chat.localFileFor(p)?.isDirectory ?: ('.' !in p.substringAfterLast('/').drop(1))
     }
     val ticked = rows.count { it.index in selected }
-    val shown = if (expanded) rows else rows.take(4)
+    // "Show 1 more" takes as much room as the row it hides, so one extra row is simply shown.
+    val foldable = rows.size > SHORT_PLAN + 1
+    val shown = if (expanded || !foldable) rows else rows.take(SHORT_PLAN)
     // Short labels so the button never wraps. The count lives in the card header.
     val verb = when {
         allPacking && unzips == 0 -> if (packed.size == packedFolders) {
@@ -332,14 +334,15 @@ internal fun PlanCard(
                     )
                 }
             }
-            if (rows.size > 4) {
+            if (foldable) {
                 ListDivider(inset = 0.dp)
                 Text(
-                    if (expanded) stringResource(R.string.chat_show_fewer) else stringResource(R.string.plan_show_more, rows.size - 4),
+                    if (expanded) stringResource(R.string.chat_show_fewer) else stringResource(R.string.plan_show_more, rows.size - SHORT_PLAN),
                     style = SuiType.labelSm,
                     color = c.textSub,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = onExpand).padding(vertical = SuiSpace.inner + 2.dp),
+                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onExpand)
+                        .heightIn(min = SuiSpace.tap).wrapContentHeight(),
                 )
             }
         }
@@ -450,6 +453,9 @@ internal fun PlanClosed(item: ChatItem) {
 
 /** Plan rows fly to the bin under this prefix, so they never clash with Files rows. */
 private const val PLAN_KEY = "plan:"
+
+/** How many rows a long plan shows before "Show more". */
+private const val SHORT_PLAN = 4
 
 /** Small orange "Updated" tag on a plan card that a later message changed. Dark orange text keeps it readable (WCAG AA). */
 @Composable

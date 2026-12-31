@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -334,8 +336,8 @@ private fun SpaceGroup(
                     if (all) stringResource(R.string.chat_show_fewer) else stringResource(R.string.space_see_all, rows.size),
                     style = SuiType.labelSm,
                     color = c.primary,
-                    modifier = Modifier.fillMaxWidth().clip(SuiShape.row).clickable { all = !all }
-                        .heightIn(min = SuiSpace.tapSm).padding(vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().clip(SuiShape.row).clickable(role = Role.Button) { all = !all }
+                        .heightIn(min = SuiSpace.tap).wrapContentHeight(),
                 )
             }
         }
