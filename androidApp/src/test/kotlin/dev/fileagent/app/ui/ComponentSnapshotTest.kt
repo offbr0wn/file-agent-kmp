@@ -632,6 +632,16 @@ class ComponentSnapshotTest {
         PlanCard(ChatUi({}, { emptyList() }, { null }), renamePlan, renamePlan.actions.indices.toSet(), true, null, false, {})
     }
 
+    /** More than five rows: the first four, then "Show 3 more". */
+    @Test
+    fun planCardLongDark() = snap("plan_card_long_dark", dark = true) {
+        val more = listOf(10, 11).map { n ->
+            dev.fileagent.agent.PlannedAction.Move("Pictures/Ripple wallpaper pack/$n.jpg", "Pictures/Ripple wallpaper pack/Ripple Slate $n.jpg", "name")
+        }
+        val long = renamePlan.copy(actions = renamePlan.actions + more)
+        PlanCard(ChatUi({}, { emptyList() }, { null }), long, long.actions.indices.toSet(), true, null, false, {})
+    }
+
     @Test
     fun planCardUpdated() = snap("plan_card_updated") {
         PlanCard(ChatUi({}, { emptyList() }, { null }), renamePlan, renamePlan.actions.indices.toSet(), true, null, false, {}, updated = true)
