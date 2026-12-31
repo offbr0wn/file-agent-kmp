@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -80,7 +81,7 @@ internal fun FilesGrid(
             Column(Modifier.weight(1f)) {
                 Text(
                     title.ifBlank {
-                        stringResource(R.string.chat_n_files, paths.size)
+                        pluralStringResource(R.plurals.chat_n_files, paths.size, paths.size)
                     },
                     style = SuiType.label,
                     color = c.text,
@@ -93,7 +94,7 @@ internal fun FilesGrid(
                             R.string.chat_tap_to_open_tick_to,
                         )
                     } else {
-                        stringResource(R.string.chat_picked_ask_me_to_move, picked.size)
+                        pluralStringResource(R.plurals.chat_picked_ask_me_to_move, picked.size, picked.size)
                     },
                     style = SuiType.bodySm,
                     color = c.textSoft,
