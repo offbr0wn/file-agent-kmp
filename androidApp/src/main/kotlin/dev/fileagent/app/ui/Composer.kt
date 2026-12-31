@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,12 +71,21 @@ internal fun Composer(
     leading: (@Composable () -> Unit)? = null,
     /** Takes files another app shared out of the box. */
     onClearShared: () -> Unit = {},
+    /** The message in [ChatState.unsent] is back in the box. */
+    onUnsentBack: () -> Unit = {},
 ) {
     val c = LocalSui.current
     var text by remember { mutableStateOf("") }
     var images by remember { mutableStateOf(listOf<Uri>()) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(4)) { uris ->
         images = (images + uris).distinct().take(4)
+    }
+    // A message that couldn't go comes back, in front of anything typed since.
+    LaunchedEffect(s.unsent) {
+        val back = s.unsent ?: return@LaunchedEffect
+        text = listOf(back.text, text).filter { it.isNotBlank() }.joinToString("\n")
+        images = (back.images + images).distinct().take(4)
+        onUnsentBack()
     }
     val enabled = !s.busy
     // Only block when we know for sure the model can't see pictures.

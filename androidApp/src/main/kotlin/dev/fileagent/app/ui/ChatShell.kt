@@ -272,6 +272,7 @@ internal fun ChatShell(
                         // The Chat/Files pill shrinks to a round Files button beside the message box.
                         leading = { MainTabsButton { chat.onIntent(ChatIntent.ShowFiles(true)) } },
                         onClearShared = { chat.onIntent(ChatIntent.ClearShared) },
+                        onUnsentBack = { chat.onIntent(ChatIntent.UnsentBack) },
                     )
                     }
                 }

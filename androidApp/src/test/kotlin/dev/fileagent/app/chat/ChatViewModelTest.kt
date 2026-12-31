@@ -19,6 +19,7 @@ import dev.fileagent.app.data.IncomingFile
 import dev.fileagent.app.data.PlacesRepository
 import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.fs.FileEntry
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -51,6 +52,10 @@ class ChatViewModelTest {
         override val folderRequests = MutableSharedFlow<String>(extraBufferCapacity = 1)
         val sent = mutableListOf<String>()
         val sentShared = mutableListOf<List<String>>()
+        val sentImages = mutableListOf<List<String>>()
+
+        /** The chat each message went to. */
+        val sentTo = mutableListOf<String?>()
         val quickPlans = mutableListOf<Plan>()
         val notes = mutableListOf<String>()
         var done: Pair<ChatStatus, String>? = null
@@ -68,6 +73,8 @@ class ChatViewModelTest {
         override fun send(text: String, images: List<String>, shared: List<String>) {
             sent += text
             sentShared += shared
+            sentImages += images
+            sentTo += state.value.chatId
         }
 
         var undoAt: Long? = null
@@ -182,6 +189,9 @@ class ChatViewModelTest {
 
     private class FakeApi(var left: Int) : AccountApi {
         var loads = 0
+
+        /** Holds the answer back until it completes, as a slow connection would. */
+        var gate: CompletableDeferred<Unit>? = null
         var reported: String? = null
         override val token = "t"
 
@@ -193,6 +203,7 @@ class ChatViewModelTest {
 
         override suspend fun load(): HostedState {
             loads++
+            gate?.await()
             return HostedState(signedUp = true, monthlyLeft = left)
         }
 
@@ -286,6 +297,57 @@ class ChatViewModelTest {
         scope.advanceUntilIdle()
         vm.send(ChatIntent.Retry)
         assertEquals(listOf("find duplicates"), session.sent)
+    }
+
+    @Test fun `try again sends the pictures again, with or without words`() {
+        val vm = vm()
+        val failed = ChatItem(ChatKind.Error, "AI error 503: busy")
+        session.state.update { it.copy(items = listOf(ChatItem(ChatKind.User, "where is this?", images = listOf("/p/1.jpg")), failed)) }
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.Retry)
+        session.state.update { it.copy(items = listOf(ChatItem(ChatKind.User, "", images = listOf("/p/2.jpg")), failed)) }
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.Retry)
+        assertEquals(listOf("where is this?", ""), session.sent)
+        assertEquals(listOf(listOf("/p/1.jpg"), listOf("/p/2.jpg")), session.sentImages)
+    }
+
+    /** File Agent AI with no messages left, as far as the phone knows. */
+    private fun outOfMessages(api: FakeApi): ChatViewModel {
+        val repo = AccountRepository(api)
+        val vm = ChatViewModel(session, files, memory, places, undo, work, repo, AiRepository(FakeAi(Provider.Hosted)), incoming, PlainChatText, dispatcher)
+        scope.launch { repo.refresh() }
+        scope.advanceUntilIdle()
+        return vm
+    }
+
+    @Test fun `a message that couldn't go goes back in the box`() {
+        val vm = outOfMessages(FakeApi(left = 0))
+        vm.send(ChatIntent.Send("a long question"))
+        assertEquals("a long question", vm.state.value.unsent?.text)
+        assertFalse(vm.state.value.working)
+        vm.send(ChatIntent.UnsentBack)
+        assertNull(vm.state.value.unsent)
+        // Only what was typed: a tapped button is still there to tap.
+        vm.send(ChatIntent.Choose("Yes"))
+        assertNull(vm.state.value.unsent)
+    }
+
+    @Test fun `a message on its way stays with its chat, and goes once`() {
+        val api = FakeApi(left = 0)
+        session.state.update { it.copy(chatId = "one") }
+        val vm = outOfMessages(api)
+        api.left = 10
+        val gate = CompletableDeferred<Unit>().also { api.gate = it }
+        vm.send(ChatIntent.Send("hello"))
+        vm.send(ChatIntent.OpenChat("two"))
+        vm.send(ChatIntent.Send("hello"))
+        gate.complete(Unit)
+        scope.advanceUntilIdle()
+        assertEquals(listOf("hello"), session.sent)
+        assertEquals(listOf<String?>("one"), session.sentTo)
+        vm.send(ChatIntent.OpenChat("two"))
+        assertEquals("two", vm.state.value.chatId)
     }
 
     @Test fun `sends a message, but not a blank one`() {
@@ -823,6 +885,23 @@ class ChatViewModelTest {
         // A file whose folder can't be told is copied.
         assertEquals(listOf("doc.pdf"), incoming.copied.map { it.name })
         assertEquals(listOf(listOf("Media/a.jpg", "From other apps/doc.pdf")), session.sentShared)
+    }
+
+    @Test fun `files shared while others are being copied wait their turn`() {
+        incoming.known["content://w/1"] = IncomingFile("content://w/1", "a.jpg", 10, null, null)
+        incoming.known["content://w/2"] = IncomingFile("content://w/2", "b.jpg", 10, null, null)
+        val vm = vm()
+        vm.send(ChatIntent.ShareIn(listOf("content://w/1")))
+        vm.send(ChatIntent.Send("Zip these"))
+        vm.onIntent(ChatIntent.ChooseShared(SharedChoice.UseCopies))
+        // Copying a big video takes a while: more files arrive, and another chat is tapped.
+        vm.onIntent(ChatIntent.ShareIn(listOf("content://w/2")))
+        vm.onIntent(ChatIntent.OpenChat("two"))
+        scope.advanceUntilIdle()
+        assertEquals(listOf(listOf("From other apps/a.jpg")), session.sentShared)
+        assertEquals(listOf<String?>(null), session.sentTo)
+        assertEquals(listOf("b.jpg"), vm.state.value.shared.map { it.name })
+        assertFalse(vm.state.value.working)
     }
 
     @Test fun `a failed copy says so and keeps the files`() {
