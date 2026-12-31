@@ -38,7 +38,8 @@ interface IncomingFiles {
 
     /**
      * Copies the files into Download/From other apps, and makes that folder a place if no place
-     * holds it. Returns the copies, with their place paths. The originals aren't touched.
+     * holds it. Returns the copies, with their place paths. The originals aren't touched. If one
+     * can't be copied it throws, and none are left behind.
      */
     fun saveCopies(files: List<IncomingFile>): List<IncomingFile>
 
@@ -280,16 +281,23 @@ class GraphIncomingFiles(
 
     override fun saveCopies(files: List<IncomingFile>): List<IncomingFile> {
         val dir = File(storage, IncomingFiles.COPIES_FOLDER).apply { mkdirs() }
+        val made = mutableListOf<File>()
+        try {
+            files.forEach { f ->
+                val out = File(dir, IncomingFiles.freeName(f.name.replace('/', '_')) { File(dir, it).exists() })
+                open(f).use { input ->
+                    made += out
+                    out.outputStream().use { input.copyTo(it, 256 * 1024) }
+                }
+            }
+        } catch (e: Exception) {
+            // All or none: copies left from this try would be doubled ("a (2).jpg") by the next one.
+            made.forEach { it.delete() }
+            throw e
+        }
         val list = IncomingFiles.withFolders(listOf(IncomingFiles.COPIES_FOLDER), places.places.value)
         if (list != places.places.value) places.set(list)
-        return files.map { f ->
-            val out = File(dir, IncomingFiles.freeName(f.name.replace('/', '_')) { File(dir, it).exists() })
-            runCatching {
-                open(f).use { input -> out.outputStream().use { input.copyTo(it, 256 * 1024) } }
-            }.onFailure {
-                out.delete()
-                throw it
-            }
+        return made.map { out ->
             val rel = "${IncomingFiles.COPIES_FOLDER}/${out.name}"
             IncomingFile(Uri.fromFile(out).toString(), out.name, out.length(), IncomingFiles.placePathFor(rel, list), IncomingFiles.COPIES_FOLDER)
         }
