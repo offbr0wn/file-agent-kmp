@@ -6,6 +6,7 @@ import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
+import dev.fileagent.agent.UndoResult
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.fs.FileSystemGateway
 
@@ -22,7 +23,7 @@ interface FilesRepository {
         apply(actions, nowMillis) { _, _ -> }
 
     /** Reverses [batch]. Returns the steps that could not be put back. */
-    fun undo(batch: UndoBatch): List<String>
+    fun undo(batch: UndoBatch): UndoResult
 
     /**
      * Every file under [root] (not folders), skipping the bin and hidden files.
@@ -43,7 +44,7 @@ class PlacesFilesRepository(private val fs: () -> FileSystemGateway) : FilesRepo
     override fun pack(actions: List<PlannedAction>, nowMillis: Long, onBytes: (Long, Long) -> Unit): ExecutionResult =
         PlanExecutor(fs()).apply(Plan("Files", "Files", actions), nowMillis, onBytes = onBytes)
 
-    override fun undo(batch: UndoBatch): List<String> = PlanExecutor(fs()).undo(batch, System.currentTimeMillis())
+    override fun undo(batch: UndoBatch): UndoResult = PlanExecutor(fs()).undoKeeping(batch, System.currentTimeMillis())
 
     override fun walk(root: String, max: Int): List<FileEntry> {
         val gateway = fs()

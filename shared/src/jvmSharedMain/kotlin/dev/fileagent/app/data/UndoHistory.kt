@@ -41,6 +41,14 @@ class UndoHistory(load: () -> List<UndoBatch>, private val save: (List<UndoBatch
         return batch
     }
 
+    /** Puts back a change taken out for undoing that is not undone, or not all of it, where it was among the others. */
+    @Synchronized
+    fun giveBack(batch: UndoBatch) {
+        val now = _batches.value
+        val at = now.indexOfFirst { it.appliedAtMillis > batch.appliedAtMillis }.let { if (it < 0) now.size else it }
+        set(now.take(at) + batch + now.drop(at))
+    }
+
     @Synchronized
     fun set(batches: List<UndoBatch>) {
         _batches.value = batches

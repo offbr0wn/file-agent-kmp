@@ -10,6 +10,7 @@ import dev.fileagent.agent.PictureClue
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.UndoBatch
+import dev.fileagent.agent.UndoResult
 import dev.fileagent.app.AppGraph
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.rules.RuleSorter
@@ -106,7 +107,7 @@ interface ChatFiles {
     fun apply(plan: Plan, onProgress: (Int) -> Unit, onBytes: (Long, Long) -> Unit = { _, _ -> }): ExecutionResult
 
     /** Puts a batch back. Returns what couldn't be undone. */
-    fun undo(batch: UndoBatch): List<String>
+    fun undo(batch: UndoBatch): UndoResult
 
     /** Copies a picked picture into the app, shrunk for the AI. Returns its path, or null. */
     fun savePicture(uri: Uri): String?
@@ -139,7 +140,7 @@ class GraphChatFiles(private val app: Application, private val graph: AppGraph) 
     override fun apply(plan: Plan, onProgress: (Int) -> Unit, onBytes: (Long, Long) -> Unit) =
         PlanExecutor(graph.placesFs()).apply(plan, System.currentTimeMillis(), { i, _ -> onProgress(i) }, onBytes)
 
-    override fun undo(batch: UndoBatch) = PlanExecutor(graph.placesFs()).undo(batch, System.currentTimeMillis())
+    override fun undo(batch: UndoBatch) = PlanExecutor(graph.placesFs()).undoKeeping(batch, System.currentTimeMillis())
 
     /**
      * Shrunk to 1568 px on the long side (the size the AI reads best) and saved as JPEG. The original's

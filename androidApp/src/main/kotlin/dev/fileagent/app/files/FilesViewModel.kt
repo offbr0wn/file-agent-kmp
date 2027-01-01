@@ -457,12 +457,14 @@ class FilesViewModel(
         }
         indexedAt = 0L
         work.run(text.undoing(), onFailure = {
-            undo.add(last)
+            undo.giveBack(last)
             setState { copy(busy = null) }
         }) {
-            val problems = withContext(io) { repo.undo(last) }
-            setState { copy(note = null, undoAt = null) }
-            browse(current.path, keepEntries = true)
+            val (problems, left) = withContext(io) { repo.undo(last) }
+            left?.let(undo::giveBack)
+            // While some of it can still go back, the line keeps its Undo button for another try.
+            if (left == null) setState { copy(note = null, undoAt = null) }
+            browse(current.path, keepNote = left != null, keepEntries = true)
             if (problems.isNotEmpty()) setState { copy(error = FilesError.NotPutBack(problems.size)) }
             text.undone(problems.size)
         }
