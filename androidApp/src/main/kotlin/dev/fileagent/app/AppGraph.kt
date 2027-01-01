@@ -223,6 +223,9 @@ class AppGraph(context: Context) {
     /** Changes that can be undone, shared by chat plans and the file manager. */
     val undoHistory by lazy { UndoHistory(::loadUndo, ::saveUndo) }
 
+    /** Plans that went well, from the chat to the rating card. */
+    val goodTidies by lazy { dev.fileagent.app.review.GoodTidies() }
+
     /** Runs file work held open by the foreground service. */
     val fileWork: FileWorkRunner = ForegroundFileWork(context.applicationContext, appScope)
 
@@ -494,6 +497,16 @@ class AppGraph(context: Context) {
     var dismissedUpdateBuild: Int
         get() = prefs.getInt("dismissed_update_build", 0)
         set(v) = prefs.edit().putInt("dismissed_update_build", v).apply()
+
+    /** When the last few tidies that went well were applied. */
+    var goodTidyTimes: List<Long>
+        get() = prefs.getString("good_tidies", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+        set(v) = prefs.edit().putString("good_tidies", v.joinToString(",")).apply()
+
+    /** When the person was last asked for a rating. */
+    var reviewAskedAt: Long
+        get() = prefs.getLong("review_asked_at", 0L)
+        set(v) = prefs.edit().putLong("review_asked_at", v).apply()
 
     fun loadUndo(): List<UndoBatch> = runCatching { json.decodeFromString<List<UndoBatch>>(undoFile.readText()) }.getOrDefault(emptyList())
 

@@ -22,6 +22,7 @@ import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.app.data.IncomingFile
 import dev.fileagent.app.data.IncomingFiles
 import dev.fileagent.app.mvi.MviViewModel
+import dev.fileagent.app.review.GoodTidies
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,6 +40,7 @@ class ChatViewModel(
     private val ai: AiRepository,
     private val incoming: IncomingFiles,
     private val text: ChatText,
+    private val goodTidies: GoodTidies,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : MviViewModel<ChatState, ChatIntent, Nothing>(
     ChatState(
@@ -409,6 +411,7 @@ class ChatViewModel(
             session.planDone(ChatStatus.Applied, msg, result.batch.appliedAtMillis.takeIf { result.batch.changesFiles })
             untickMoved(result.batch.done)
             setState { copy(applying = null) }
+            if (moved + binned > 0 && result.failures.isEmpty()) goodTidies.report(result.batch.appliedAtMillis)
             msg
         }
     }
@@ -578,6 +581,7 @@ class ChatViewModel(
                     graph.aiRepository,
                     graph.incomingFiles,
                     ResourceChatText(app.resources),
+                    graph.goodTidies,
                 )
             }
         }

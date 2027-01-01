@@ -19,6 +19,7 @@ import dev.fileagent.app.data.FileWorkRunner
 import dev.fileagent.app.data.IncomingFile
 import dev.fileagent.app.data.PlacesRepository
 import dev.fileagent.app.data.UndoHistory
+import dev.fileagent.app.review.GoodTidies
 import dev.fileagent.fs.FileEntry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -109,6 +110,8 @@ class ChatViewModelTest {
             notes += note
         }
     }
+
+    private val goodTidies = GoodTidies()
 
     private class FakeFiles : ChatFiles {
         var applied: Plan? = null
@@ -266,7 +269,7 @@ class ChatViewModelTest {
 
     private fun vm(provider: Provider = Provider.Claude, api: FakeApi = FakeApi(5)): ChatViewModel {
         val vm =
-            ChatViewModel(session, files, memory, places, undo, work, AccountRepository(api), AiRepository(FakeAi(provider)), incoming, PlainChatText, dispatcher)
+            ChatViewModel(session, files, memory, places, undo, work, AccountRepository(api), AiRepository(FakeAi(provider)), incoming, PlainChatText, goodTidies, dispatcher)
         scope.advanceUntilIdle()
         return vm
     }
@@ -320,7 +323,7 @@ class ChatViewModelTest {
     /** File Agent AI with no messages left, as far as the phone knows. */
     private fun outOfMessages(api: FakeApi): ChatViewModel {
         val repo = AccountRepository(api)
-        val vm = ChatViewModel(session, files, memory, places, undo, work, repo, AiRepository(FakeAi(Provider.Hosted)), incoming, PlainChatText, dispatcher)
+        val vm = ChatViewModel(session, files, memory, places, undo, work, repo, AiRepository(FakeAi(Provider.Hosted)), incoming, PlainChatText, goodTidies, dispatcher)
         scope.launch { repo.refresh() }
         scope.advanceUntilIdle()
         return vm
@@ -365,7 +368,7 @@ class ChatViewModelTest {
     @Test fun `out of File Agent AI messages opens the plan sheet instead of sending`() {
         val api = FakeApi(left = 0)
         val repo = AccountRepository(api)
-        val vm = ChatViewModel(session, files, memory, places, undo, work, repo, AiRepository(FakeAi(Provider.Hosted)), incoming, PlainChatText, dispatcher)
+        val vm = ChatViewModel(session, files, memory, places, undo, work, repo, AiRepository(FakeAi(Provider.Hosted)), incoming, PlainChatText, goodTidies, dispatcher)
         scope.launch { repo.refresh() }
         scope.advanceUntilIdle()
         vm.send(ChatIntent.Send("hello"))
@@ -644,6 +647,24 @@ class ChatViewModelTest {
         assertEquals(plan.actions.take(2), files.undone?.done)
         assertEquals(listOf("Undid it"), session.notes)
         assertTrue(vm.state.value.undo.isEmpty())
+    }
+
+    @Test fun `only a plan with nothing failed counts as a good tidy`() {
+        val good = mutableListOf<Long>()
+        val job = scope.launch { goodTidies.done.collect { good += it } }
+        val vm = vm()
+        val plan = Plan("tidy", "Sort", listOf(PlannedAction.Move("Downloads/a.jpg", "Downloads/Images/a.jpg", "photo")))
+        session.showQuickPlan("tidy", plan)
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.ApplyPlan)
+        assertEquals(listOf(vm.state.value.undo.single().appliedAtMillis), good)
+
+        files.failAll = true
+        session.showQuickPlan("tidy", plan)
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.ApplyPlan)
+        assertEquals(1, good.size)
+        job.cancel()
     }
 
     @Test fun `a plan of renames says Renamed`() {

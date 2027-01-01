@@ -63,6 +63,7 @@ import dev.fileagent.app.ThemeMode
 import dev.fileagent.app.account.AccountIntent
 import dev.fileagent.app.chat.ChatIntent
 import dev.fileagent.app.chat.ChatState
+import dev.fileagent.app.review.ReviewIntent
 import dev.fileagent.app.settings.SettingsIntent
 
 // ---- settings -------------------------------------------------------------------------
@@ -77,6 +78,7 @@ internal fun SettingsScreen(
     settings: SettingsUi,
     updates: UpdateUi,
     tidy: AutoTidyUi,
+    review: ReviewUi,
 ) {
     // Recount each time Settings shows, also when coming back to the app, so files binned meanwhile appear.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
@@ -304,6 +306,7 @@ internal fun SettingsScreen(
                         autoCheck = updates.state.autoCheck,
                         restartsToInstall = updates.state.restartsToInstall,
                         onIntent = updates.onIntent,
+                        onRate = if (review.state.onPlay) ({ review.onIntent(ReviewIntent.OpenStorePage) }) else null,
                     )
                 }
                 SettingsAccountSection(account) { confirmDelete = true }

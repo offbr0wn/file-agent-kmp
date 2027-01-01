@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -53,6 +54,8 @@ fun AppUpdateSection(
     autoCheck: Boolean,
     restartsToInstall: Boolean,
     onIntent: (UpdateIntent) -> Unit,
+    /** Opens the Google Play page. Null (the GitHub version) leaves the row out. */
+    onRate: (() -> Unit)? = null,
 ) {
     val c = LocalSui.current
     Column(verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
@@ -82,6 +85,16 @@ fun AppUpdateSection(
         ListCard {
             SettingRow(stringResource(R.string.settings_version), version, chevron = false, icon = Icons.Outlined.Info)
             ListDivider()
+            if (onRate != null) {
+                SettingRow(
+                    stringResource(R.string.settings_rate),
+                    "",
+                    icon = Icons.Outlined.StarBorder,
+                    sub = stringResource(R.string.settings_rate_sub),
+                    onClick = onRate,
+                )
+                ListDivider()
+            }
             val busy = step is UpdateStep.Checking || step is UpdateStep.Downloading
             Row(
                 Modifier.fillMaxWidth().heightIn(min = SuiSpace.row)
