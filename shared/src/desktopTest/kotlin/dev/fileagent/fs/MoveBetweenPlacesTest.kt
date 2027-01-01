@@ -187,8 +187,8 @@ class MoveBetweenPlacesTest {
 
     @Test
     fun aNasThatIsOffIsNotTakenForAnEmptyOne() {
-        // Nothing listens there, like a NAS that is switched off.
-        val places = PlacesFileSystem(mapOf("NAS" to SmbFileSystem("127.0.0.1", "share", "", "")))
+        // No such device, like a NAS that is switched off. (Windows shares files itself on 127.0.0.1.)
+        val places = PlacesFileSystem(mapOf("NAS" to SmbFileSystem("nas.invalid", "share", "", "")))
         assertFalse(places.exists("NAS/film.mp4"))
         assertFailsWith<IOException> { places.existsOrThrow("NAS/film.mp4") }
     }
