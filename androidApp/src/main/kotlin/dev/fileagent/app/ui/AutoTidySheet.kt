@@ -46,11 +46,10 @@ internal fun AutoTidySheet(tidy: AutoTidyUi, onClose: () -> Unit) {
     }
 }
 
-/** The sheet's content. */
+/** The sheet's content. [month] is the folder By month sorts into now ("2026-12"). */
 @Composable
-internal fun AutoTidyPanel(tidy: AutoTidyUi, modifier: Modifier = Modifier) {
+internal fun AutoTidyPanel(tidy: AutoTidyUi, modifier: Modifier = Modifier, month: String = monthNow()) {
     val c = LocalSui.current
-    val month = System.currentTimeMillis().let { RuleSorter.monthOf(it + java.util.TimeZone.getDefault().getOffset(it)) }
     Column(modifier.fillMaxWidth().padding(horizontal = SuiSpace.page), verticalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SuiSpace.inner)) {
             IconTile(Icons.Outlined.AutoMode, c.brandDark, c.brandLighter, size = 44.dp)
@@ -86,6 +85,8 @@ internal fun AutoTidyPanel(tidy: AutoTidyUi, modifier: Modifier = Modifier) {
         Text(stringResource(R.string.auto_tidy_more_folders), style = SuiType.bodySm, color = c.textSoft, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }
+
+private fun monthNow() = System.currentTimeMillis().let { RuleSorter.monthOf(it + java.util.TimeZone.getDefault().getOffset(it)) }
 
 /** One folder: tap the row to switch By kind / By month (once it's on), the switch turns it on or off. */
 @Composable

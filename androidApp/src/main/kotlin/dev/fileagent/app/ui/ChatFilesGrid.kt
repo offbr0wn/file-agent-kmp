@@ -183,15 +183,15 @@ internal fun FileCell(chat: ChatUi, path: String, on: Boolean, modifier: Modifie
                 }
             }
             Box(
-                Modifier.align(
-                    Alignment.TopEnd,
-                ).size(
-                    SuiSpace.tapSm,
-                ).toggleable(value = on, role = Role.Checkbox, onValueChange = { onTick() })
-                    .semantics { contentDescription = pickLabel },
-                contentAlignment = Alignment.Center,
+                Modifier.align(Alignment.TopEnd).size(SuiSpace.tap)
+                    .toggleable(value = on, role = Role.Checkbox, onValueChange = { onTick() })
+                    .semantics { contentDescription = pickLabel }.padding(6.dp),
+                contentAlignment = Alignment.TopEnd,
             ) {
-                Box(Modifier.clearAndSetSemantics {}.clip(CircleShape).background(if (on) Color.Transparent else Color.Black.copy(alpha = 0.35f))) { RoundTick(on) }
+                // Same dark spot as the play button, so the white ring shows on bright pictures too.
+                Box(Modifier.clearAndSetSemantics {}.clip(CircleShape).background(if (on) Color.Transparent else Color.Black.copy(alpha = 0.55f))) {
+                    RoundTick(on, onPhoto = true)
+                }
             }
         }
         Text(name, style = SuiType.bodySm, color = c.textSub, maxLines = 1, overflow = TextOverflow.Ellipsis)

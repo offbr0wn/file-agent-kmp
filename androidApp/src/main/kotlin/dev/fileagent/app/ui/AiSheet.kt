@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -283,9 +284,8 @@ internal fun KeySheet(ai: AiUi, account: AccountUi, start: Provider? = null, onC
                             stringResource(R.string.ai_other_model),
                             style = SuiType.labelSm,
                             color = c.textSub,
-                            modifier = Modifier.clip(SuiShape.pill).clickable {
-                                showOther = true
-                            }.padding(horizontal = 4.dp, vertical = 8.dp),
+                            modifier = Modifier.clip(SuiShape.pill).clickable(role = Role.Button) { showOther = true }
+                                .heightIn(min = SuiSpace.tap).wrapContentHeight().padding(horizontal = 4.dp),
                         )
                     }
                 }

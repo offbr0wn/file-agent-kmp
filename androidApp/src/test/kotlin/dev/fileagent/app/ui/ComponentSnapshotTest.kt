@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -82,6 +83,43 @@ class ComponentSnapshotTest {
         }
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
+
+    /** The files card with real pictures: one bright, one dark and one busy, so a tick has to show on all of them. */
+    private fun snapPhotos(name: String, dark: Boolean = false) {
+        val paths = listOf("HDD 1/Photos/Snow.png", "HDD 1/Photos/Night.png", "HDD 1/Photos/Beach.png")
+        val colours = listOf(0xFFF4F7FA to 0xFFDCE6EE, 0xFF1B2440 to 0xFF0B0F1C, 0xFF7FB4E8 to 0xFFE8C98F)
+        val pictures = paths.zip(colours).associate { (path, colour) ->
+            val picture = android.graphics.Bitmap.createBitmap(480, 480, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(picture)
+            canvas.drawColor(colour.first.toInt())
+            canvas.drawRect(0f, 300f, 480f, 480f, android.graphics.Paint().apply { color = colour.second.toInt() })
+            val file = java.io.File.createTempFile("photo", ".png").apply { deleteOnExit() }
+            file.outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            // Robolectric has to open its first picture on the test's own thread; the card reads them on another.
+            android.graphics.BitmapFactory.decodeFile(file.path)
+            path to file
+        }
+        compose.setContent {
+            SuiTheme(if (dark) ThemeMode.Dark else ThemeMode.Light) {
+                CompositionLocalProvider(LocalNasThumbs provides { pictures[it] }) {
+                    Surface { FilesGrid(ChatUi({}, { emptyList() }, { null }), "Photos from the NAS", paths, setOf(paths[2]), true) {} }
+                }
+            }
+        }
+        // The pictures are read off the main thread: wait for all three.
+        compose.waitUntil(10_000) {
+            paths.all { path ->
+                compose.onAllNodesWithContentDescription(path.substringAfterLast('/'), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+    }
+
+    @Test
+    fun chatPhotos() = snapPhotos("chat_photos")
+
+    @Test
+    fun chatPhotosDark() = snapPhotos("chat_photos_dark", dark = true)
 
     @Test
     fun styleSheet() = snap("style_sheet") { StylePicker(dev.fileagent.app.AppStyle.Glass, false, {}, {}) }
@@ -959,6 +997,7 @@ class ComponentSnapshotTest {
                     ),
                 ),
             ) {},
+            month = "2026-12", // not today's: the saved picture would go out of date every month
         )
     }
 
