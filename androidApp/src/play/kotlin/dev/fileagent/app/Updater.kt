@@ -5,7 +5,6 @@ import dev.fileagent.app.update.PlayUpdateErrors
 import dev.fileagent.app.update.UpdateInfo
 import android.app.Activity
 import android.content.Context
-import com.google.android.gms.tasks.Task
 import com.google.android.play.core.appupdate.AppUpdateInfo
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
@@ -16,9 +15,6 @@ import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
 import io.sentry.Sentry
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * Play version: updates through Google Play's in-app updates (the "flexible" kind). Play shows
@@ -107,9 +103,4 @@ private fun fail(reason: String): Nothing {
     val e = IllegalStateException(reason)
     Sentry.captureException(e)
     throw e
-}
-
-private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
-    addOnSuccessListener { cont.resume(it) }
-    addOnFailureListener { cont.resumeWithException(it) }
 }

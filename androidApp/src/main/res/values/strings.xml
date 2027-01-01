@@ -409,6 +409,8 @@
     <string name="settings_delete_my_data">Delete my data</string>
     <string name="settings_app">App</string>
     <string name="settings_version">Version</string>
+    <string name="settings_rate">Rate File Agent</string>
+    <string name="settings_rate_sub">Opens Google Play</string>
     <string name="settings_check_for_updates">Check for updates</string>
     <string name="settings_memory">Memory</string>
     <string name="settings_things_file_agent_remembers">Things File Agent remembers</string>

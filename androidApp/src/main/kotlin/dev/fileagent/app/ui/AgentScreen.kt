@@ -51,10 +51,13 @@ import dev.fileagent.app.chat.ChatViewModel
 import dev.fileagent.app.nas.NasViewModel
 import dev.fileagent.app.settings.SettingsIntent
 import dev.fileagent.app.settings.SettingsViewModel
+import dev.fileagent.app.review.ReviewViewModel
 import dev.fileagent.app.update.UpdateIntent
 import dev.fileagent.app.update.UpdateViewModel
 import dev.fileagent.app.viewer.ViewerIntent
 import dev.fileagent.app.viewer.ViewerViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 internal val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
@@ -118,6 +121,7 @@ fun AgentScreen(
     aiVm: AiViewModel = viewModel(factory = AiViewModel.Factory),
     updateVm: UpdateViewModel = viewModel(factory = UpdateViewModel.Factory),
     tidyVm: AutoTidyViewModel = viewModel(factory = AutoTidyViewModel.Factory),
+    reviewVm: ReviewViewModel = viewModel(factory = ReviewViewModel.Factory),
 ) {
     val aiState by aiVm.state.collectAsStateWithLifecycle()
     // Kept while the state is the same, so a change elsewhere doesn't redraw every screen that takes these
@@ -136,6 +140,10 @@ fun AgentScreen(
     val accountState by accountVm.state.collectAsStateWithLifecycle()
     val account = remember(accountState) { AccountUi(accountState, accountVm::onIntent) }
     AccountEffects(accountVm.effects)
+    val reviewState by reviewVm.state.collectAsStateWithLifecycle()
+    val review = remember(reviewState) { ReviewUi(reviewState, reviewVm::onIntent) }
+    ReviewEffects(reviewVm.effects)
+    val viewing by remember(viewer) { viewer.state.map { it.viewing != null }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
     val c = LocalSui.current
     // Text size from Settings is applied by SuiTheme (FitTextSize); any screen can open the viewer.
     CompositionLocalProvider(
@@ -170,7 +178,7 @@ fun AgentScreen(
                 when (shown) {
                     Screen.Welcome -> Welcome(chat, s, ai, account, settings, hasAccess, onGrantAccess)
                     Screen.Gate -> Gate(onGrantAccess)
-                    Screen.Settings -> SettingsScreen(chat, s, nas, ai, account, settings, updates, tidy)
+                    Screen.Settings -> SettingsScreen(chat, s, nas, ai, account, settings, updates, tidy, review)
                     Screen.Files -> FilesRoute(chat, s, nas, tidy, onTabsShown = { tabsWanted[MainTab.Files] = it })
                     Screen.Chat -> CompositionLocalProvider(LocalTabsMorph provides TabsMorph(shared, this)) {
                         ChatShell(chat, s, nas, ai, account, settings, tidy, onTabsShown = { tabsWanted[MainTab.Chat] = it })
@@ -206,6 +214,10 @@ fun AgentScreen(
             // Plan and messages left: opened by the usage pill, "Get messages", sending with none left,
             // or the plan card in Settings, so it sits over every screen.
             if (account.state.usageSheet) KeySheet(ai, account) { account.onIntent(AccountIntent.CloseUsage) }
+            // Google's rating card only comes up over a chat with nothing else going on.
+            val covered = viewing || account.state.usageSheet || account.state.signInFor != null ||
+                updates.state.notice != null || settings.state.crash != null
+            ReviewMoment(quiet = screen == Screen.Chat && !s.working && s.plan == null && !covered, review)
             // The built-in viewer sits over whatever screen opened it.
             ViewerRoute(
                 viewer,

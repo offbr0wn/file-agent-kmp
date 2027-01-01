@@ -548,6 +548,16 @@ class ComponentSnapshotTest {
     }
 
     @Test
+    fun appSectionRate() = snap("app_section_rate") {
+        AppUpdateSection("1.0.158", UpdateStep.UpToDate, autoCheck = true, restartsToInstall = true, onIntent = {}, onRate = {})
+    }
+
+    @Test
+    fun appSectionRateDark() = snap("app_section_rate_dark", dark = true) {
+        AppUpdateSection("1.0.158", UpdateStep.UpToDate, autoCheck = true, restartsToInstall = true, onIntent = {}, onRate = {})
+    }
+
+    @Test
     fun appUpdateAvailableDark() = snap("app_update_available_dark", dark = true) {
         AppUpdateSection("1.0.158", UpdateStep.Available(UpdateInfo(171)), autoCheck = true, restartsToInstall = true, onIntent = {})
     }

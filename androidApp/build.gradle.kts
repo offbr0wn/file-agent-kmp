@@ -165,6 +165,7 @@ dependencies {
     implementation(libs.sentry.android.ndk) // crashes in native code (on-phone AI)
     "playImplementation"(libs.billing) // Google Play Billing, Play version only
     "playImplementation"(libs.app.update) // Google Play in-app updates, Play version only
+    "playImplementation"(libs.play.review) // Google Play's rating card, Play version only
     "githubImplementation"(libs.stripe) // Stripe payment sheet, GitHub version only
 
     testImplementation(libs.junit)
