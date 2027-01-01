@@ -137,37 +137,39 @@ interface Bin {
     fun purgeOlderThan(maxAgeMillis: Long, nowMillis: Long): List<String>
 }
 
-class PlacesBin(private val graph: AppGraph) : Bin {
+class PlacesBin(private val places: () -> Map<String, RootBackend>) : Bin {
     override fun count(): Pair<Int, Long> {
         fun walk(b: RootBackend, path: String): Pair<Int, Long> = b.list(path).fold(0 to 0L) { (n, size), e ->
             if (e.isDir) walk(b, e.path).let { (n2, s2) -> n + n2 to size + s2 } else n + 1 to size + e.sizeBytes
         }
-        val counts = eachPlace(graph.loadPlaces()) { p ->
-            val b = graph.backendFor(p)
+        val counts = eachPlace(places().values.toList()) { b ->
             if (b.exists(BIN_FOLDER)) listOf(walk(b, BIN_FOLDER)) else emptyList()
         }.flatten()
         return counts.sumOf { it.first } to counts.sumOf { it.second }
     }
 
     /** All bins at once, so one slow NAS doesn't make the phone's bins wait. */
-    override fun empty(): List<String> = eachPlace(graph.loadPlaces(), limitMs = EMPTY_LIMIT_MS, stopLate = false) { p ->
-        val b = graph.backendFor(p)
-        if (b.exists(BIN_FOLDER)) b.delete(BIN_FOLDER)
-        listOf(p.name)
+    override fun empty(): List<String> = eachPlace(places().entries.toList(), limitMs = EMPTY_LIMIT_MS, stopLate = false) { (place, b) ->
+        // A NAS that is off must not pass for one with no bin: its files are still there, and can be undone.
+        if (b.existsOrThrow(BIN_FOLDER)) b.delete(BIN_FOLDER)
+        listOf(place)
     }.flatten()
 
     override fun purgeOlderThan(maxAgeMillis: Long, nowMillis: Long): List<String> {
         val cutoff = nowMillis - maxAgeMillis
         val removed = mutableListOf<String>()
-        graph.loadPlaces().forEach { p ->
+        places().forEach { (place, b) ->
             runCatching {
-                val b = graph.backendFor(p)
                 if (!b.exists(BIN_FOLDER)) return@runCatching
                 b.list(BIN_FOLDER).filter { it.isDir && (it.name.toLongOrNull() ?: Long.MAX_VALUE) < cutoff }
-                    .forEach { batch -> runCatching { b.delete(batch.path) }.onSuccess { removed += join(p.name, batch.path) } }
+                    .forEach { batch -> runCatching { b.delete(batch.path) }.onSuccess { removed += join(place, batch.path) } }
             }
         }
         return removed
+    }
+
+    companion object {
+        fun forGraph(graph: AppGraph) = PlacesBin { graph.loadPlaces().associate { it.name to graph.backendFor(it) } }
     }
 }
 

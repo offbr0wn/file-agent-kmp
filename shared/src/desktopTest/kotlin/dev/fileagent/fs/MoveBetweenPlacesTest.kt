@@ -168,14 +168,42 @@ class MoveBetweenPlacesTest {
         assertEquals(listOf("a.jpg", "b.jpg"), File(top, "Nas/Camera").list()!!.sorted())
     }
 
+    @Test
+    fun aCopyOrZipThatCannotStartLeavesTheFileAlreadyThere() {
+        put("report.pdf")
+        val nas = NasLike(File(top, "Nas").apply { mkdirs() })
+        val places = PlacesFileSystem(mapOf("Downloads" to AndroidFileSystem(downloads, emptySet()), "NAS" to nas))
+        // These two turn up between the look and the write, as when a NAS drops out for a moment.
+        val report = File(top, "Nas/report.pdf").apply { writeText("mine") }
+        val zip = File(top, "Nas/old.zip").apply { writeText("mine too") }
+        nas.missedOnce = true
+        assertFailsWith<IOException> { places.copyFile("Downloads/report.pdf", "NAS/report.pdf") }
+        nas.missedOnce = true
+        assertFailsWith<IOException> { places.zip(listOf("Downloads/report.pdf"), "NAS/old.zip") }
+
+        assertEquals("mine", report.readText())
+        assertEquals("mine too", zip.readText())
+    }
+
+    @Test
+    fun aNasThatIsOffIsNotTakenForAnEmptyOne() {
+        // Nothing listens there, like a NAS that is switched off.
+        val places = PlacesFileSystem(mapOf("NAS" to SmbFileSystem("127.0.0.1", "share", "", "")))
+        assertFalse(places.exists("NAS/film.mp4"))
+        assertFailsWith<IOException> { places.existsOrThrow("NAS/film.mp4") }
+    }
+
     /** A place that isn't on this computer's own disk. [whileWriting] runs once a new file is started. */
     private class NasLike(root: File) : RootBackend {
         var whileWriting: (String) -> Unit = {}
+
+        /** The next look finds nothing, whatever is there. */
+        var missedOnce = false
         private val disk = AndroidFileSystem(root, emptySet())
         override val root = "nas"
         override fun list(path: String) = disk.list(path)
         override fun info(path: String) = disk.info(path)
-        override fun exists(path: String) = disk.exists(path)
+        override fun exists(path: String) = !missedOnce.also { missedOnce = false } && disk.exists(path)
         override fun mkdirs(path: String) = disk.mkdirs(path)
         override fun move(from: String, to: String) = disk.move(from, to)
         override fun removeEmptyFolder(path: String) = disk.removeEmptyFolder(path)

@@ -49,6 +49,17 @@ class PlacesBinStoreTest {
     }
 
     @Test
+    fun emptyingLeavesOutANasThatIsOff() {
+        file("a.jpg")
+        delete("a.jpg", at = 1000)
+        // Nothing listens there, like a NAS that is switched off.
+        val off = dev.fileagent.fs.SmbFileSystem("127.0.0.1", "share", "", "")
+        // Its files are still in its bin, so their Undo must stay.
+        assertEquals(listOf("Download"), PlacesBin { mapOf("NAS" to off, "Download" to phone) }.empty())
+        assertTrue(store.list().isEmpty())
+    }
+
+    @Test
     fun aNasThatNeverAnswersDoesNotHoldUpThePhoneBin() {
         file("a.jpg")
         delete("a.jpg", at = 1000)
