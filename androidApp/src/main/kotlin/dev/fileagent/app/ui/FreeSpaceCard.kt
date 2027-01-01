@@ -225,8 +225,8 @@ internal fun FreeSpaceCard(chat: ChatUi, plan: Plan, selected: Set<Int>, enabled
                     stringResource(R.string.plan_not_now),
                     style = SuiType.labelSm,
                     color = c.textSub,
-                    modifier = Modifier.clip(SuiShape.pill).clickable(enabled = enabled) { chat.onIntent(ChatIntent.DiscardPlan) }
-                        .heightIn(min = SuiSpace.tapSm).padding(horizontal = 10.dp, vertical = 10.dp),
+                    modifier = Modifier.clip(SuiShape.pill).clickable(enabled = enabled, role = Role.Button) { chat.onIntent(ChatIntent.DiscardPlan) }
+                        .heightIn(min = SuiSpace.tap).wrapContentHeight().padding(horizontal = 10.dp),
                 )
             }
         }

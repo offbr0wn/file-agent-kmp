@@ -175,9 +175,9 @@ fun IconTile(icon: ImageVector, tint: Color? = null, bg: Color? = null, size: Dp
     ) { Icon(icon, contentDescription = null, tint = tint ?: c.textSub, modifier = Modifier.size(size * 0.5f)) }
 }
 
-/** Round tick used in lists: filled when on, outlined when off. */
+/** Round tick used in lists: filled when on, outlined when off. [onPhoto]: on a dark spot over a picture, so its ring is white. */
 @Composable
-fun RoundTick(on: Boolean, some: Boolean = false) {
+fun RoundTick(on: Boolean, some: Boolean = false, onPhoto: Boolean = false) {
     val c = LocalSui.current
     // Screen readers say "ticked" or "not ticked" with the row it sits in.
     val state = stringResource(
@@ -191,7 +191,15 @@ fun RoundTick(on: Boolean, some: Boolean = false) {
         Modifier.semantics { stateDescription = state }.tickPop(on).size(28.dp).clip(CircleShape)
             .background(if (on) c.primary else Color.Transparent)
             // Unticked ring uses textSoft, not stroke: stroke is under 1.5:1 on cards (WCAG 1.4.11 wants 3:1).
-            .border(1.5.dp, if (on || some) c.primary else c.textSoft, CircleShape),
+            .border(
+                1.5.dp,
+                when {
+                    on || some -> c.primary
+                    onPhoto -> Color.White
+                    else -> c.textSoft
+                },
+                CircleShape,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (on) {
