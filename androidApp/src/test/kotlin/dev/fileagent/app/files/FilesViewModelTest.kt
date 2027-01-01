@@ -3,6 +3,7 @@ package dev.fileagent.app.files
 import dev.fileagent.agent.ExecutionResult
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
+import dev.fileagent.agent.UndoResult
 import dev.fileagent.app.data.FileWorkRunner
 import dev.fileagent.app.data.UndoHistory
 import dev.fileagent.fs.FileEntry
@@ -52,9 +53,11 @@ class FilesViewModelTest {
             }
         }
 
-        override fun undo(batch: UndoBatch): List<String> {
+        var stuck: List<PlannedAction> = emptyList()
+
+        override fun undo(batch: UndoBatch): UndoResult {
             undone += batch
-            return emptyList()
+            return UndoResult(stuck.map { "$it" }, batch.copy(done = stuck).takeIf { stuck.isNotEmpty() })
         }
 
         val walked = mutableListOf<String>()
@@ -192,6 +195,24 @@ class FilesViewModelTest {
         assertEquals(1, repo.undone.size)
         assertTrue(saved.isEmpty())
         assertNull(state.note)
+    }
+
+    @Test
+    fun whatUndoCouldNotPutBackCanBeTriedAgain() {
+        send(FilesIntent.Browse("Phone"), FilesIntent.TogglePick("Phone/a.txt"), FilesIntent.BinPicked)
+        val other = UndoBatch("Auto-tidy", 99L, listOf(PlannedAction.Move("Phone/b.txt", "Phone/Sorted/b.txt", "")))
+        undo.add(other)
+        repo.stuck = repo.applied.last()
+        send(FilesIntent.Undo)
+        assertEquals(FilesError.NotPutBack(1), state.error)
+        assertEquals(1L, state.undoAt)
+        assertEquals(listOf(1L, 99L), saved.map { it.appliedAtMillis }) // back in its place, not as the newest
+
+        repo.stuck = emptyList()
+        send(FilesIntent.Undo)
+        assertEquals(listOf(other), saved)
+        assertNull(state.note)
+        assertNull(state.error)
     }
 
     @Test

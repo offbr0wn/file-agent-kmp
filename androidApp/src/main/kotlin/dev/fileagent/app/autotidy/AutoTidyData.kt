@@ -176,9 +176,11 @@ interface AutoTidyFiles {
 fun undoTidy(history: UndoHistory, fs: () -> FileSystemGateway, at: Long, nowMillis: Long): Int? {
     val batch = history.take(at) ?: return null
     val stuck = try {
-        PlanExecutor(fs()).undo(batch, nowMillis).size
+        val result = PlanExecutor(fs()).undoKeeping(batch, nowMillis)
+        result.left?.let(history::giveBack) // the chat's Undo can try what is stuck again
+        result.problems.size
     } catch (e: Exception) {
-        history.add(batch) // nothing was put back: keep it for another try
+        history.giveBack(batch) // nothing was put back: keep it for another try
         throw e
     }
     // Files deleted or moved by hand since the run have nothing to put back.

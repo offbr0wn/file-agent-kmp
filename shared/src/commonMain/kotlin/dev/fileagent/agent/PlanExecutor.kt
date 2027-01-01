@@ -23,6 +23,9 @@ data class UndoBatch(
 /** [skipped] counts files a copy left out because the same file was already there. */
 data class ExecutionResult(val batch: UndoBatch, val failures: List<Pair<PlannedAction, String>>, val skipped: Int = 0)
 
+/** [problems] are the steps that could not be put back. [left] is what of them can be tried again later, or null. */
+data class UndoResult(val problems: List<String>, val left: UndoBatch? = null)
+
 class PlanExecutor(private val fs: FileSystemGateway) {
     /** Files this run's copies wrote, so a second file with the same name isn't taken for one already there. */
     private val copiedNow = mutableSetOf<String>()
@@ -196,8 +199,12 @@ class PlanExecutor(private val fs: FileSystemGateway) {
      * What a copy or zip made goes to the bin as binned at [nowMillis], the time of the Undo: the bin
      * clears itself by that date, so the time of the change would have it gone at once.
      */
-    fun undo(batch: UndoBatch, nowMillis: Long): List<String> {
+    fun undo(batch: UndoBatch, nowMillis: Long): List<String> = undoKeeping(batch, nowMillis).problems
+
+    /** [undo], which also gives back the steps that can still be undone later (a NAS that is off, a name that is taken). */
+    fun undoKeeping(batch: UndoBatch, nowMillis: Long): UndoResult {
         val problems = mutableListOf<String>()
+        val left = mutableListOf<PlannedAction>()
         batch.done.asReversed().forEach { action ->
             runCatching {
                 when (action) {
@@ -210,16 +217,35 @@ class PlanExecutor(private val fs: FileSystemGateway) {
                     // Only what the copy added goes to the bin; the originals were never touched.
                     is PlannedAction.Copy -> action.made.asReversed().forEach { toBin(it, nowMillis) }
                 }
-            }.onFailure { problems += "$action: ${it.message}" }
+            }.onFailure {
+                problems += "$action: ${it.message}"
+                if (action.made().any(::stillThere)) left += action
+            }
         }
         batch.createdDirs.sortedByDescending { it.count { c -> c == '/' } }.forEach { dir ->
             runCatching { fs.removeEmptyFolder(dir) }
         }
-        return problems
+        return UndoResult(problems, batch.copy(done = left.asReversed().toList()).takeIf { left.isNotEmpty() })
+    }
+
+    /** Where this step left files that Undo takes away again. */
+    private fun PlannedAction.made(): List<String> = when (this) {
+        is PlannedAction.Move -> listOf(to)
+        is PlannedAction.Zip -> listOf(to)
+        is PlannedAction.Unzip -> listOf(to)
+        is PlannedAction.Copy -> made
+        is PlannedAction.Mkdir, is PlannedAction.Delete -> emptyList()
+    }
+
+    /** True too when nobody can tell, as with a NAS that is off. Not for a place taken out of the app. */
+    private fun stillThere(path: String): Boolean = try {
+        fs.existsOrThrow(path)
+    } catch (e: Exception) {
+        e !is SecurityException
     }
 
     private fun toBin(path: String, nowMillis: Long) {
-        if (!fs.exists(path)) return
+        if (!fs.existsOrThrow(path)) return
         val bin = binPathFor(path, nowMillis)
         fs.mkdirs(parentOf(bin))
         fs.move(path, bin)

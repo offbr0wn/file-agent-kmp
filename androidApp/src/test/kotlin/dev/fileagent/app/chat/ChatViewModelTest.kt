@@ -7,6 +7,7 @@ import dev.fileagent.agent.ExecutionResult
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
+import dev.fileagent.agent.UndoResult
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.Provider
 import dev.fileagent.app.account.AccountApi
@@ -166,10 +167,12 @@ class ChatViewModelTest {
             return ExecutionResult(UndoBatch(plan.request, 1, plan.actions), emptyList())
         }
 
-        override fun undo(batch: UndoBatch): List<String> {
+        var stuck: List<PlannedAction> = emptyList()
+
+        override fun undo(batch: UndoBatch): UndoResult {
             undone = batch
             onUndo(batch)
-            return emptyList()
+            return UndoResult(stuck.map { "$it" }, batch.copy(done = stuck).takeIf { stuck.isNotEmpty() })
         }
 
         override fun savePicture(uri: android.net.Uri): String? = null
@@ -713,6 +716,21 @@ class ChatViewModelTest {
         scope.advanceUntilIdle()
         assertEquals(listOf(second, first), undone)
         assertEquals(listOf("Undid it", "Undid it"), session.notes)
+        assertTrue(vm.state.value.undo.isEmpty())
+    }
+
+    @Test fun `what Undo could not put back can be tried again`() {
+        val moves = listOf("a", "b").map { PlannedAction.Move("Downloads/$it", "NAS/$it", "x") }
+        undo.add(UndoBatch("to the NAS", 1, moves))
+        val vm = vm()
+        files.stuck = moves.take(1)
+        vm.send(ChatIntent.UndoLast)
+        assertEquals(listOf("Undid it, 1 stuck"), session.notes)
+        assertEquals(1L, undoableChange(1L, vm.state.value.undo))
+
+        files.stuck = emptyList()
+        vm.send(ChatIntent.UndoChange(1))
+        assertEquals(moves.take(1), files.undone?.done)
         assertTrue(vm.state.value.undo.isEmpty())
     }
 

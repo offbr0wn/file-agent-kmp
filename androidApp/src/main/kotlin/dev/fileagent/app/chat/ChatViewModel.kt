@@ -493,8 +493,9 @@ class ChatViewModel(
 
     private fun undoLast() {
         val last = undoHistory.takeLast() ?: return
-        fileWork.run(text.undoing(), onFailure = { undoHistory.add(last) }) {
-            val problems = withContext(io) { files.undo(last) }
+        fileWork.run(text.undoing(), onFailure = { undoHistory.giveBack(last) }) {
+            val (problems, left) = withContext(io) { files.undo(last) }
+            left?.let(undoHistory::giveBack) // what is stuck can be tried again
             val note = if (problems.isEmpty()) "Undid it" else "Undid it, ${problems.size} stuck"
             session.addNote(note)
             note
