@@ -109,6 +109,12 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
         return rest.isEmpty() || backend(name).exists(rest)
     }
 
+    override fun existsOrThrow(path: String): Boolean {
+        if (path.trim('/').isEmpty()) return true
+        val (name, rest) = split(path)
+        return rest.isEmpty() || backend(name).existsOrThrow(rest)
+    }
+
     override fun mkdirs(path: String) {
         val (name, rest) = split(path)
         if (rest.isNotEmpty()) backend(name).mkdirs(rest)
@@ -150,14 +156,16 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
         val dst = backend(toName)
         val entry = src.info(fromRest) ?: throw IOException("Missing $from")
         if (entry.isDir) throw IOException("$from is a folder")
-        if (dst.exists(toRest)) throw IOException("Already exists: $to")
+        if (dst.existsOrThrow(toRest)) throw IOException("Already exists: $to")
         val parent = parentOf(toRest)
         if (parent.isNotEmpty()) dst.mkdirs(parent)
         val buffer = ByteArray(256 * 1024)
+        var started = false
         try {
             var count = 0L
             src.openIn(fromRest).use { input ->
                 dst.openOut(toRest).use { output ->
+                    started = true
                     while (true) {
                         val n = input.read(buffer)
                         if (n < 0) break
@@ -172,8 +180,8 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
                 throw IOException("Copy check failed for $from ($copied of ${entry.sizeBytes} bytes)")
             }
         } catch (e: Throwable) {
-            // A half-written copy is never left behind.
-            runCatching { if (dst.exists(toRest)) dst.delete(toRest) }
+            // A half-written copy is never left behind. One that never started isn't ours to delete.
+            if (started) runCatching { if (dst.exists(toRest)) dst.delete(toRest) }
             throw e
         }
     }
@@ -187,11 +195,12 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
         require(sources.isNotEmpty()) { "Nothing to zip" }
         val (toName, toRest) = split(to)
         val dst = backend(toName)
-        if (dst.exists(toRest)) throw IOException("Already exists: $to")
+        if (dst.existsOrThrow(toRest)) throw IOException("Already exists: $to")
         var read = 0L
         val buffer = ByteArray(256 * 1024)
+        val out = dst.openOut(toRest) // outside the try: a file it can't make isn't ours to delete
         try {
-            ZipOutputStream(BufferedOutputStream(dst.openOut(toRest), 256 * 1024)).use { zip ->
+            ZipOutputStream(BufferedOutputStream(out, 256 * 1024)).use { zip ->
                 fun add(path: String, entryName: String) {
                     // Never pack the zip into itself (zipping the folder it is being written to).
                     if (path.trim('/') == to.trim('/')) return
@@ -256,7 +265,7 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
         val (toName, toRest) = split(toDir)
         val dst = backend(toName)
         if (toRest.isEmpty()) throw SecurityException("Cannot unzip over a whole place")
-        if (dst.exists(toRest)) throw IOException("Already exists: $toDir")
+        if (dst.existsOrThrow(toRest)) throw IOException("Already exists: $toDir")
         var files = 0
         val counter = CountingInput(openIn(from), onBytes)
         val buffer = ByteArray(256 * 1024)
@@ -331,7 +340,7 @@ class PlacesFileSystem(private val places: Map<String, RootBackend>) : FileSyste
      */
     private fun crossMove(src: RootBackend, from: String, dst: RootBackend, to: String) {
         if (src.info(from) == null) throw IOException("Missing $from")
-        if (dst.exists(to)) throw IOException("Already exists: $to")
+        if (dst.existsOrThrow(to)) throw IOException("Already exists: $to")
         val copy = CrossCopy(src, dst)
         try {
             copy.run(from, to)
@@ -533,6 +542,11 @@ class SmbFileSystem(
     override fun exists(path: String): Boolean {
         val sp = p(path)
         return sp.isEmpty() || isFile(sp) || isFolder(sp)
+    }
+
+    override fun existsOrThrow(path: String): Boolean {
+        val sp = p(path)
+        return sp.isEmpty() || retrying { share().fileExists(sp) } || retrying { share().folderExists(sp) }
     }
 
     override fun mkdirs(path: String) = retrying { mkdirsOnce(path) }

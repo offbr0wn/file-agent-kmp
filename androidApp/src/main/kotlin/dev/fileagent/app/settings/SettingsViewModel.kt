@@ -132,7 +132,7 @@ class SettingsViewModel(
                 val graph = AppGraph.get(app)
                 SettingsViewModel(
                     GraphPreferences(graph, app),
-                    PlacesBin(graph),
+                    PlacesBin.forGraph(graph),
                     FileCrashLog(File(app.filesDir, "last-crash.txt")),
                     graph.undoHistory,
                     onBinEmptied = { if (graph.runner.state.value.chatId != null) graph.runner.addNote("Bin emptied") },

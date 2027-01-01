@@ -18,6 +18,12 @@ interface FileSystemGateway {
     fun list(path: String): List<FileEntry>
     fun info(path: String): FileEntry?
     fun exists(path: String): Boolean
+
+    /**
+     * Like [exists], but fails when the answer can't be had (a NAS that is off), where [exists] says false.
+     * For anything that would delete, overwrite or forget something because nothing is there.
+     */
+    fun existsOrThrow(path: String): Boolean = exists(path)
     fun mkdirs(path: String)
 
     /** Moves or renames. Must fail if [to] already exists. */
