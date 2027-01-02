@@ -11,6 +11,7 @@ import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.StoppedException
 import dev.fileagent.agent.isPacking
 import dev.fileagent.agent.isRename
+import dev.fileagent.agent.keeping
 import dev.fileagent.app.AppGraph
 import dev.fileagent.app.PlaceConfig
 import dev.fileagent.app.Provider
@@ -372,8 +373,7 @@ class ChatViewModel(
         val s = current
         val plan = s.plan ?: return
         if (s.working) return // already running: ignore extra taps
-        // Keep a ticked move's folder even if the user unticked the mkdir.
-        val chosen = plan.actions.filterIndexed { i, a -> i in s.selected || a is PlannedAction.Mkdir }
+        val chosen = plan.keeping(s.selected).actions
         val count = chosen.count { it !is PlannedAction.Mkdir }
         val crossPlace = chosen.any { it is PlannedAction.Move && it.from.substringBefore('/') != it.to.substringBefore('/') }
         val renaming = count > 0 && chosen.filter { it !is PlannedAction.Mkdir }.all { it.isRename() }
@@ -465,7 +465,8 @@ class ChatViewModel(
             val zipped = result.batch.done.count { it is PlannedAction.Zip }
             val unzipped = result.batch.done.count { it is PlannedAction.Unzip }
             val copied = result.batch.done.count { it is PlannedAction.Copy }
-            val moved = result.batch.done.count { it is PlannedAction.Move }
+            val binned = result.batch.done.count { it is PlannedAction.Move && "$BIN_FOLDER/" in it.to }
+            val moved = result.batch.done.count { it is PlannedAction.Move } - binned
             val stopped = result.failures.any { it.second == "Stopped" }
             val why = result.failures.firstOrNull { it.second != "Stopped" }?.second?.take(90)
             val msg = buildString {
@@ -474,6 +475,7 @@ class ChatViewModel(
                 if (copied > 0) append(if (isEmpty()) "Copied ${grouped(copied)}, originals kept" else ", copied ${grouped(copied)}")
                 if (result.skipped > 0) append(if (isEmpty()) "${grouped(result.skipped)} already there" else ", ${grouped(result.skipped)} already there")
                 if (moved > 0) append(if (isEmpty()) "Moved ${grouped(moved)}" else ", moved ${grouped(moved)}")
+                if (binned > 0) append(if (isEmpty()) "${grouped(binned)} in bin" else ", ${grouped(binned)} in bin")
                 if (stopped) append(if (isEmpty()) "Stopped, nothing made" else ", then stopped")
                 val failed = result.failures.count { it.second != "Stopped" }
                 val doing = when {
@@ -485,6 +487,7 @@ class ChatViewModel(
             }
             val made = result.batch.done.filterIsInstance<PlannedAction.Zip>().map { it.to }
             session.planDone(ChatStatus.Applied, msg, result.batch.appliedAtMillis.takeIf { result.batch.changesFiles }, made)
+            untickMoved(result.batch.done)
             setState { copy(applying = null, applyingFraction = null, applyingCanStop = false) }
             msg
         }

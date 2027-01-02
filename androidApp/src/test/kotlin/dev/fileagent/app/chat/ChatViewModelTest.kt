@@ -154,12 +154,6 @@ class ChatViewModelTest {
 
         override fun apply(plan: Plan, onProgress: (Int) -> Unit, onBytes: (Long, Long) -> Unit): ExecutionResult {
             applied = plan
-            // The bin is a move into FileAgent Bin, as PlanExecutor does it.
-            if (plan.actions.all { it is PlannedAction.Delete }) {
-                val done = plan.actions.map { a -> (a as PlannedAction.Delete).let { PlannedAction.Move(it.path, "Downloads/FileAgent Bin/1/${it.path}", it.reason) } }
-                plan.actions.indices.forEach(onProgress)
-                return ExecutionResult(UndoBatch(plan.request, 1, done), emptyList())
-            }
             if (plan.actions.any { it is PlannedAction.Zip || it is PlannedAction.Unzip || it is PlannedAction.Copy }) {
                 onBytes(0, 100)
                 onBytes(50, 100)
@@ -167,7 +161,9 @@ class ChatViewModelTest {
             }
             plan.actions.indices.forEach(onProgress)
             if (failAll) return ExecutionResult(UndoBatch(plan.request, 1, emptyList()), plan.actions.map { it to "gone" })
-            return ExecutionResult(UndoBatch(plan.request, 1, plan.actions), emptyList())
+            // The bin is a move into FileAgent Bin, as PlanExecutor does it.
+            val done = plan.actions.map { if (it is PlannedAction.Delete) PlannedAction.Move(it.path, "Downloads/FileAgent Bin/1/${it.path}", it.reason) else it }
+            return ExecutionResult(UndoBatch(plan.request, 1, done), emptyList())
         }
 
         var stuck: List<PlannedAction> = emptyList()
@@ -647,6 +643,52 @@ class ChatViewModelTest {
         assertEquals(plan.actions.take(2), files.undone?.done)
         assertEquals(listOf("Undid it"), session.notes)
         assertTrue(vm.state.value.undo.isEmpty())
+    }
+
+    @Test fun `a folder whose files are all unticked isn't made`() {
+        val vm = vm()
+        val plan = Plan(
+            "tidy",
+            "Tidy",
+            listOf(
+                PlannedAction.Mkdir("Downloads/Docs", "folder"),
+                PlannedAction.Mkdir("Downloads/Photos", "folder"),
+                PlannedAction.Move("Downloads/a.pdf", "Downloads/Docs/a.pdf", "pdf"),
+                PlannedAction.Move("Downloads/b.jpg", "Downloads/Photos/b.jpg", "photo"),
+            ),
+        )
+        session.showQuickPlan("tidy", plan)
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.Toggle(3))
+        vm.send(ChatIntent.ApplyPlan)
+        assertEquals(listOf(plan.actions[0], plan.actions[2]), files.applied?.actions)
+    }
+
+    @Test fun `a plan of only new folders makes the ticked ones`() {
+        val vm = vm()
+        val plan = Plan("folders", "Folders", listOf(PlannedAction.Mkdir("Downloads/A", ""), PlannedAction.Mkdir("Downloads/B", "")))
+        session.showQuickPlan("folders", plan)
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.Toggle(1))
+        vm.send(ChatIntent.ApplyPlan)
+        assertEquals(listOf(plan.actions[0]), files.applied?.actions)
+    }
+
+    @Test fun `a plan that copies and bins says what went in the bin`() {
+        val vm = vm()
+        val plan = Plan(
+            "copy and bin",
+            "Copy",
+            listOf(
+                PlannedAction.Copy("Camera/a.jpg", "NAS/Photos/a.jpg", "copy"),
+                PlannedAction.Move("Downloads/c.pdf", "Downloads/Docs/c.pdf", "pdf"),
+                PlannedAction.Delete("Downloads/b.apk", "installer"),
+            ),
+        )
+        session.showQuickPlan("copy and bin", plan)
+        scope.advanceUntilIdle()
+        vm.send(ChatIntent.ApplyPlan)
+        assertEquals(ChatStatus.Applied to "Copied 1, originals kept, moved 1, 1 in bin", session.done)
     }
 
     @Test fun `only a plan with nothing failed counts as a good tidy`() {

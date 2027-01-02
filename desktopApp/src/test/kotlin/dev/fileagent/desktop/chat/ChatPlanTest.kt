@@ -4,6 +4,7 @@ import dev.fileagent.agent.ExecutionResult
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
+import dev.fileagent.agent.keeping
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -46,7 +47,14 @@ class ChatPlanTest {
             ),
         )
         assertEquals(listOf(plan.actions[1], plan.actions[3]), plan.keeping(setOf(3)).actions)
+        assertEquals("a folder's own tick doesn't count", listOf(plan.actions[1], plan.actions[3]), plan.keeping(setOf(0, 1, 3)).actions)
         assertTrue(plan.keeping(emptySet()).actions.isEmpty())
+    }
+
+    @Test
+    fun aPlanOfOnlyFoldersMakesTheTickedOnes() {
+        val plan = Plan("", "", listOf(PlannedAction.Mkdir("D/A", ""), PlannedAction.Mkdir("D/B", "")))
+        assertEquals(listOf(plan.actions[0]), plan.keeping(setOf(0)).actions)
     }
 
     @Test
