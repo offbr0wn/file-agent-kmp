@@ -740,13 +740,23 @@ class ChatViewModelTest {
         assertTrue(vm.state.value.undo.isEmpty())
     }
 
+    @Test fun `an Undo that put nothing back doesn't say it worked`() {
+        val moves = listOf("a", "b").map { PlannedAction.Move("Downloads/$it", "NAS/$it", "x") }
+        undo.add(UndoBatch("to the NAS", 1, moves))
+        val vm = vm()
+        files.stuck = moves
+        vm.send(ChatIntent.UndoLast)
+        assertEquals(listOf("Couldn't undo it"), session.notes)
+        assertEquals(1, vm.state.value.undo.size)
+    }
+
     @Test fun `what Undo could not put back can be tried again`() {
         val moves = listOf("a", "b").map { PlannedAction.Move("Downloads/$it", "NAS/$it", "x") }
         undo.add(UndoBatch("to the NAS", 1, moves))
         val vm = vm()
         files.stuck = moves.take(1)
         vm.send(ChatIntent.UndoLast)
-        assertEquals(listOf("Undid it, 1 stuck"), session.notes)
+        assertEquals(listOf("Undid part of it. 1 couldn't be put back"), session.notes)
         assertEquals(1L, undoableChange(1L, vm.state.value.undo))
 
         files.stuck = emptyList()

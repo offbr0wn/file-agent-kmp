@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -113,13 +116,14 @@ internal fun SettingRow(
 @Composable
 internal fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T) -> String, onPick: (T) -> Unit) {
     val c = LocalSui.current
-    Row(Modifier.fillMaxWidth().clip(SuiShape.control).background(c.tile).padding(4.dp)) {
+    Row(Modifier.fillMaxWidth().clip(SuiShape.control).background(c.tile).padding(4.dp).selectableGroup()) {
         options.forEach { o ->
             val on = o == selected
             Box(
-                Modifier.weight(1f).clip(SuiShape.control).background(if (on) c.segmentOn else Color.Transparent).clickable {
-                    onPick(o)
-                }.padding(vertical = 10.dp),
+                // Selectable, so a screen reader says which choice is on. It was only shown by colour.
+                Modifier.weight(1f).clip(SuiShape.control).background(if (on) c.segmentOn else Color.Transparent)
+                    .selectable(selected = on, role = Role.RadioButton) { onPick(o) }
+                    .heightIn(min = SuiSpace.tap).padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 // Shrinks rather than breaking a word over two lines on narrow screens.
