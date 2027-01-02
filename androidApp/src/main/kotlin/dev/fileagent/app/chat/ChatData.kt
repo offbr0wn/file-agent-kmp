@@ -12,12 +12,14 @@ import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.agent.UndoResult
 import dev.fileagent.app.AppGraph
+import dev.fileagent.app.data.writeTo
 import dev.fileagent.fs.FileEntry
 import dev.fileagent.rules.RuleSorter
 import dev.fileagent.rules.TidyCheck
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
+import java.io.IOException
 
 /** The open chat, run in the background so it survives leaving the screen. */
 interface ChatSession {
@@ -161,7 +163,12 @@ class GraphChatFiles(private val app: Application, private val graph: AppGraph) 
         }
         val dir = File(app.filesDir, "chat-images").apply { mkdirs() }
         val file = File(dir, "${System.currentTimeMillis()}-${(1000..9999).random()}.jpg")
-        file.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        try {
+            file.outputStream().use { bmp.writeTo(it, Bitmap.CompressFormat.JPEG) }
+        } catch (e: IOException) {
+            file.delete() // half a picture is no use to the AI, and would be backed up
+            throw e
+        }
         val (name, size) = originalNameAndSize(uri)
         PictureClues.save(file, PictureClue(name, size, fullW.takeIf { it > 0 }, fullH.takeIf { it > 0 }, runCatching { pictureHash(bmp) }.getOrNull()))
         bmp.recycle()

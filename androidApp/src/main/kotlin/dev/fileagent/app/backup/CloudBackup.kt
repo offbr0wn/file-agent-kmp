@@ -2,6 +2,7 @@ package dev.fileagent.app.backup
 
 import dev.fileagent.app.account.HostedAccount
 import dev.fileagent.app.data.Vault
+import dev.fileagent.app.data.writeWhole
 import android.content.Context
 import android.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -346,7 +347,15 @@ class CloudBackup internal constructor(
                 continue
             }
             target.parentFile?.mkdirs()
-            target.writeBytes(plain)
+            // Saved whole or not at all: half a chat would look newer than the one in the cloud, so no restore
+            // would fix it, and the next backup would send it up over the good one. It is written outside the
+            // chat folders first, because everything in them is backed up.
+            try {
+                target.writeWhole(plain, File(files, "restore.new"))
+            } catch (e: java.io.IOException) { // no room left on the phone
+                missed++
+                continue
+            }
             target.setLastModified(e.optLong("mtime"))
             done[path] = "${target.length()}:${target.lastModified()}"
             n++
