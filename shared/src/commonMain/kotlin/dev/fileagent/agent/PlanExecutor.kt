@@ -205,7 +205,9 @@ class PlanExecutor(private val fs: FileSystemGateway) {
     fun undoKeeping(batch: UndoBatch, nowMillis: Long): UndoResult {
         val problems = mutableListOf<String>()
         val left = mutableListOf<PlannedAction>()
+        var created = batch.createdDirs
         batch.done.asReversed().forEach { action ->
+            if (action is PlannedAction.Move) created = makeWay(action.from, created)
             runCatching {
                 when (action) {
                     is PlannedAction.Move -> fs.move(action.to, action.from)
@@ -222,11 +224,23 @@ class PlanExecutor(private val fs: FileSystemGateway) {
                 if (action.made().any(::stillThere)) left += action
             }
         }
-        batch.createdDirs.sortedByDescending { it.count { c -> c == '/' } }.forEach { dir ->
-            runCatching { fs.removeEmptyFolder(dir) }
-        }
-        return UndoResult(problems, batch.copy(done = left.asReversed().toList()).takeIf { left.isNotEmpty() })
+        removeIfEmpty(created)
+        return UndoResult(problems, batch.copy(done = left.asReversed().toList(), createdDirs = created).takeIf { left.isNotEmpty() })
     }
+
+    /**
+     * A change can bin a folder and then make it again for the files it moves. Before the old one comes back to
+     * [path], the one made again has to go, if it is empty. Returns [created], the folders the change made, without
+     * those that are gone now, so that the folder that came back isn't taken for one of them and removed.
+     */
+    fun makeWay(path: String, created: List<String>): List<String> {
+        if (path !in created) return created
+        return created - removeIfEmpty(created.filter { it == path || it.startsWith("$path/") }).toSet()
+    }
+
+    /** Removes those of [dirs] that are empty, deepest first, and returns the ones it removed. */
+    private fun removeIfEmpty(dirs: List<String>): List<String> = dirs.sortedByDescending { it.count { c -> c == '/' } }
+        .filter { runCatching { fs.removeEmptyFolder(it) }.getOrDefault(false) }
 
     /** Where this step left files that Undo takes away again. */
     private fun PlannedAction.made(): List<String> = when (this) {

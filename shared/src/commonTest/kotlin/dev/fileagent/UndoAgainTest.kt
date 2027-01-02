@@ -1,9 +1,11 @@
 package dev.fileagent
 
+import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlanExecutor
 import dev.fileagent.agent.PlannedAction
 import dev.fileagent.agent.UndoBatch
 import dev.fileagent.fs.FileSystemGateway
+import dev.fileagent.fs.parentOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -61,5 +63,32 @@ class UndoAgainTest {
         val result = PlanExecutor(fs).undoKeeping(UndoBatch("tidy", 1, listOf(gone)), 9)
         assertEquals(1, result.problems.size)
         assertNull(result.left)
+    }
+
+    /** An empty folder can be moved too, and a move makes every folder above its target, as on a real phone. */
+    private class WithFolders(val fake: FakeFs) : FileSystemGateway by fake {
+        override fun move(from: String, to: String) {
+            check(!fake.exists(to)) { "Already exists: $to" }
+            generateSequence(parentOf(to)) { parentOf(it) }.takeWhile { it.isNotEmpty() }.forEach(fake::mkdirs)
+            if (from !in fake.dirSet) return fake.move(from, to)
+            fake.dirSet -= from
+            fake.dirSet += to
+        }
+    }
+
+    @Test
+    fun aBinnedFolderComesBackThoughTheSamePlanMadeItAgain() {
+        val fake = FakeFs(listOf("Phone/a.jpg"), dirs = listOf("Phone/Images"))
+        val exec = PlanExecutor(WithFolders(fake))
+        val steps = listOf(PlannedAction.Delete("Phone/Images", ""), PlannedAction.Move("Phone/a.jpg", "Phone/Images/2026/a.jpg", ""))
+        val applied = exec.apply(Plan("clean up and sort", "", steps), 1)
+        assertTrue(applied.failures.isEmpty())
+
+        val undone = exec.undoKeeping(applied.batch, 9)
+        assertEquals(emptyList(), undone.problems)
+        assertNull(undone.left)
+        assertTrue(fake.exists("Phone/a.jpg"))
+        assertTrue(fake.exists("Phone/Images"), "the folder that was there before stays")
+        assertTrue(!fake.exists("Phone/Images/2026"))
     }
 }

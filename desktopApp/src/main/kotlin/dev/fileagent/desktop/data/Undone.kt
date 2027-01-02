@@ -25,6 +25,7 @@ fun undoFiles(places: PlacesRepository, batch: UndoBatch): Undone {
 
     var back = 0
     val left = mutableListOf<PlannedAction>()
+    var created = batch.createdDirs
     // One step at a time: looking only at the end would take a file that got its own name back for one that is stuck
     // (2 to 3 after 3 to 4, or "photo" to "Photo" where capitals don't count).
     batch.done.asReversed().forEach { step ->
@@ -35,6 +36,7 @@ fun undoFiles(places: PlacesRepository, batch: UndoBatch): Undone {
             is PlannedAction.Unzip -> listOf(step.to)
             is PlannedAction.Mkdir, is PlannedAction.Delete -> return@forEach
         }
+        if (step is PlannedAction.Move) created = executor.makeWay(step.from, created)
         val worked = executor.undo(batch.copy(done = listOf(step), createdDirs = emptyList()), now).isEmpty() && made.all(::reachable)
         when {
             worked -> back++
@@ -45,8 +47,8 @@ fun undoFiles(places: PlacesRepository, batch: UndoBatch): Undone {
         }
     }
     // Then the folders the change made, where they are empty now.
-    executor.undo(batch.copy(done = emptyList()), now)
-    return Undone(back, batch.copy(done = left.asReversed().toList()).takeIf { left.isNotEmpty() })
+    executor.undo(batch.copy(done = emptyList(), createdDirs = created), now)
+    return Undone(back, batch.copy(done = left.asReversed().toList(), createdDirs = created).takeIf { left.isNotEmpty() })
 }
 
 /**
