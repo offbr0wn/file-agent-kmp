@@ -2,6 +2,7 @@ package dev.fileagent.desktop.data
 
 import dev.fileagent.agent.Plan
 import dev.fileagent.agent.PlanExecutor
+import dev.fileagent.agent.PlannedAction.Delete
 import dev.fileagent.agent.PlannedAction.Move
 import dev.fileagent.app.data.HistoryUndo
 import dev.fileagent.app.data.UndoHistory
@@ -65,6 +66,20 @@ class UndoneTest {
         assertEquals(1, second.back)
         assertNull(second.left)
         assertFalse("the folder it made goes too", File(downloads, "Sorted").exists())
+    }
+
+    @Test
+    fun aBinnedFolderComesBackThoughTheSamePlanMadeItAgain() {
+        val images = File(downloads, "Images").apply { mkdirs() }
+        val steps = listOf(Delete("Downloads/Images", ""), Move("Downloads/1.txt", "Downloads/Images/1.txt", ""))
+        val batch = PlanExecutor(places.fileSystem()).apply(Plan("clean up and sort", "", steps), 1L).batch
+        assertTrue(File(images, "1.txt").isFile)
+
+        val undone = undoFiles(places, batch)
+        assertEquals(2, undone.back)
+        assertNull(undone.left)
+        assertTrue(File(downloads, "1.txt").isFile)
+        assertTrue("the folder that was there before stays", images.isDirectory)
     }
 
     @Test
