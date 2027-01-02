@@ -7,6 +7,13 @@ import dev.fileagent.rules.TidyCheck
  * content, saved with the chat, and its buttons are matched when tapped, so it is not in strings.xml.
  */
 object ChatReplies {
+    /** The note after Undo, when [failed] of its [steps] could not be put back. */
+    internal fun undoNote(failed: Int, steps: Int): String = when {
+        failed == 0 -> "Undid it"
+        failed >= steps -> "Couldn't undo it"
+        else -> "Undid part of it. %,d couldn't be put back".format(failed)
+    }
+
     /** What the chat shows the user asked, for a Free up space check of [kinds]. */
     internal fun spaceRequest(kinds: Set<SpaceKind>) = when (kinds) {
         setOf(SpaceKind.Copies) -> "Find copies"

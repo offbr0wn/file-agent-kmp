@@ -829,7 +829,7 @@
     <!-- Free up space -->
     <string name="chat_free_up_space">Free up space</string>
     <string name="chat_free_up_space_detail">Copies, big old files and installers</string>
-    <string name="chat_big_old_detail">100 MB+, untouched 6 months</string>
+    <string name="chat_big_old_detail">100 MB+, untouched 6+ months</string>
     <string name="chat_installers_detail">App installers you downloaded</string>
     <string name="space_checking">Checking %1$s…</string>
     <string name="space_reading_files">Reading files to find true copies</string>
