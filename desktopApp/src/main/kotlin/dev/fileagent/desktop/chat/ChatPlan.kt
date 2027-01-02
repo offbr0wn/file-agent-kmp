@@ -94,31 +94,6 @@ data class ChatPlan(val rows: List<PlanRow>, val newFolders: Set<String>, val un
     }
 }
 
-/** The steps to carry out: the ticked rows, and only the new folders that still get something. */
-fun Plan.keeping(picked: Set<Int>): Plan {
-    fun targets(steps: List<PlannedAction>) = steps.mapNotNull {
-        when (it) {
-            is PlannedAction.Move -> it.to
-            is PlannedAction.Copy -> it.to
-            is PlannedAction.Zip -> it.to
-            is PlannedAction.Unzip -> it.to
-            else -> null
-        }
-    }
-    val all = targets(actions)
-    val kept = targets(actions.filterIndexed { i, _ -> i in picked })
-    return copy(
-        actions = actions.filterIndexed { i, step ->
-            if (step !is PlannedAction.Mkdir) {
-                i in picked
-            } else {
-                val inside = "${step.path.trim('/')}/"
-                i in picked || kept.any { it.startsWith(inside) } || (all.none { it.startsWith(inside) } && picked.isNotEmpty())
-            }
-        },
-    )
-}
-
 /** The file a step of the AI is about, from the line that describes it. Null when it is about a folder. */
 fun pathIn(step: String): String? = STEPS.firstOrNull { step.startsWith(it) }?.let { step.removePrefix(it) }
     ?.substringBefore(" → ")?.substringBefore(", ")?.takeIf { '/' in it }

@@ -119,6 +119,36 @@ fun binPathFor(path: String, nowMillis: Long): String {
 @Serializable
 data class Plan(val request: String, val summary: String, val actions: List<PlannedAction>)
 
+/**
+ * The steps to carry out: the ticked ones, and only the new folders that still get something. New folders are
+ * rows with a tick only in a plan that makes nothing else, so next to other steps their own ticks don't count.
+ */
+fun Plan.keeping(picked: Set<Int>): Plan {
+    if (actions.all { it is PlannedAction.Mkdir }) return copy(actions = actions.filterIndexed { i, _ -> i in picked })
+    fun targets(steps: List<PlannedAction>) = steps.mapNotNull {
+        when (it) {
+            is PlannedAction.Move -> it.to
+            is PlannedAction.Copy -> it.to
+            is PlannedAction.Zip -> it.to
+            is PlannedAction.Unzip -> it.to
+            else -> null
+        }
+    }
+    val all = targets(actions)
+    val ticked = actions.filterIndexed { i, step -> i in picked && step !is PlannedAction.Mkdir }
+    val kept = targets(ticked)
+    return copy(
+        actions = actions.filterIndexed { i, step ->
+            if (step !is PlannedAction.Mkdir) {
+                i in picked
+            } else {
+                val inside = "${step.path.trim('/')}/"
+                kept.any { it.startsWith(inside) } || (all.none { it.startsWith(inside) } && ticked.isNotEmpty())
+            }
+        },
+    )
+}
+
 /** What the UI shows while the agent works. */
 sealed interface AgentEvent {
     data class Thinking(val text: String) : AgentEvent
