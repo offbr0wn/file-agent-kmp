@@ -185,7 +185,15 @@ class ChatViewModel(
             when {
                 !messagesLeft() -> if (typed) setState { copy(unsent = UnsentMessage(text, images)) }
                 current.shared.isNotEmpty() -> sendShared(text)
-                else -> session.send(text, withContext(io) { images.mapNotNull { files.savePicture(it) } })
+                else -> {
+                    val saved = withContext(io) { images.mapNotNull { files.savePicture(it) } }
+                    // Only pictures, and none could be saved (the phone is full): there is nothing to send.
+                    if (text.isBlank() && saved.isEmpty()) {
+                        if (typed) setState { copy(unsent = UnsentMessage(text, images)) }
+                    } else {
+                        session.send(text, saved)
+                    }
+                }
             }
         }
     }

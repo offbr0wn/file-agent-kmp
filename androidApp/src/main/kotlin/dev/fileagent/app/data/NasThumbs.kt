@@ -132,7 +132,7 @@ class NasThumbs(
         try {
             // JPEG turns see-through parts black.
             val format = if (picture.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-            part.outputStream().use { picture.compress(format, 85, it) }
+            part.outputStream().use { picture.writeTo(it, format) }
             if (!part.renameTo(to)) return null
         } finally {
             part.delete()

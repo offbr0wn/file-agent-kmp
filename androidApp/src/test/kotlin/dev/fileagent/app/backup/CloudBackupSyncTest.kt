@@ -311,4 +311,28 @@ class CloudBackupSyncTest {
 
         assertEquals(setOf("chats/kept.json"), server.manifestPaths())
     }
+
+    /** A phone that fills up during a restore keeps the chat it had, whole, and the cloud copy stays as it is. */
+    @Test
+    fun aRestoreWithNoRoomLeavesTheChatsHereWhole() = runBlocking {
+        val server = FakeServer()
+        listOf("a", "b").forEach(::chat)
+        CloudBackup(app, { "token" }, server::call).turnOn()
+
+        val backup = newPhone(server)
+        val old = chat("a").apply {
+            writeText("old")
+            setLastModified(1_000)
+        }
+        // Something in the way of the new file stands in for a full phone.
+        val inTheWay = File(app.filesDir, "restore.new/x").apply { mkdirs() }
+        assertEquals(0, backup.restore())
+        assertEquals(BackupNotes.restored(0, missed = 2), backup.state.value.note)
+        assertEquals("old", old.readText())
+        assertEquals(listOf("a.json"), old.parentFile!!.list()!!.toList())
+
+        inTheWay.parentFile!!.deleteRecursively()
+        assertEquals(2, backup.restore())
+        assertEquals("{\"id\":\"a\"}", old.readText())
+    }
 }

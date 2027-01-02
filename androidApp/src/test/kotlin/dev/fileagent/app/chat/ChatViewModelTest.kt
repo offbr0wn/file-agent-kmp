@@ -49,7 +49,7 @@ class ChatViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val scope = TestScope(dispatcher)
 
-    private class FakeSession : ChatSession {
+    internal class FakeSession : ChatSession {
         override val state = MutableStateFlow(RunState(places = listOf("Downloads")))
         override val folderRequests = MutableSharedFlow<String>(extraBufferCapacity = 1)
         val sent = mutableListOf<String>()
@@ -113,7 +113,7 @@ class ChatViewModelTest {
 
     private val goodTidies = GoodTidies()
 
-    private class FakeFiles : ChatFiles {
+    internal class FakeFiles : ChatFiles {
         var applied: Plan? = null
         var undone: UndoBatch? = null
         var onUndo: (UndoBatch) -> Unit = {}
@@ -177,7 +177,7 @@ class ChatViewModelTest {
         override fun savePicture(uri: android.net.Uri): String? = null
     }
 
-    private class FakeMemory : MemoryStore {
+    internal class FakeMemory : MemoryStore {
         val facts = mutableListOf("Likes tidy folders")
 
         override fun load() = facts.toList()
@@ -191,7 +191,7 @@ class ChatViewModelTest {
         }
     }
 
-    private class FakeApi(var left: Int) : AccountApi {
+    internal class FakeApi(var left: Int) : AccountApi {
         var loads = 0
 
         /** Holds the answer back until it completes, as a slow connection would. */
@@ -229,7 +229,7 @@ class ChatViewModelTest {
         override suspend fun stripePortal() = ""
     }
 
-    private class FakeAi(override var provider: Provider) : AiSettings {
+    internal class FakeAi(override var provider: Provider) : AiSettings {
         override fun keyFor(p: Provider) = "key-for-${p.name}"
 
         override fun setKey(p: Provider, key: String) = true
@@ -1014,7 +1014,7 @@ class ChatViewModelTest {
     }
 }
 
-private object PlainChatText : ChatText {
+internal object PlainChatText : ChatText {
     override fun working(task: ApplyTask, count: Int) = "$task $count"
 
     override fun progress(p: ApplyProgress) = p.toString()
